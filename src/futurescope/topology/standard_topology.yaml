@@ -33,6 +33,7 @@ assets:
   - { hostname: DMZ-VPN01,         zone: DMZ,               criticality: HIGH,     os: "Linux",               ip: 10.0.1.30, role: vpn }
 
   # ── User Endpoints ────────────────────────────────────────────────────
+  - { hostname: DESIGN-MBP-07,     zone: User_Endpoint,     criticality: MEDIUM,   os: "macOS 14",            ip: 10.0.9.40, role: workstation }
   - { hostname: CORP-WKS-0421,     zone: User_Endpoint,     criticality: MEDIUM,   os: "Windows 11",          ip: 10.0.9.21, role: workstation }
   - { hostname: CORP-WKS-0588,     zone: User_Endpoint,     criticality: MEDIUM,   os: "Windows 11",          ip: 10.0.9.22, role: workstation }
   - { hostname: CORP-WKS-0733,     zone: User_Endpoint,     criticality: MEDIUM,   os: "Windows 10",          ip: 10.0.9.23, role: workstation }

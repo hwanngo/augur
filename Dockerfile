@@ -1,3 +1,21 @@
+# ── Stage 1: Build the React SPA ─────────────────────────────────────────────
+FROM node:22-slim AS frontend
+
+WORKDIR /app/frontend
+
+# Install pnpm
+RUN npm install -g pnpm
+
+# Copy lockfile + manifest first for layer caching
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+
+RUN pnpm install --frozen-lockfile
+
+# Copy source and build
+COPY frontend/ .
+RUN pnpm build
+
+# ── Stage 2: Python runtime ───────────────────────────────────────────────────
 # FutureScope API/dashboard image — uv-managed, Python 3.14.
 FROM python:3.14-slim AS runtime
 
@@ -21,6 +39,9 @@ COPY src ./src
 COPY scenarios ./scenarios
 COPY sample_data ./sample_data
 RUN uv sync --frozen --extra neo4j
+
+# 3) Copy the built React SPA from the frontend stage.
+COPY --from=frontend /app/frontend/dist ./frontend/dist
 
 EXPOSE 8000
 

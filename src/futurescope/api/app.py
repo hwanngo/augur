@@ -1,14 +1,25 @@
 import os
 from dataclasses import asdict
 from pathlib import Path
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from futurescope.pipeline import build_backend, default_topology, default_scenarios
 from futurescope.engine.runner import run_engine
 from futurescope.auth.router import attach_auth
 from futurescope.auth.deps import require_role
 
-_WEB = Path(__file__).resolve().parent.parent / "web"
+# React SPA build output takes priority; fall back to the legacy vanilla web dir.
+_FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+_WEB_LEGACY = Path(__file__).resolve().parent.parent / "web"
+
+
+def _web_dir() -> Path | None:
+    if _FRONTEND_DIST.exists():
+        return _FRONTEND_DIST
+    if _WEB_LEGACY.exists():
+        return _WEB_LEGACY
+    return None
 
 
 def create_app(log_paths: list[str] | None = None) -> FastAPI:
@@ -44,9 +55,32 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"zones": [z.value for z in topology.zones],
                 "assets": [a.model_dump() for a in topology.assets]}
 
-    attach_auth(app)                      # mounts /api/auth + /api/users, sets app.state.auth
-    if _WEB.exists():
-        app.mount("/", StaticFiles(directory=str(_WEB), html=True), name="web")
+    attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+
+    web = _web_dir()
+    if web is not None:
+        spa_index = web / "index.html"
+
+        # Mount /assets sub-directory so JS/CSS/etc. are served with correct MIME types.
+        assets_dir = web / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        if spa_index.exists():
+            # SPA fallback catch-all: any non-/api GET returns index.html so React Router
+            # handles client-side deep-links (/users, /scenarios) on hard refresh.
+            @app.get("/{full_path:path}", include_in_schema=False)
+            async def spa_fallback(request: Request, full_path: str):
+                # Serve real files that exist (favicon, etc.)
+                candidate = web / full_path
+                if candidate.is_file():
+                    return FileResponse(str(candidate))
+                # Fall back to SPA shell
+                return FileResponse(str(spa_index))
+        else:
+            # Legacy vanilla web: use StaticFiles with html=True
+            app.mount("/", StaticFiles(directory=str(web), html=True), name="web")
+
     return app
 
 

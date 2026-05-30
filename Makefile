@@ -1,4 +1,4 @@
-.PHONY: install test engine demo demo-min up down logs neo4j-local grpc-demo clean hunt
+.PHONY: install test engine demo demo-min up down logs neo4j-local grpc-demo clean hunt ui-dev ui-build
 
 # Environment & dependencies are managed with uv (https://docs.astral.sh/uv/).
 # `uv sync` creates the venv and installs the project + the default dev group.
@@ -21,9 +21,18 @@ demo:
 demo-min:
 	uv run python -m futurescope.demo
 
+# ── Frontend ─────────────────────────────────────────────────────────────────
+# Start the Vite dev server (proxies /api to localhost:8000).
+ui-dev:
+	cd frontend && pnpm dev
+
+# Install deps and build the React SPA into frontend/dist.
+ui-build:
+	cd frontend && pnpm i && pnpm build
+
 # ── Docker: full containerized stack (FastAPI app + Neo4j) ───────────────
 # App: http://localhost:8000   Neo4j browser: http://localhost:7474
-up:
+up: ui-build
 	docker compose up -d --build
 
 down:

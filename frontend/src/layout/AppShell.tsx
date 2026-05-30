@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, KeyRound, MonitorSmartphone, ScrollText } from 'lucide-react';
+import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, KeyRound, MonitorSmartphone, ScrollText, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import useAuthStore, { setNavigate } from '../store/auth';
 
@@ -26,6 +26,7 @@ export default function AppShell() {
     { to: '/topology', label: t('nav.topology'), icon: Network, minRole: 'viewer' as const },
     { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
     { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
+    { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },
     { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },
     { to: '/audit', label: t('nav.audit'), icon: ScrollText, minRole: 'admin' as const },
   ];

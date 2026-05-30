@@ -6,6 +6,7 @@
     "account": "Tài khoản",
     "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
+    "candidates": "Kịch bản sinh tự động",
     "audit": "Nhật ký kiểm tra",
     "logout": "Đăng xuất",
     "toggleLanguage": "Chuyển ngôn ngữ",
@@ -184,6 +185,72 @@
       "detail": "Chi tiết"
     },
     "ariaLabel": "Bảng nhật ký kiểm tra"
+  },
+  "candidates": {
+    "title": "Kịch bản sinh tự động",
+    "subtitle": "Các kịch bản biến thể do AI đề xuất, được kiểm duyệt bởi bộ lọc tất định. Cần phê duyệt thủ công trước khi đưa vào thư viện chính thức.",
+    "generate": "Sinh kịch bản",
+    "loading": "Đang tải danh sách",
+    "empty": "Chưa có kịch bản nào. Hãy sinh các biến thể từ một kịch bản hiện có.",
+    "filters": {
+      "all": "Tất cả",
+      "pending": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "rejected": "Đã từ chối"
+    },
+    "table": {
+      "scenarioId": "Mã kịch bản",
+      "category": "Danh mục",
+      "plausibility": "Độ hợp lý",
+      "status": "Trạng thái",
+      "seed": "Nguồn",
+      "createdBy": "Bởi",
+      "created": "Tạo lúc",
+      "actions": "Hành động"
+    },
+    "status": {
+      "pending": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "rejected": "Đã từ chối"
+    },
+    "actions": {
+      "view": "Xem kịch bản {{id}}",
+      "approve": "Phê duyệt",
+      "reject": "Từ chối"
+    },
+    "generateTitle": "Sinh kịch bản biến thể",
+    "detailTitle": "Kịch bản — {{id}}",
+    "rejectTitle": "Từ chối kịch bản",
+    "fields": {
+      "seed": "Mã kịch bản nguồn",
+      "seedPlaceholder": "SCEN-2026-001",
+      "category": "Danh mục (tùy chọn)",
+      "categoryPlaceholder": "chu_thuong_gach_duoi",
+      "count": "Số lượng",
+      "axes": "Trục biến thể (tùy chọn)",
+      "axesPlaceholder": "lolbin, zone, timing",
+      "reason": "Lý do (tùy chọn)",
+      "reasonPlaceholder": "Vì sao từ chối kịch bản này?"
+    },
+    "detail": {
+      "yaml": "Nội dung YAML",
+      "report": "Báo cáo kiểm duyệt",
+      "noNotes": "Không có ghi chú.",
+      "plausibility": "Độ hợp lý",
+      "axes": "Trục",
+      "seed": "Nguồn",
+      "reviewedBy": "Duyệt bởi {{user}}"
+    },
+    "summary": "{{passed}} trên {{requested}} kịch bản vượt qua bộ lọc.",
+    "toasts": {
+      "generated": "{{passed}}/{{requested}} kịch bản vượt qua bộ lọc",
+      "approved": "Đã phê duyệt {{id}} vào thư viện",
+      "rejected": "Đã từ chối kịch bản {{id}}",
+      "failedLoad": "Không tải được danh sách",
+      "failedGenerate": "Sinh kịch bản thất bại",
+      "failedApprove": "Phê duyệt thất bại",
+      "failedReject": "Từ chối thất bại"
+    }
   },
   "common": {
     "cancel": "Hủy",

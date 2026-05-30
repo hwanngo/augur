@@ -12,6 +12,7 @@ import Topology from './pages/Topology';
 import Account from './pages/Account';
 import Sessions from './pages/Sessions';
 import Audit from './pages/Audit';
+import Candidates from './pages/Candidates';
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -45,6 +46,14 @@ export default function App() {
             <Route path="/topology" element={<Topology />} />
             <Route path="/account" element={<Account />} />
             <Route path="/sessions" element={<Sessions />} />
+            <Route
+              path="/candidates"
+              element={
+                <RequireRole role="analyst">
+                  <Candidates />
+                </RequireRole>
+              }
+            />
             <Route
               path="/users"
               element={

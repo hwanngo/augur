@@ -6,6 +6,7 @@
     "account": "Account",
     "sessions": "Sessions",
     "users": "Users",
+    "candidates": "Generated",
     "audit": "Audit Log",
     "logout": "Log out",
     "toggleLanguage": "Toggle language",
@@ -184,6 +185,72 @@
       "detail": "Detail"
     },
     "ariaLabel": "Audit log table"
+  },
+  "candidates": {
+    "title": "Generated Scenarios",
+    "subtitle": "AI-proposed mutation candidates, gated by the deterministic gauntlet. Human approval required before any candidate enters the live library.",
+    "generate": "Generate",
+    "loading": "Loading candidates",
+    "empty": "No candidates yet. Generate mutation candidates from an existing scenario.",
+    "filters": {
+      "all": "All",
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "table": {
+      "scenarioId": "Scenario ID",
+      "category": "Category",
+      "plausibility": "Plausibility",
+      "status": "Status",
+      "seed": "Seed",
+      "createdBy": "By",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "status": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "actions": {
+      "view": "View candidate {{id}}",
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "generateTitle": "Generate Candidates",
+    "detailTitle": "Candidate — {{id}}",
+    "rejectTitle": "Reject Candidate",
+    "fields": {
+      "seed": "Seed scenario ID",
+      "seedPlaceholder": "SCEN-2026-001",
+      "category": "Category (optional)",
+      "categoryPlaceholder": "lowercase_with_underscores",
+      "count": "Count",
+      "axes": "Mutation axes (optional)",
+      "axesPlaceholder": "lolbin, zone, timing",
+      "reason": "Reason (optional)",
+      "reasonPlaceholder": "Why is this candidate being rejected?"
+    },
+    "detail": {
+      "yaml": "Scenario YAML",
+      "report": "Gauntlet report",
+      "noNotes": "No notes.",
+      "plausibility": "Plausibility",
+      "axes": "Axes",
+      "seed": "Seed",
+      "reviewedBy": "Reviewed by {{user}}"
+    },
+    "summary": "{{passed}} of {{requested}} candidates passed the gauntlet.",
+    "toasts": {
+      "generated": "{{passed}}/{{requested}} candidates passed the gauntlet",
+      "approved": "Approved {{id}} into the library",
+      "rejected": "Candidate {{id}} rejected",
+      "failedLoad": "Failed to load candidates",
+      "failedGenerate": "Generation failed",
+      "failedApprove": "Failed to approve candidate",
+      "failedReject": "Failed to reject candidate"
+    }
   },
   "common": {
     "cancel": "Cancel",

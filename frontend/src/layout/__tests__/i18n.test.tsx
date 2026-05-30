@@ -36,7 +36,9 @@ describe('Language switcher', () => {
 
     // Vietnamese translations should be visible
     expect(await screen.findByRole('link', { name: /bảng điều khiển/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /kịch bản/i })).toBeInTheDocument();
+    // Exact match: the loose /kịch bản/i would also match the "Generated" nav
+    // item ("Kịch bản sinh tự động"), so assert the Scenarios link precisely.
+    expect(screen.getByRole('link', { name: 'Kịch bản' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /người dùng/i })).toBeInTheDocument();
   });
 

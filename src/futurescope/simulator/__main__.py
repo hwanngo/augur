@@ -30,19 +30,23 @@ def main(argv=None) -> None:
     p.add_argument("--duration", type=int, default=3600)
     p.add_argument("--rate", type=int, default=12)
     p.add_argument("--out", default="data/sim_feed.jsonl")
+    p.add_argument("--out-dir", default="data/sim_feed", help="output directory (--stream drop-feed)")
+    p.add_argument("--batch-size", type=int, default=50, help="events per batch file (--stream)")
+    p.add_argument("--interval", type=float, default=1.0, help="seconds between batches (--stream)")
     args = p.parse_args(argv)
-
-    if args.stream:
-        print("--stream is implemented in P4; use --batch for now.", file=sys.stderr)
-        return
 
     config = _load_config(args)
     raws = generate_feed(config, default_profiles(), default_scenarios(), default_topology(), _BASE)
+    if args.stream:
+        from futurescope.simulator.stream import stream_feed
+        paths = stream_feed(args.out_dir, raws, batch_size=args.batch_size, interval=args.interval)
+        print(f"streamed {len(raws)} events in {len(paths)} batch file(s) to {args.out_dir}", file=sys.stderr)
+        print(f"{len(paths)} batches", file=sys.stdout)
+        return
     sink = JsonlBatchSink(args.out)
     sink.write(raws)
     sink.close()
-    n_inj = len(config.injections)
-    print(f"wrote {len(raws)} events ({n_inj} injection(s)) to {args.out}", file=sys.stderr)
+    print(f"wrote {len(raws)} events ({len(config.injections)} injection(s)) to {args.out}", file=sys.stderr)
     print(f"{len(raws)} events", file=sys.stdout)
 
 

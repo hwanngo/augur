@@ -1,10 +1,14 @@
 from fastapi.testclient import TestClient
 from futurescope.api.app import create_app
+from futurescope.auth.hashing import hash_password
 
 
 def test_full_pipeline_via_api():
     """logs -> normalize -> graph -> engine -> API -> ranked detections."""
-    client = TestClient(create_app(log_paths=["sample_data/acceptance/demo.jsonl"]))
+    app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
+    app.state.auth.users.create_user("t", hash_password("password1234"), "viewer")
+    client = TestClient(app)
+    client.post("/api/auth/login", data={"username": "t", "password": "password1234"})
     data = client.get("/api/detections").json()
     by_id = {d["scenario_id"]: d for d in data}
     assert by_id["SCEN-2026-001"]["proximity"] == 1.0

@@ -32,6 +32,15 @@ def _ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+def scan_state(astate, *, now, source=None) -> dict:
+    """Run one scan cycle from the alerting state. Shared by POST /scan and the 3d monitor."""
+    raw = astate.cfg.get()
+    cfg = AlertConfig(min_proximity=raw["min_proximity"], auto_resolve_cycles=raw["auto_resolve_cycles"])
+    src = source if source is not None else JsonlSource(astate.scan_source_path)
+    return run_scan(astate.alerts, src, cfg, rules=raw.get("rules", []),
+                    sink_factory=build_sink_factory(raw.get("sinks", {})), now=now)
+
+
 def _alert_view(a) -> dict:
     return {"id": a.id, "scenario_id": a.scenario_id, "scenario_name": a.scenario_name,
             "severity": a.severity, "affected_hosts": a.affected_hosts, "proximity": a.proximity,
@@ -97,11 +106,7 @@ def put_config(body: _ConfigBody, request: Request, user=Depends(require_role("a
 def scan(request: Request, user=Depends(require_role("admin")),
          _csrf: None = Depends(verify_csrf), auth: AuthState = Depends(get_state)):
     st = _astate(request)
-    raw = st.cfg.get()
-    cfg = AlertConfig(min_proximity=raw["min_proximity"], auto_resolve_cycles=raw["auto_resolve_cycles"])
-    counts = run_scan(st.alerts, JsonlSource(st.scan_source_path), cfg,
-                      rules=raw.get("rules", []), sink_factory=build_sink_factory(raw.get("sinks", {})),
-                      now=datetime.now(timezone.utc))
+    counts = scan_state(st, now=datetime.now(timezone.utc))
     auth.events.log("alert_scan", username=user.username, ip=_ip(request),
                     detail=f"created={counts['created']} notified={counts['notified']}")
     return counts

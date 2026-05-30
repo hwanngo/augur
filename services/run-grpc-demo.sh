@@ -14,7 +14,9 @@ LOG=/tmp/fs_grpc_demo.log
 echo ">> starting Python gRPC engine on :$PORT"
 uv run --extra grpc python services/engine_grpc/server.py "$PORT" > "$LOG" 2>&1 &
 SV=$!
-trap 'kill $SV 2>/dev/null || true' EXIT
+# clean up the whole server (uv parent + python child): kill the pid AND whatever holds the port
+cleanup() { kill "$SV" 2>/dev/null || true; lsof -ti "tcp:$PORT" 2>/dev/null | xargs kill 2>/dev/null || true; }
+trap cleanup EXIT
 
 for _ in $(seq 1 60); do
   grep -q "gRPC detection engine on" "$LOG" 2>/dev/null && break

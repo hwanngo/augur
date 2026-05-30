@@ -24,7 +24,7 @@ just exposes the existing engine over the wire.
 
 ## Run it
 
-Prerequisites: `uv` (Python), Go ≥ 1.24.
+Prerequisites: `uv` (Python), Go ≥ 1.26 (per `collector-go/go.mod`).
 
 ```bash
 make grpc-demo            # one command: starts the engine, runs the Go collector

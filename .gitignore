@@ -95,3 +95,6 @@ original_conversation.md
 # Go build artifacts (generated stubs ARE committed)
 services/collector-go/collector
 services/collector-go/collector-go
+
+# Internal superpowers planning artifacts (local-only)
+docs/superpowers/

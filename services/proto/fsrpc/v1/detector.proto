@@ -16,7 +16,10 @@ message RawEvent {
 
 message AnalyzeRequest {
   repeated RawEvent events = 1;
-  double min_proximity = 2;   // report threshold; 0 returns everything that matched
+  // Report threshold in [0,1]. NOTE: proto3's zero-value is 0.0 — if a client omits this
+  // field the server returns everything that matched (proximity > 0), unlike the REST
+  // API whose default is 0.30. Clients should set it explicitly (the Go collector does).
+  double min_proximity = 2;
 }
 
 message Detection {

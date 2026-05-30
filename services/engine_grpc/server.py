@@ -30,8 +30,16 @@ _SCENARIOS = default_scenarios()
 
 class DetectorServicer(pbg.DetectorServicer):
     def Analyze(self, request, context):
-        raws = [json.loads(e.json) for e in request.events]
-        events = sorted(normalize_events(raws), key=lambda e: e.timestamp)
+        try:
+            raws = [json.loads(e.json) for e in request.events]
+            events = sorted(normalize_events(raws), key=lambda e: e.timestamp)
+        except (json.JSONDecodeError, ValueError) as exc:
+            msg = f"invalid event payload: {exc}"
+            if context is not None:   # real gRPC call: fail cleanly with a typed error
+                context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+                context.set_details(msg)
+                return pb.AnalyzeResponse()
+            raise                     # in-process (tests): surface the error
         backend = NetworkXBackend()
         build_graph(events, _TOPOLOGY, backend)
         detections = run_engine(backend, _SCENARIOS, min_proximity=request.min_proximity)

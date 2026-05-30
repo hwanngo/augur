@@ -18,6 +18,25 @@ from futurescope.scenarios.schema import Scenario
 # repo-root cwd. The benign corpus must contain NO attack chains (it is the FP oracle).
 _ROOT = Path(__file__).resolve().parents[3]
 _FP_THRESHOLD = 0.30
+
+# I2 — why only benign.jsonl?
+#
+# We deliberately keep _BENIGN_PATHS to just acceptance/benign.jsonl.
+# The obvious candidate for a broader oracle — sample_data/corpus/enterprise_day.jsonl —
+# contains 11 planted attack chains that are expected to fire at >= 0.30. Including that
+# file would cause the FP guard to reject *legitimate* library scenario candidates (a
+# candidate is FP-rejected whenever it fires on the "benign" oracle at >= _FP_THRESHOLD).
+# The _partial.jsonl and _tp.jsonl fixtures in sample_data/<category>/ are attack chains
+# too, so they cannot be used either.
+#
+# Result: the only safe, attack-free data available in the repo is the 3-event
+# acceptance/benign.jsonl, which is specifically crafted to contain no attack chains.
+# The existing fp_on_benign_rate == 0.0 eval test (test_generative_eval.py) confirms
+# that no legitimate generated candidate is incorrectly FP-rejected.
+#
+# If a broader benign corpus becomes available (e.g., a dedicated benign_corpus.jsonl
+# without planted attacks), add it here — but only after verifying it fires on 0 library
+# scenarios at the _FP_THRESHOLD.
 _BENIGN_PATHS = [_ROOT / "sample_data" / "acceptance" / "benign.jsonl"]
 
 
@@ -32,18 +51,61 @@ class GauntletResult:
     notes: list[str] = field(default_factory=list)
 
 
+def _criteria_values(criteria: dict) -> tuple:
+    """Return a canonical tuple of (key, value) pairs for fingerprinting.
+
+    Captures the literal/in/equals VALUES of each criterion (not just keys),
+    so that LOLBin/tool-swap mutations (e.g. powershell.exe → evil.exe) produce
+    distinct fingerprints rather than being falsely flagged as duplicates.
+    """
+    items = []
+    for k in sorted(criteria):
+        v = criteria[k]
+        if isinstance(v, dict):
+            # Canonicalize operator dicts: (key, op, value)
+            if "in" in v:
+                items.append((k, "in", tuple(sorted(v["in"]))))
+            elif "equals" in v:
+                items.append((k, "equals", v["equals"]))
+            elif "regex" in v:
+                items.append((k, "regex", v["regex"]))
+            elif "exists" in v:
+                items.append((k, "exists", bool(v["exists"])))
+            else:
+                items.append((k, repr(v)))
+        elif isinstance(v, list):
+            items.append((k, "list", tuple(sorted(v))))
+        else:
+            items.append((k, v))
+    return tuple(items)
+
+
 def _fingerprint(s: Scenario) -> tuple:
+    """Structural + value fingerprint for scenario deduplication.
+
+    Incorporates Node_Type, criterion KEYS, criterion VALUES (literal/in/equals),
+    link_scope, and MITRE techniques — so tool-swap mutations are treated as novel
+    while exact duplicates are still caught.
+    """
     steps = tuple(
         (st.matching_criteria.get("Node_Type"),
-         tuple(sorted(k for k in st.matching_criteria if k != "Node_Type")),
+         _criteria_values(st.matching_criteria),
          (st.temporal_link.link_scope.value if st.temporal_link else None))
         for st in s.attack_sequence_flow.steps)
     mitre = tuple(sorted(m.technique for m in s.scenario_metadata.mitre_mappings))
     return (steps, mitre)
 
 
-def _next_gen_id(existing) -> str:
+def _next_gen_id(existing, extra_used: set[str] | None = None) -> str:
+    """Return the next available SCEN-GEN-NNNN id.
+
+    :param existing: list of Scenario objects already in the library.
+    :param extra_used: ids already assigned in the current batch (prevents
+                       inter-candidate collisions when generating N > 1).
+    """
     used = {s.scenario_id for s in existing}
+    if extra_used:
+        used |= extra_used
     i = 1
     while f"SCEN-GEN-{i:04d}" in used:
         i += 1
@@ -67,7 +129,21 @@ def _plausibility(s: Scenario) -> tuple[float, list[str]]:
     return max(0.0, score), notes
 
 
-def run_gauntlet(candidate_yaml: str, existing: list[Scenario]) -> GauntletResult:
+def run_gauntlet(
+    candidate_yaml: str,
+    existing: list[Scenario],
+    extra_used: set[str] | None = None,
+    extra_fingerprints: set[tuple] | None = None,
+) -> GauntletResult:
+    """Run the gauntlet for a single candidate YAML.
+
+    :param existing: Scenario objects already in the library.
+    :param extra_used: scenario_ids already assigned in the current batch so
+                       ``_next_gen_id`` doesn't hand out the same id twice.
+    :param extra_fingerprints: fingerprints of scenarios that already passed
+                               earlier in the current batch, used to dedup
+                               intra-batch siblings.
+    """
     # (a) schema
     try:
         data = yaml.safe_load(candidate_yaml)
@@ -75,15 +151,17 @@ def run_gauntlet(candidate_yaml: str, existing: list[Scenario]) -> GauntletResul
     except Exception as exc:
         return GauntletResult(False, reject_stage="schema", reason=str(exc), yaml=candidate_yaml)
 
-    # assign a fresh generated id (avoid collisions); keep category from any seed mapping later
-    sid = _next_gen_id(existing)
+    # assign a fresh generated id (avoid collisions within this batch too)
+    sid = _next_gen_id(existing, extra_used)
     data["scenario_metadata"]["scenario_id"] = sid
     scenario = Scenario(**data)
     canonical_yaml = yaml.safe_dump(data, sort_keys=False)
 
-    # (b) dedup
+    # (b) dedup — check against library AND earlier passers in this batch
     fp = _fingerprint(scenario)
-    if any(_fingerprint(e) == fp for e in existing):
+    existing_fps = {_fingerprint(e) for e in existing}
+    all_fps = existing_fps | (extra_fingerprints or set())
+    if fp in all_fps:
         return GauntletResult(False, sid, "dedup", "structural duplicate of an existing scenario",
                               yaml=canonical_yaml)
 

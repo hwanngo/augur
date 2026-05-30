@@ -100,8 +100,41 @@ def synthesize_trace(scenario: Scenario, topology: Topology) -> list[dict] | Non
                 edr["behavior"] = markers[0] if isinstance(markers, list) and markers else "marker"
             events.append(edr)
         elif crit.get("Node_Type") == "File":
+            # Derive image_loaded from Path and/or FileName criteria.
+            # FileNode.path == image_loaded; FileNode.name == last segment of image_loaded.
+            # Priority: explicit Path criterion > construct from FileName + default dir.
+            ext = _sample_value(crit.get("Extension", ".dll")) or ".dll"
+
+            if "FileName" in crit:
+                # FileName takes priority for the leaf name; embed in a path that also
+                # satisfies any Path regex.
+                fname_val = _sample_value(crit["FileName"])
+                if fname_val is None:
+                    return None
+                if "Path" in crit:
+                    path_val = _sample_value(crit["Path"])
+                    if path_val is None:
+                        return None
+                    # Use the path_val as directory base + required filename as leaf.
+                    base = path_val.replace("/", "\\").rsplit("\\", 1)[0]
+                    image_loaded = base + "\\" + fname_val
+                else:
+                    image_loaded = "C:\\Windows\\System32\\" + fname_val
+            elif "Path" in crit:
+                path_val = _sample_value(crit["Path"])
+                if path_val is None:
+                    return None
+                # Ensure the path has the required extension as the leaf filename.
+                # path_val from _sample_regex may be a bare pattern fragment; wrap it
+                # in a full Windows path so that both the path regex and the extension
+                # check pass.
+                leaf = "mod" + ext
+                image_loaded = "C:\\" + path_val.strip("\\") + "\\" + leaf
+            else:
+                image_loaded = "C:\\x\\mod" + ext
+
             img = {"timestamp": t.isoformat(), "event_id": 7, "host": cur_host, "process_guid": guid,
-                   "image_loaded": "C:\\x\\mod" + (_sample_value(crit.get("Extension", ".dll")) or ".dll")}
+                   "image_loaded": image_loaded}
             if "IsSigned" in crit:
                 img["signed"] = _sample_value(crit["IsSigned"])
             if "IsInjected" in crit:

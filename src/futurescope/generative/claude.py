@@ -36,17 +36,35 @@ def _find_seed_yaml(seed_id: str) -> str | None:
 
 
 def _parse_yaml_candidates(text: str) -> list[str]:
-    """Extract YAML document strings from an LLM response (strip code fences, split on ---)."""
+    """Extract YAML document strings from an LLM response.
+
+    Handles:
+    - Markdown code fences (```yaml ... ```)
+    - YAML document separators (--- between docs)
+    - Leading prose before the first ``scenario_metadata:`` line
+
+    The first thing in each returned string is always ``scenario_metadata:``.
+    """
     # Strip markdown code fences
     text = re.sub(r"```(?:yaml)?\n?", "", text)
     text = re.sub(r"```\n?", "", text)
     # Split on yaml document separators
     docs = re.split(r"\n---\n", text)
-    # Also try splitting on scenario_metadata: boundaries (for models that don't use ---)
     results = []
     for doc in docs:
         doc = doc.strip()
-        if doc and "scenario_metadata" in doc:
+        if not doc or "scenario_metadata" not in doc:
+            continue
+        # Strip any leading prose lines that appear before 'scenario_metadata:'
+        # Find the first line that starts with 'scenario_metadata'
+        lines = doc.splitlines()
+        start_idx = next(
+            (i for i, line in enumerate(lines) if line.strip().startswith("scenario_metadata")),
+            None,
+        )
+        if start_idx is not None:
+            doc = "\n".join(lines[start_idx:]).strip()
+        if doc:
             results.append(doc)
     return results if results else [text.strip()]
 
@@ -93,6 +111,7 @@ class ClaudeScenarioGenerator:
         response = self._client.messages.create(
             model=self._cfg.model,
             max_tokens=self._cfg.max_tokens,
+            temperature=self._cfg.temperature,
             system=[
                 {
                     "type": "text",

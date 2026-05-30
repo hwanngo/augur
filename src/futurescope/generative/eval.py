@@ -99,12 +99,8 @@ def main(argv: list[str] | None = None) -> None:
 
     seeds = [s.strip() for s in args.seeds.split(",") if s.strip()]
     if not seeds:
-        # default: one seed per category
-        by_cat: dict[str, str] = {}
-        for s in existing:
-            cat = "unknown"
-            by_cat.setdefault(cat, s.scenario_id)
-        seeds = list({s.scenario_id for s in existing[:5]})  # up to 5 seeds
+        # default: use the first 5 scenario ids from the library as seeds
+        seeds = [s.scenario_id for s in existing[:5]]
 
     report = evaluate(generator, seeds, existing, n_per_seed=args.n)
 

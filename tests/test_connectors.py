@@ -116,3 +116,38 @@ def test_slack_sink_posts_text_payload():
     with _capture_server() as (url, received):
         SlackSink(url).emit(_det("SCEN-S"))
     assert received and "text" in received[0] and "SCEN-S" in received[0]["text"]
+
+
+from futurescope.connectors import get_source, get_sink, run_hunt, SOURCES, SINKS
+
+
+def test_registry_resolves_and_unknown_raises(tmp_path):
+    p = tmp_path / "a.jsonl"; p.write_text('{"event_id":1,"host":"A"}\n')
+    assert hasattr(get_source("jsonl", path=str(p)), "read")
+    assert hasattr(get_sink("stdout"), "emit")
+    with pytest.raises(KeyError):
+        get_source("nope")
+
+
+def test_run_hunt_delivers_true_positive_to_recording_sink():
+    class Rec(SinkBase):
+        def __init__(self): self.got = []
+        def emit(self, d): self.got.append(d)
+    rec = Rec()
+    dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [rec], min_proximity=0.3)
+    ids = {d.scenario_id for d in rec.got}
+    assert "SCEN-2026-001" in ids
+    assert {d.scenario_id for d in dets} == ids
+    assert next(d for d in rec.got if d.scenario_id == "SCEN-2026-001").proximity == 1.0
+
+
+def test_run_hunt_isolates_failing_sink():
+    class Boom(SinkBase):
+        def emit(self, d): raise RuntimeError("down")
+    class Rec(SinkBase):
+        def __init__(self): self.got = []
+        def emit(self, d): self.got.append(d)
+    rec = Rec()
+    dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [Boom(), rec], min_proximity=0.3)
+    assert rec.got                      # second sink still received despite first failing
+    assert dets                          # no exception propagated

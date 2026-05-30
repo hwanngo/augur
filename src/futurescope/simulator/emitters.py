@@ -1,0 +1,69 @@
+from futurescope.simulator.intents import EventIntent
+
+
+def _guid(host: str, pid) -> str | None:
+    return f"{host}:{pid}" if pid is not None else None
+
+
+def _iso(intent: EventIntent) -> str:
+    return intent.timestamp.isoformat()
+
+
+def _windows(intent: EventIntent) -> dict:
+    base = {"source_type": "windows_sysmon", "timestamp": _iso(intent), "host": intent.host}
+    if intent.kind == "process_create":
+        return {**base, "event_id": 1, "user": intent.user, "process_guid": _guid(intent.host, intent.pid),
+                "process_name": intent.process_name, "process_path": intent.process_path,
+                "command_line": intent.command_line, "parent_process_guid": _guid(intent.host, intent.ppid),
+                "parent_process_name": intent.parent_process_name,
+                "integrity_level": intent.integrity_level}
+    if intent.kind == "image_load":
+        return {**base, "event_id": 7, "process_guid": _guid(intent.host, intent.pid),
+                "image_loaded": intent.image_loaded, "signed": intent.signed,
+                "is_injected": intent.is_injected}
+    return {**base, "event_id": "edr", "process_guid": _guid(intent.host, intent.pid),
+            "behavior": intent.behavior, "target": intent.target, "granted_access": intent.granted_access}
+
+
+def _linux(intent: EventIntent) -> dict:
+    base = {"source_type": "linux_auditd", "timestamp": _iso(intent), "host": intent.host}
+    if intent.kind == "process_create":
+        d = {**base, "type": "EXECVE", "pid": intent.pid, "ppid": intent.ppid,
+             "uid": intent.user, "auid": intent.user, "exe": intent.process_path,
+             "comm": intent.process_name, "ppid_exe": f"/usr/bin/{intent.parent_process_name}"
+             if intent.parent_process_name else None}
+        for i, tok in enumerate((intent.command_line or "").split(" ")):
+            if tok:
+                d[f"a{i}"] = tok
+        return d
+    if intent.kind == "image_load":
+        return {**base, "type": "SYSCALL", "syscall": "openat", "pid": intent.pid,
+                "name": intent.image_loaded, "signed": intent.signed, "is_injected": intent.is_injected}
+    return {**base, "type": "EDR", "pid": intent.pid, "behavior": intent.behavior,
+            "target": intent.target, "granted_access": intent.granted_access}
+
+
+def _macos(intent: EventIntent) -> dict:
+    base = {"source_type": "macos_esf", "timestamp": _iso(intent), "host": intent.host}
+    token = _guid(intent.host, intent.pid)
+    if intent.kind == "process_create":
+        return {**base, "event_type": "ES_EVENT_TYPE_NOTIFY_EXEC", "user": intent.user,
+                "process": {"executable": {"path": intent.process_path}, "audit_token": token,
+                            "ppid": intent.ppid, "is_platform_binary": False},
+                "event": {"exec": {"args": (intent.command_line or "").split(" ") if intent.command_line else []}}}
+    if intent.kind == "image_load":
+        return {**base, "event_type": "ES_EVENT_TYPE_NOTIFY_MMAP",
+                "process": {"executable": {"path": intent.process_path}, "audit_token": token},
+                "event": {"mmap": {"source": {"path": intent.image_loaded},
+                                   "is_platform_binary": bool(intent.signed)}}}
+    # macOS behavior overlay (rare in v1; emit a generic NOTIFY with EDR-style fields)
+    return {**base, "event_type": "ES_EVENT_TYPE_NOTIFY_EXEC",
+            "process": {"executable": {"path": intent.process_path}, "audit_token": token},
+            "event": {"exec": {"args": []}}}
+
+
+_EMITTERS = {"windows": _windows, "linux": _linux, "macos": _macos}
+
+
+def emit(os_family: str, intent: EventIntent) -> dict:
+    return _EMITTERS[os_family](intent)

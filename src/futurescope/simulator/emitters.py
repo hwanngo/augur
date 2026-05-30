@@ -20,7 +20,7 @@ def _windows(intent: EventIntent) -> dict:
     if intent.kind == "image_load":
         return {**base, "event_id": 7, "process_guid": _guid(intent.host, intent.pid),
                 "image_loaded": intent.image_loaded, "signed": intent.signed,
-                "is_injected": intent.is_injected}
+                "is_injected": intent.is_injected, "api_hooking_detected": intent.api_hooking_detected}
     return {**base, "event_id": "edr", "process_guid": _guid(intent.host, intent.pid),
             "behavior": intent.behavior, "target": intent.target, "granted_access": intent.granted_access}
 
@@ -43,12 +43,20 @@ def _linux(intent: EventIntent) -> dict:
             "target": intent.target, "granted_access": intent.granted_access}
 
 
+def _macos_exe_path(intent: EventIntent) -> str | None:
+    """Return a POSIX-style path whose basename == process_name, so the macOS normalizer can derive
+    process_name correctly from _basename(exe_path). Fall back to process_path if name is unavailable."""
+    if intent.process_name:
+        return f"/usr/bin/{intent.process_name}"
+    return intent.process_path
+
+
 def _macos(intent: EventIntent) -> dict:
     base = {"source_type": "macos_esf", "timestamp": _iso(intent), "host": intent.host}
     token = _guid(intent.host, intent.pid)
     if intent.kind == "process_create":
         return {**base, "event_type": "ES_EVENT_TYPE_NOTIFY_EXEC", "user": intent.user,
-                "process": {"executable": {"path": intent.process_path}, "audit_token": token,
+                "process": {"executable": {"path": _macos_exe_path(intent)}, "audit_token": token,
                             "ppid": intent.ppid, "is_platform_binary": False},
                 "event": {"exec": {"args": (intent.command_line or "").split(" ") if intent.command_line else []}}}
     if intent.kind == "image_load":

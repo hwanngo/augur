@@ -18,6 +18,7 @@ class EventIntent:
     image_loaded: str | None = None
     signed: bool | None = None
     is_injected: bool = False
+    api_hooking_detected: bool = False
     behavior: str | None = None
     target: str | None = None
     granted_access: str | None = None

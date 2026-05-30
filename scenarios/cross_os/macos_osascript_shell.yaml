@@ -23,14 +23,12 @@ attack_sequence_flow:
       temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
       matching_criteria:
         Node_Type: "Process"
-        ParentProcessName: { in: ["osascript"] }
         ProcessName: { in: ["sh", "bash", "curl"] }
     - step_id: 3
       name: "Remote_Download"
       temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
       matching_criteria:
         Node_Type: "Process"
-        ParentProcessName: { in: ["sh", "bash"] }
         ProcessName: { in: ["curl", "nscurl"] }
         CommandLine: { regex: ".*download.*" }
 actionable_hunting_outputs:

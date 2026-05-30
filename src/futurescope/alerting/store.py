@@ -171,3 +171,25 @@ class AlertStore:
             "max_alert_id": max_row["n"],
             "latest_created_at": latest["m"] or "",
         }
+
+
+def apply_evaluation(store: "AlertStore", result) -> dict:
+    """Persist an EvaluationResult; resolve random ids for new alerts before logging events."""
+    # New alerts: mint id, insert, then stamp any 'created' events with that id.
+    for a in result.created:
+        if not a.id:
+            a.id = secrets.token_hex(8)
+        store.create(a)
+    for a in result.escalated + result.updated + result.resolved:
+        store.update(a)
+    # Only 'created' events carry an empty alert_id (the evaluator can't mint random ids). Reopened/
+    # escalated events already reference a real id from `existing`. Back-fill the created events by
+    # creation order — the evaluator emits exactly one empty-id event per created alert, in order.
+    pending = [e for e in result.events if not e.alert_id]
+    for e, a in zip(pending, result.created):
+        e.alert_id = a.id
+    for e in result.events:
+        if e.alert_id:
+            store.add_event(e)
+    return {"created": len(result.created), "escalated": len(result.escalated),
+            "updated": len(result.updated), "resolved": len(result.resolved)}

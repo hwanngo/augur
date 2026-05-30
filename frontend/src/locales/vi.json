@@ -265,6 +265,7 @@
     "status": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "resolved": "Đã đóng" },
     "detailTitle": "Cảnh báo — {{id}}",
     "detail": { "matched": "Bước đã khớp", "missing": "Bước còn thiếu", "queries": "Truy vấn săn lùng", "hosts": "Máy bị ảnh hưởng", "zones": "Vùng", "firstSeen": "Lần đầu", "lastSeen": "Lần cuối", "count": "Số lần xuất hiện", "history": "Lịch sử trạng thái", "noQueries": "Không có truy vấn." },
+    "actions": { "view": "Xem cảnh báo {{id}}" },
     "ack": "Xác nhận",
     "copy": "Sao chép",
     "copied": "Đã chép",

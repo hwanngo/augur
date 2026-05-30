@@ -265,6 +265,7 @@
     "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved" },
     "detailTitle": "Alert — {{id}}",
     "detail": { "matched": "Matched steps", "missing": "Missing steps", "queries": "Hunting queries", "hosts": "Affected hosts", "zones": "Zones", "firstSeen": "First seen", "lastSeen": "Last seen", "count": "Times seen", "history": "State history", "noQueries": "No hunting queries." },
+    "actions": { "view": "View alert {{id}}" },
     "ack": "Acknowledge",
     "copy": "Copy",
     "copied": "Copied",

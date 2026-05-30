@@ -58,6 +58,8 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
     from futurescope.generative.router import attach_generative
     attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
+    from futurescope.alerting.router import attach_alerting
+    attach_alerting(app, state, scan_source_path=log_paths[0])   # mounts /api/alerts; scans the configured feed
 
     web = _web_dir()
     if web is not None:

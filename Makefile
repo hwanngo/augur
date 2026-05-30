@@ -1,4 +1,4 @@
-.PHONY: install test engine demo demo-min up down logs neo4j-local grpc-demo clean
+.PHONY: install test engine demo demo-min up down logs neo4j-local grpc-demo clean hunt
 
 # Environment & dependencies are managed with uv (https://docs.astral.sh/uv/).
 # `uv sync` creates the venv and installs the project + the default dev group.
@@ -43,3 +43,11 @@ neo4j-local:
 
 clean:
 	rm -rf .pytest_cache **/__pycache__ src/*.egg-info
+
+# Run a hunt: corpus -> engine -> stdout + out/detections.jsonl (see src/futurescope/connectors)
+hunt:
+	mkdir -p out
+	uv run python -m futurescope.hunt \
+	  --source jsonl --source-arg path=sample_data/corpus/enterprise_day.jsonl \
+	  --sink stdout --sink jsonl --sink-arg jsonl:path=out/detections.jsonl \
+	  --min-proximity 0.9

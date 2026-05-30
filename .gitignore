@@ -92,6 +92,9 @@ docs/en/COVERAGE.md
 docs/vi/COVERAGE.md
 original_conversation.md
 
+# Hunt output directory (generated at runtime by make hunt / futurescope.hunt)
+out/
+
 # Go build artifacts (generated stubs ARE committed)
 services/collector-go/collector
 services/collector-go/collector-go

@@ -1,0 +1,37 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-267"
+  name: "Data Exfiltration to Removable Media via xcopy or robocopy"
+  description: "Adversary copies sensitive files to a USB drive or external disk using xcopy, robocopy, or cmd copy, then physically removes the device. Detected by write behavior to removable media paths."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0010", technique: "T1052.001" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "DLP_Logs"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Bulk_File_Copy_to_Removable_Drive"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["xcopy.exe", "robocopy.exe", "cmd.exe", "powershell.exe"] }
+        CommandLine: { regex: '.*[EFG-Z]:\\.*(/e|/s|/mir|copy|xcopy|robocopy).*' }
+    - step_id: 2
+      name: "Removable_Media_Write_Behavior"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["removable_media_write"]
+    - step_id: 3
+      name: "Archive_Also_Copied"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["large_data_egress"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('xcopy.exe','robocopy.exe') | where ProcessCommandLine matches regex @'[E-Z]:\\\\' | join kind=inner (DeviceEvents | where ActionType == 'UsbDriveMounted') on DeviceId, bin(Timestamp, 30m)"
+    - engine: "Sigma"
+      query: "title: Bulk Copy to Removable Media\ndetection:\n  sel:\n    Image|endswith:\n      - '\\\\xcopy.exe'\n      - '\\\\robocopy.exe'\n    CommandLine|re: '[E-Z]:\\\\'\n  condition: sel"

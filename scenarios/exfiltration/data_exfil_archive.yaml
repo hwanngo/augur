@@ -1,0 +1,42 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-008"
+  name: "Data Exfiltration via PowerShell Archive and Transfer"
+  description: "Adversary uses PowerShell to archive sensitive data and exfiltrates it over an outbound channel."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0010", technique: "T1048" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "PowerShell_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["powershell.exe", "pwsh.exe"] }
+    - step_id: 2
+      name: "Archive_Creation"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["archive_create"]
+    - step_id: 3
+      name: "Outbound_Transfer"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 600 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["outbound_transfer"]
+    - step_id: 4
+      name: "Large_Data_Egress"
+      temporal_link: { previous_step: 3, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 600 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["large_data_egress"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('powershell.exe','pwsh.exe') | join kind=inner (DeviceNetworkEvents | where RemotePort !in (80,443) and BytesSent > 1000000) on DeviceId"
+    - engine: "Sigma"
+      query: "title: PowerShell Data Exfiltration\ndetection:\n  sel:\n    Image|endswith:\n      - '\\powershell.exe'\n      - '\\pwsh.exe'\n    CommandLine|contains:\n      - 'Compress-Archive'\n      - 'WebClient'\n  condition: sel"

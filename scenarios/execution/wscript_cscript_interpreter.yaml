@@ -1,0 +1,75 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-121"
+  name: "WScript/CScript JavaScript or VBScript Execution"
+  description: >
+    An attacker drops a malicious JavaScript (.js) or VBScript (.vbs) file via a phishing email
+    attachment or download, then executes it using the built-in Windows Script Host (wscript.exe
+    or cscript.exe). The script spawns a child process (cmd.exe or powershell.exe) to carry out
+    the next stage of the attack.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0002", technique: "T1059.007" }
+    - { tactic: "TA0002", technique: "T1059.005" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "WScript_Executes_Script"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["wscript.exe", "cscript.exe"] }
+        CommandLine: { regex: '(?i)\.(js|vbs|vbe|jse)\b' }
+
+    - step_id: 2
+      name: "Script_Spawns_Shell"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["cmd.exe", "powershell.exe"] }
+        ParentProcessName: { in: ["wscript.exe", "cscript.exe"] }
+
+    - step_id: 3
+      name: "Shell_Network_Behavior"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["outbound_connection", "reflective_load"]
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where InitiatingProcessFileName in~ ("wscript.exe","cscript.exe")
+        | where FileName in~ ("cmd.exe","powershell.exe")
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessCommandLine
+    - engine: "Sigma"
+      query: |
+        title: WSH Spawning Shell Process
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            ParentImage|endswith:
+              - '\wscript.exe'
+              - '\cscript.exe'
+            Image|endswith:
+              - '\cmd.exe'
+              - '\powershell.exe'
+          condition: sel
+        level: high

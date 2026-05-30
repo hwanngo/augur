@@ -1,0 +1,79 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-127"
+  name: "Malicious Service Binary Installation and Execution"
+  description: >
+    An attacker installs a Windows service using sc.exe or New-Service, pointing to a malicious
+    executable in a writable path (e.g., ProgramData, Temp). The service is immediately started,
+    causing services.exe to spawn the malicious binary with SYSTEM privileges. The payload then
+    performs credential access or pivots to additional hosts.
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0002", technique: "T1569.002" }
+    - { tactic: "TA0003", technique: "T1543.003" }
+
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint", "Active_Directory"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_EventLog", "Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Service_Installed_via_sc_exe"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "sc.exe"
+        CommandLine: { regex: '(?i)sc.*(create|config).*binpath' }
+
+    - step_id: 2
+      name: "Service_Started_via_sc_exe"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 60
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "sc.exe"
+        CommandLine: { regex: '(?i)sc.*start\s+\w' }
+
+    - step_id: 3
+      name: "Services_Spawns_Malicious_Binary"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: "services.exe"
+        IntegrityLevel: "System"
+        ProcessPath: { regex: '(?i)(ProgramData|Temp).*.exe$' }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName =~ "sc.exe"
+        | where ProcessCommandLine matches regex @"(?i)sc.*(create|config).*binpath"
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine
+    - engine: "Sigma"
+      query: |
+        title: Service Created with Suspicious Binary Path
+        status: stable
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\sc.exe'
+            CommandLine|contains:
+              - 'create'
+              - 'binpath'
+          filter:
+            CommandLine|contains: 'System32'
+          condition: sel and not filter
+        falsepositives:
+          - Legitimate software installation with custom service paths
+        level: high

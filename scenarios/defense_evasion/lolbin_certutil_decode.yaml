@@ -1,0 +1,39 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-189"
+  name: "LOLBin Proxy Execution via certutil Decode"
+  description: "Adversary encodes a malicious payload as a Base64 or hex-encoded certificate file, then uses the built-in certutil.exe LOLBin to decode and write it to disk before executing it, bypassing download/AV controls."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0005", technique: "T1140" }
+    - { tactic: "TA0002", technique: "T1059.003" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Certutil_Decode_Payload"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "certutil.exe"
+        CommandLine: { regex: '(?i)certutil(\.exe)?\s+.*-(decode|urlcache|f)\s+.*\.(txt|cer|b64|dat|enc)' }
+    - step_id: 2
+      name: "Decoded_Payload_Execution"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessPath: { regex: '^C:\\(Users\\.*\\AppData|Windows\\Temp|ProgramData)\\.*\.(exe|bat|dll)$' }
+        ParentProcessName: { in: ["certutil.exe", "cmd.exe", "powershell.exe"] }
+    - step_id: 3
+      name: "Post_Decode_Injection"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["remote_thread_inject", "process_hollowing", "amsi_bypass"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: "title: certutil Used to Decode Encoded Payload\ndetection:\n  sel:\n    Image|endswith: '\\certutil.exe'\n    CommandLine|contains:\n      - '-decode'\n      - '-urlcache'\n  condition: sel"
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName =~ 'certutil.exe' and (ProcessCommandLine has '-decode' or ProcessCommandLine has '-urlcache') | project DeviceName, Timestamp, AccountName, ProcessCommandLine"

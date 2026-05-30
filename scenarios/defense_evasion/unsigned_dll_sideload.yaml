@@ -1,0 +1,35 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-007"
+  name: "Unsigned DLL Sideloading via Trusted Application"
+  description: "Adversary abuses a trusted application (OneNote, Calculator) to sideload an unsigned DLL and inject code."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0005", technique: "T1574.002" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Trusted_App_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["onenote.exe", "calc.exe"] }
+    - step_id: 2
+      name: "Unsigned_DLL_Load"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 30 }
+      matching_criteria:
+        Node_Type: "File"
+        Extension: ".dll"
+        IsSigned: false
+    - step_id: 3
+      name: "Injected_DLL_Execution"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "File"
+        IsInjected: true
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceImageLoadEvents | where InitiatingProcessFileName in~ ('onenote.exe','calc.exe') and IsSigned == false | project DeviceId, Timestamp, FileName, FolderPath"

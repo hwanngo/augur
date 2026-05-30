@@ -1,0 +1,89 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-168"
+  name: "Malicious Scheduled Task Created to Execute Payload as SYSTEM"
+  description: >
+    Attacker creates a Windows scheduled task configured to run as SYSTEM (via schtasks.exe
+    or the COM Scheduler), pointing to a malicious executable. Once the task triggers, the
+    payload executes at System integrity, bypassing standard user-context restrictions.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0004", technique: "T1053.005" }
+    - { tactic: "TA0003", technique: "T1053.005" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Scheduled_Task_Created_Via_Schtasks"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "schtasks.exe"
+        CommandLine: { regex: '(?i)/create.*(/ru\s+SYSTEM|/ru\s+"NT AUTHORITY\\SYSTEM")' }
+
+    - step_id: 2
+      name: "Task_Triggers_And_Spawns_Taskeng_Or_Taskhostw"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 600
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["taskeng.exe", "taskhostw.exe", "svchost.exe"] }
+        IntegrityLevel: "System"
+
+    - step_id: 3
+      name: "SYSTEM_Payload_Executed_From_Task"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { in: ["taskeng.exe", "taskhostw.exe", "svchost.exe"] }
+        IntegrityLevel: "System"
+        ProcessPath: { regex: '(?i)^C:\\(Users|Windows\\Temp|ProgramData)\\.*\.exe$' }
+
+    - step_id: 4
+      name: "Post_Exploit_SYSTEM_Commands"
+      temporal_link:
+        previous_step: 3
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        IntegrityLevel: "System"
+        ProcessName: { in: ["net.exe", "net1.exe", "reg.exe", "cmd.exe", "powershell.exe"] }
+        CommandLine: { regex: '(?i)(localgroup.*admin|user.*add|reg\s+add.*Run)' }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: |
+        title: Scheduled Task Created to Run as SYSTEM
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\schtasks.exe'
+            CommandLine|contains|all:
+              - '/create'
+              - '/ru'
+              - 'SYSTEM'
+          condition: sel
+        level: high
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName =~ "schtasks.exe"
+        | where ProcessCommandLine has_all ("/create", "/ru")
+        | where ProcessCommandLine has_any ("SYSTEM", "NT AUTHORITY")
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine

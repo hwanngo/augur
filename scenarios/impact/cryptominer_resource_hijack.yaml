@@ -1,0 +1,51 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-287"
+  name: "Cryptominer Deployment via Resource Hijacking on Application Server"
+  description: "Attacker downloads a cryptomining binary, establishes it as a scheduled task for persistence, then runs the miner process that consumes CPU resources, confirmed by EDR cryptomining behavior detection."
+  severity: "MEDIUM"
+  mitre_mappings:
+    - { tactic: "TA0040", technique: "T1496" }
+    - { tactic: "TA0003", technique: "T1053" }
+
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "DMZ"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Miner_Binary_Download"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["certutil.exe", "bitsadmin.exe", "curl.exe"] }
+        CommandLine: { regex: '.*(download|transfer|urlcache).*' }
+
+    - step_id: 2
+      name: "Miner_Scheduled_Task_Created"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "schtasks.exe"
+        CommandLine: { regex: '.*(/create|/Create).*' }
+
+    - step_id: 3
+      name: "Cryptominer_Process_Running"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        CommandLine: { regex: '.*(xmrig|stratum\+tcp|pool\.|mining).*' }
+
+    - step_id: 4
+      name: "Cryptomining_Behavior_Confirmed"
+      temporal_link: { previous_step: 3, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["cryptomining"]
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('certutil.exe','bitsadmin.exe','curl.exe') and (ProcessCommandLine has 'download' or ProcessCommandLine has 'urlcache') | project DeviceId, Timestamp, FileName, ProcessCommandLine"
+    - engine: "Sigma"
+      query: "title: Cryptominer Deployment via LOLBin Download\ndetection:\n  download:\n    EventID: 1\n    Image|endswith:\n      - '\\certutil.exe'\n      - '\\bitsadmin.exe'\n    CommandLine|contains:\n      - 'download'\n      - 'urlcache'\n  condition: download"

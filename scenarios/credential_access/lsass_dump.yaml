@@ -1,0 +1,53 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-001"
+  name: "Credential Theft via Malicious DLL Injection and LSASS Access"
+  description: "Dropper spawns a LOLBin, sideloads an unsigned injected DLL that hooks APIs, then accesses LSASS memory to dump credentials."
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0003", technique: "T1574" }
+    - { tactic: "TA0006", technique: "T1003" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Suspicious_Process_Spawn"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessPath: { regex: '^C:\\Users\\.*\\AppData\\Local\\Temp\\.*\.exe$' }
+        CommandLine: { regex: '.*-nop -w hidden.*' }
+    - step_id: 2
+      name: "Child_Process_From_Dropper"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 30 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["rundll32.exe", "regsvr32.exe"] }
+    - step_id: 3
+      name: "Malicious_DLL_Load"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "File"
+        Extension: ".dll"
+        IsSigned: false
+        IsInjected: true
+    - step_id: 4
+      name: "API_Hooking"
+      temporal_link: { previous_step: 3, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "File"
+        ApiHookingDetected: true
+    - step_id: 5
+      name: "LSASS_Memory_Access"
+      temporal_link: { previous_step: 4, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        TargetProcess: "lsass.exe"
+        GrantedAccess: "0x1410"
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('rundll32.exe','regsvr32.exe') | join kind=inner (DeviceImageLoadEvents | where IsSigned == false) on DeviceId | where InitiatingProcessFileName endswith '.exe'"
+    - engine: "Sigma"
+      query: "title: LSASS Access via Injected DLL\ndetection:\n  sel:\n    TargetImage|endswith: '\\lsass.exe'\n    GrantedAccess: '0x1410'\n  condition: sel"

@@ -1,0 +1,94 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-167"
+  name: "DLL Search Order Hijack via SYSTEM Service to Gain SYSTEM Privileges"
+  description: >
+    Attacker drops a malicious unsigned DLL into a directory that precedes the legitimate
+    DLL in the Windows search order for a SYSTEM service (e.g., a missing DLL loaded by
+    a scheduled task or service). When the service restarts, it loads the attacker's DLL
+    under the SYSTEM context, granting full privilege escalation.
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0004", technique: "T1574.001" }
+    - { tactic: "TA0004", technique: "T1574.002" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "DLL_Hijack_Discovery_Via_ProcMon_Or_Process"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["powershell.exe", "cmd.exe"] }
+        CommandLine: { regex: '(?i)(icacls|cacls|Get-Acl|dir.*dll|robocopy|xcopy)' }
+        IntegrityLevel: "Medium"
+
+    - step_id: 2
+      name: "Malicious_DLL_Dropped_In_Service_Path"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 300
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "certutil.exe"] }
+        CommandLine: { regex: '(?i)(copy|certutil.*decode|Out-File).*\.dll' }
+
+    - step_id: 3
+      name: "SYSTEM_Service_Loads_Unsigned_DLL"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 600
+      matching_criteria:
+        Node_Type: "File"
+        Extension: ".dll"
+        IsSigned: false
+        IsInjected: false
+
+    - step_id: 4
+      name: "DLL_Hijack_SYSTEM_Payload_Executes"
+      temporal_link:
+        previous_step: 3
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        IntegrityLevel: "System"
+        ParentProcessName: { in: ["svchost.exe", "services.exe", "taskeng.exe"] }
+        ProcessPath: { regex: '(?i)^C:\\(Users|Windows\\Temp|ProgramData|Program Files)\\.*\.(exe|dll)$' }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: |
+        title: Suspicious SYSTEM Process from Svchost with Unsigned DLL Preloaded
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            ParentImage|endswith:
+              - '\svchost.exe'
+              - '\services.exe'
+            IntegrityLevel: 'System'
+            Image|contains:
+              - '\Users\'
+              - '\Temp\'
+              - '\ProgramData\'
+          condition: sel
+        level: critical
+    - engine: "KQL"
+      query: >
+        DeviceImageLoadEvents
+        | where IsSigned == false
+        | where InitiatingProcessIntegrityLevel == "System"
+        | where FolderPath has_any (@"\Users\", @"\Temp\", @"\ProgramData\")
+        | project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath

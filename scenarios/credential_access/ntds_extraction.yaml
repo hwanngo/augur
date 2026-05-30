@@ -1,0 +1,49 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-202"
+  name: "NTDS.dit Extraction via ntdsutil IFM"
+  description: "Attacker uses ntdsutil.exe with the 'install from media' (IFM) feature to extract a copy of the Active Directory database (NTDS.dit) along with SYSTEM hive. The extracted database contains password hashes for all domain accounts and can be parsed offline."
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0006", technique: "T1003.003" }
+spatial_constraints:
+  applicable_zones: ["Active_Directory"]
+  critical_assets_only: true
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Ntdsutil_IFM_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "ntdsutil.exe"
+        CommandLine: { regex: '(?i)ntdsutil.*ifm|ifm.*ntdsutil' }
+    - step_id: 2
+      name: "Ntdsutil_Child_Process"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: "ntdsutil.exe"
+        ProcessName: { in: ["cmd.exe", "ntdsutil.exe"] }
+    - step_id: 3
+      name: "NTDS_Access_Behavior"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["ntds_access", "credential_dump"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: |
+        title: NTDS.dit Extraction via ntdsutil IFM
+        status: stable
+        logsource:
+          product: windows
+          category: process_creation
+        detection:
+          sel:
+            Image|endswith: '\ntdsutil.exe'
+            CommandLine|contains: 'ifm'
+          condition: sel
+        level: critical
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName =~ 'ntdsutil.exe' and ProcessCommandLine has 'ifm' | project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName"

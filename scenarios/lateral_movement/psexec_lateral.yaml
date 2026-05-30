@@ -1,0 +1,37 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-003"
+  name: "PsExec Lateral Movement via SMB"
+  description: "Adversary uses PsExec to install a service on a remote host via SMB and execute commands laterally."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0008", technique: "T1021.002" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "PsExec_Tool_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["psexec.exe", "PsExec64.exe"] }
+    - step_id: 2
+      name: "SMB_Service_Install"
+      temporal_link: { previous_step: 1, link_scope: cross_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["smb_service_install"]
+    - step_id: 3
+      name: "Remote_Command_Execution"
+      temporal_link: { previous_step: 2, link_scope: cross_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { regex: '.*services\.exe$' }
+        ProcessName: "cmd.exe"
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('psexec.exe','PsExec64.exe') | join kind=inner (DeviceNetworkEvents | where RemotePort == 445) on DeviceId"
+    - engine: "Sigma"
+      query: "title: PsExec Lateral Movement\ndetection:\n  sel:\n    Image|endswith:\n      - '\\psexec.exe'\n      - '\\PsExec64.exe'\n  condition: sel"

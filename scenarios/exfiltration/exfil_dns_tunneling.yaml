@@ -1,0 +1,37 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-261"
+  name: "Data Exfiltration via DNS Tunneling"
+  description: "Adversary uses DNS tunneling (iodine or dnscat2) to encode and exfiltrate data through DNS queries to an attacker-controlled nameserver, bypassing traditional egress controls."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0010", technique: "T1048.003" }
+    - { tactic: "TA0011", technique: "T1071.004" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Syslog", "DNS_Logs", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "DNS_Tunnel_Client_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        CommandLine: { regex: 'nslookup|iodine|dnscat|dns2tcp' }
+    - step_id: 2
+      name: "Repeated_DNS_Queries_Behavior"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["dns_tunneling"]
+    - step_id: 3
+      name: "Data_Exfil_via_DNS_Egress"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 600 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["outbound_transfer"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceNetworkEvents | where Protocol == 'DNS' | summarize QueryCount=count(), TotalBytes=sum(SentBytes) by DeviceId, RemoteUrl, bin(Timestamp, 1m) | where QueryCount > 50 and TotalBytes > 500000"
+    - engine: "Sigma"
+      query: "title: DNS Tunneling Exfiltration Tool Execution\ndetection:\n  sel:\n    CommandLine|contains:\n      - 'iodine'\n      - 'dnscat'\n      - 'dns2tcp'\n  condition: sel"

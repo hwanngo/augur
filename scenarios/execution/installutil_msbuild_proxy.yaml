@@ -1,0 +1,77 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-129"
+  name: "InstallUtil or MSBuild Inline Task Proxy Execution"
+  description: >
+    An attacker abuses InstallUtil.exe or MSBuild.exe — both signed .NET framework utilities —
+    to execute arbitrary code embedded in a crafted .csproj or installer response file via inline
+    tasks. These binaries are trusted by AppLocker and many AV engines. The inline task compiles
+    and runs attacker-controlled C# code in memory, spawning a reverse shell.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0002", technique: "T1218.004" }
+    - { tactic: "TA0005", technique: "T1127.001" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", ".NET_ETW"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "InstallUtil_MSBuild_Loads_Payload_File"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["InstallUtil.exe", "MSBuild.exe"] }
+        CommandLine: { regex: '(?i)(AppData|Temp|ProgramData).*(csproj|proj|rsp|exe)' }
+
+    - step_id: 2
+      name: "Proxy_Binary_Loads_Unsigned_Assembly"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 60
+      matching_criteria:
+        Node_Type: "File"
+        Extension: ".dll"
+        IsSigned: false
+        IsInjected: true
+
+    - step_id: 3
+      name: "Inline_Task_Spawns_Shell"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["cmd.exe", "powershell.exe"] }
+        ParentProcessName: { in: ["InstallUtil.exe", "MSBuild.exe"] }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName in~ ("InstallUtil.exe","MSBuild.exe")
+        | where ProcessCommandLine matches regex @"(?i)(AppData|Temp|ProgramData)"
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine, FileName
+    - engine: "Sigma"
+      query: |
+        title: InstallUtil or MSBuild Proxy Code Execution
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith:
+              - '\InstallUtil.exe'
+              - '\MSBuild.exe'
+            CommandLine|re: '(?i)(AppData|Temp|ProgramData).*(csproj|proj|rsp)'
+          condition: sel
+        falsepositives:
+          - Developer machines running MSBuild on legitimate projects
+        level: high

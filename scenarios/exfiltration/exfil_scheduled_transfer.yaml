@@ -1,0 +1,39 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-266"
+  name: "Automated Scheduled Data Exfiltration via Task Scheduler"
+  description: "Adversary creates a scheduled task (schtasks) or cron-equivalent to periodically collect and exfiltrate data in small batches, avoiding large single transfers that trigger volume-based detection."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0010", technique: "T1029" }
+    - { tactic: "TA0003", technique: "T1053.005" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "Windows_Security_Logs"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Scheduled_Task_Created"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "schtasks.exe"
+        CommandLine: { regex: '.*(\/create|/create).*(\/tr|/tr).*' }
+    - step_id: 2
+      name: "Task_Triggered_Exfil_Script"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 600 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { in: ["svchost.exe", "taskeng.exe", "taskhostw.exe"] }
+        CommandLine: { regex: '.*(curl|Invoke-WebRequest|rclone|robocopy|xcopy).*' }
+    - step_id: 3
+      name: "Automated_Outbound_Transfer"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["outbound_transfer"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName == 'schtasks.exe' and ProcessCommandLine has '/create' | join kind=inner (DeviceProcessEvents | where InitiatingProcessFileName in~ ('svchost.exe','taskhostw.exe') and ProcessCommandLine has_any ('curl','Invoke-WebRequest','rclone')) on DeviceId"
+    - engine: "Sigma"
+      query: "title: Scheduled Task Automated Exfiltration\ndetection:\n  sel_task:\n    Image|endswith: '\\\\schtasks.exe'\n    CommandLine|contains: '/create'\n  condition: sel_task"

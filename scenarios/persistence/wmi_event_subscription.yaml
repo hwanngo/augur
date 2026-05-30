@@ -1,0 +1,38 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-141"
+  name: "WMI Event Subscription Persistence via __EventConsumer"
+  description: "Adversary leverages WMIC to create a permanent WMI event subscription using __EventFilter and __EventConsumer classes to execute a malicious script whenever a system event triggers."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0003", technique: "T1546.003" }
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "WMIC_Subscription_Command"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "wmic.exe"
+        CommandLine: { regex: '.*\/NAMESPACE.*subscription.*' }
+    - step_id: 2
+      name: "WMI_Subscription_Behavior"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["wmi_subscription_create"]
+    - step_id: 3
+      name: "WMI_Consumer_Script_Execution"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 30, max_time_delta_seconds: 7200 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: "WmiPrvSE.exe"
+        ProcessName: { in: ["wscript.exe", "cscript.exe", "powershell.exe", "cmd.exe"] }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: "title: WMI Event Consumer Persistence\ndetection:\n  sel:\n    Image|endswith: '\\wmic.exe'\n    CommandLine|contains:\n      - '__EventConsumer'\n      - 'subscription'\n  condition: sel"
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName == 'wmic.exe' and ProcessCommandLine has_any ('__EventConsumer', 'subscription') | project DeviceId, Timestamp, ProcessCommandLine"

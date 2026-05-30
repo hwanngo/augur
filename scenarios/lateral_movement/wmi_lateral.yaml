@@ -1,0 +1,35 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-004"
+  name: "WMI Lateral Movement via Remote Execution"
+  description: "Adversary uses WMIC to create a process on a remote host via WMI, spawning a child from WmiPrvSE.exe."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0008", technique: "T1047" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "WMIC_Remote_Call"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "wmic.exe"
+        CommandLine: { regex: '.*process call create.*' }
+    - step_id: 2
+      name: "WMI_Child_Process"
+      temporal_link: { previous_step: 1, link_scope: cross_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { regex: '.*WmiPrvSE\.exe$' }
+    - step_id: 3
+      name: "Remote_Execution_Behavior"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 180 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["remote_exec"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName == 'wmic.exe' and ProcessCommandLine has 'process call create' | project DeviceId, Timestamp, ProcessCommandLine"

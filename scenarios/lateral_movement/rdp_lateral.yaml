@@ -1,0 +1,39 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-240"
+  name: "RDP Lateral Movement via mstsc Remote Logon"
+  description: "Adversary launches mstsc.exe from a compromised workstation to connect to an internal server via RDP, resulting in a remote interactive logon and shell spawned under logon session on the target host."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0008", technique: "T1021.001" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Syslog", "Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "RDP_Client_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "mstsc.exe"
+        CommandLine: { regex: '.*mstsc.*\/v:.*' }
+    - step_id: 2
+      name: "Remote_Logon_Shell_Spawn"
+      temporal_link: { previous_step: 1, link_scope: cross_host, min_time_delta_seconds: 2, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "cmd.exe"
+        ParentProcessName: { regex: '.*rdpclip\.exe|.*dwm\.exe|.*svchost\.exe' }
+    - step_id: 3
+      name: "Adversary_Recon_On_Target"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["whoami.exe", "net.exe", "ipconfig.exe"] }
+        ParentProcessName: "cmd.exe"
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName == 'mstsc.exe' and ProcessCommandLine matches regex @'\/v:' | join kind=inner (DeviceLogonEvents | where LogonType == 10) on DeviceId"
+    - engine: "Sigma"
+      query: "title: RDP Lateral Movement via mstsc\ndetection:\n  sel:\n    Image|endswith: '\\mstsc.exe'\n    CommandLine|contains: '/v:'\n  condition: sel"

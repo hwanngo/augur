@@ -1,0 +1,75 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-224"
+  name: "SMB Network Share Enumeration via Net View"
+  description: >
+    An adversary enumerates SMB shares across the domain using net view /all and net view
+    \\\\<host> to discover accessible file shares for data staging or lateral movement.
+    The attack chain begins with a shell, issues net view /all to list domain computers,
+    then targets specific servers for share enumeration. This is a classic low-and-slow
+    recon technique that blends with legitimate administrative activity.
+  severity: "MEDIUM"
+  mitre_mappings:
+    - { tactic: "TA0007", technique: "T1135" }
+    - { tactic: "TA0007", technique: "T1018" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Net_View_All_Domain_Hosts"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "net.exe"
+        CommandLine: { regex: '(?i)net\s+view\s+(/all|/domain)' }
+
+    - step_id: 2
+      name: "Net_View_Target_Server_Shares"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "net.exe"
+        CommandLine: { regex: '(?i)net\s+view\s+\\\\' }
+        ParentProcessName: { in: ["cmd.exe", "powershell.exe"] }
+
+    - step_id: 3
+      name: "Share_Enumeration_EDR_Marker"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 180
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["share_enum"]
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName =~ "net.exe"
+        | where ProcessCommandLine has "view"
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName
+    - engine: "Sigma"
+      query: |
+        title: SMB Share Enumeration via Net View
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\net.exe'
+            CommandLine|contains: 'view'
+          condition: sel
+        falsepositives:
+          - Helpdesk mapping network drives
+        level: medium

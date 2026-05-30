@@ -1,0 +1,93 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-163"
+  name: "Parent-PID Spoofing and Token Theft for High Integrity Spawn"
+  description: >
+    Attacker uses CreateProcess with an explicit STARTUPINFOEX parent handle pointing to a
+    high-integrity process (e.g., winlogon.exe, lsass.exe) to spoof the parent PID,
+    causing the child to inherit the parent's token and run at High or System integrity
+    without triggering a UAC prompt.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0004", technique: "T1134.004" }
+    - { tactic: "TA0004", technique: "T1134" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Attacker_Process_Medium_Integrity"
+      matching_criteria:
+        Node_Type: "Process"
+        IntegrityLevel: "Medium"
+        ProcessPath: { regex: '(?i)^C:\\Users\\.*\.(exe|ps1)$' }
+
+    - step_id: 2
+      name: "Token_Theft_Behavior"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 60
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["token_impersonation"]
+        TargetProcess: { in: ["winlogon.exe", "lsass.exe", "svchost.exe"] }
+
+    - step_id: 3
+      name: "Spoofed_Parent_Child_High_Integrity"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { in: ["winlogon.exe", "lsass.exe", "svchost.exe"] }
+        IntegrityLevel: { in: ["High", "System"] }
+        ProcessPath: { regex: '(?i)^C:\\(Users|Windows\\Temp|ProgramData)\\.*\.exe$' }
+
+    - step_id: 4
+      name: "Elevated_Discovery_Or_Execution"
+      temporal_link:
+        previous_step: 3
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        IntegrityLevel: { in: ["High", "System"] }
+        ProcessName: { in: ["whoami.exe", "net.exe", "cmd.exe", "powershell.exe"] }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: |
+        title: Suspicious Parent PID Spoofing - PPID Mismatch High Integrity Child
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            ParentImage|endswith:
+              - '\winlogon.exe'
+              - '\lsass.exe'
+            IntegrityLevel:
+              - 'High'
+              - 'System'
+            Image|contains:
+              - '\Users\'
+              - '\Temp\'
+              - '\ProgramData\'
+          condition: sel
+        level: high
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where InitiatingProcessFileName in~ ("winlogon.exe","lsass.exe")
+        | where ProcessIntegrityLevel in ("High","System")
+        | where FolderPath has_any (@"\Users\", @"\Temp\", @"\ProgramData\")

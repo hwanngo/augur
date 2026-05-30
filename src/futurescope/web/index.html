@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FutureScope — Threat Hunting Console</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+    header { padding: 16px 24px; border-bottom: 1px solid #30363d; display:flex; align-items:center; gap:12px; }
+    header h1 { font-size: 18px; margin: 0; }
+    .controls { margin-left:auto; font-size: 13px; }
+    main { padding: 16px 24px; }
+    .card { border: 1px solid #30363d; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; background:#161b22; }
+    .row { display:flex; align-items:center; gap:12px; }
+    .sev { font-weight:700; padding:2px 8px; border-radius:999px; font-size:12px; }
+    .CRITICAL{background:#71221c;color:#ffb4ab}.HIGH{background:#7a4a00;color:#ffd28a}
+    .MEDIUM{background:#39402a;color:#d8e08a}.LOW{background:#23364a;color:#9fc7ef}
+    .prox { font-variant-numeric: tabular-nums; font-weight:700; }
+    .bar { height:8px; background:#21262d; border-radius:999px; overflow:hidden; flex:1; max-width:220px; }
+    .bar > i { display:block; height:100%; background:#3fb950; }
+    .meta { color:#8b949e; font-size:12px; margin-top:6px; }
+    details { margin-top:10px; }
+    .steps li.done{color:#3fb950}.steps li.miss{color:#8b949e}
+    .q { background:#0d1117; border:1px solid #30363d; border-radius:6px; padding:8px; margin-top:6px; position:relative; }
+    .q pre { margin:0; white-space:pre-wrap; word-break:break-word; }
+    .q button { position:absolute; top:6px; right:6px; font-size:11px; cursor:pointer; }
+    .empty{color:#8b949e}
+    .count{color:#8b949e; font-size:12px; margin-bottom:10px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>&#128752; FutureScope</h1>
+    <span class="meta">Proactive Threat Hunting &amp; Validation</span>
+    <span class="controls">min proximity
+      <input id="minprox" type="range" min="0" max="1" step="0.05" value="0.3" />
+      <span id="minproxval">0.30</span>
+    </span>
+  </header>
+  <main>
+    <div id="list" class="empty">Loading&hellip;</div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

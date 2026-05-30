@@ -1,0 +1,39 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-247"
+  name: "Remote Scheduled Task Creation for Lateral Movement"
+  description: "Adversary creates a scheduled task on a remote host using schtasks.exe with the /S flag to specify the target system. The task is configured to run a malicious payload immediately, resulting in execution under Task Scheduler on the target."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0008", technique: "T1053.005" }
+    - { tactic: "TA0002", technique: "T1053.005" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Remote_Schtasks_Create"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "schtasks.exe"
+        CommandLine: { regex: "(?i)schtasks.*\\/s\\s+\\S+.*\\/create" }
+    - step_id: 2
+      name: "Remote_Task_Execution_On_Target"
+      temporal_link: { previous_step: 1, link_scope: cross_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { regex: "(?i)taskeng\\.exe|taskhostw?\\.exe|svchost\\.exe" }
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe"] }
+    - step_id: 3
+      name: "Payload_Discovery_Activity"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 90 }
+      matching_criteria:
+        Node_Type: "Process"
+        CommandLine: { regex: "(?i)(whoami|net\\s+user|ipconfig|systeminfo|nltest)" }
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName == 'schtasks.exe' and ProcessCommandLine matches regex @'(?i)/s\\s+\\S+.*(/create|/run)' | project Timestamp, DeviceId, DeviceName, ProcessCommandLine"
+    - engine: "Sigma"
+      query: "title: Remote Scheduled Task Creation via schtasks\ndetection:\n  sel:\n    Image|endswith: '\\schtasks.exe'\n    CommandLine|contains|all:\n      - '/S '\n      - '/create'\n  condition: sel"

@@ -1,0 +1,78 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-120"
+  name: "PowerShell Encoded Command Execution"
+  description: >
+    An attacker spawns PowerShell with a Base64-encoded command line (-EncodedCommand / -enc) to
+    evade command-line logging and script-block inspection. The encoded payload downloads a
+    second-stage stager and loads it reflectively in memory, leaving minimal on-disk artifacts.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0002", technique: "T1059.001" }
+    - { tactic: "TA0005", technique: "T1027" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "PowerShell_ScriptBlock"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Office_Spawns_PowerShell"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        ParentProcessName: { in: ["WINWORD.EXE", "EXCEL.EXE", "outlook.exe"] }
+        CommandLine: { regex: '(?i)-[Ee][Nn][Cc]' }
+
+    - step_id: 2
+      name: "Encoded_Payload_Executes_Download"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 60
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        CommandLine: { regex: '(?i)(DownloadString|IEX|Invoke-Expression|FromBase64String)' }
+
+    - step_id: 3
+      name: "Reflective_Load_EDR_Behavior"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["reflective_load", "amsi_bypass"]
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName =~ "powershell.exe"
+        | where InitiatingProcessFileName in~ ("WINWORD.EXE","EXCEL.EXE","outlook.exe")
+        | where ProcessCommandLine matches regex @"(?i)-[Ee][Nn][Cc]"
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName
+    - engine: "Sigma"
+      query: |
+        title: PowerShell Encoded Command from Office Parent
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\powershell.exe'
+            ParentImage|endswith:
+              - '\WINWORD.EXE'
+              - '\EXCEL.EXE'
+              - '\outlook.exe'
+            CommandLine|re: '(?i)-[Ee][Nn][Cc]'
+          condition: sel
+        falsepositives:
+          - Legitimate admin scripts launched from Office macros
+        level: high

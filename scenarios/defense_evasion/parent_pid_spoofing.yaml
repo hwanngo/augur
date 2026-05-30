@@ -1,0 +1,38 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-188"
+  name: "Parent-PID Spoofing to Masquerade Process Tree"
+  description: "Adversary uses a custom tool or PowerShell to create a new process with a spoofed parent process ID (e.g., making a malicious process appear to be a child of explorer.exe or svchost.exe), bypassing parent-child relationship-based detection rules."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0005", technique: "T1134.004" }
+    - { tactic: "TA0004", technique: "T1134" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Spoofing_Tool_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessPath: { regex: '^C:\\(Users\\.*\\AppData|ProgramData|Windows\\Temp)\\.*\.exe$' }
+    - step_id: 2
+      name: "Spoofed_Child_Process"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 30 }
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: { in: ["explorer.exe", "svchost.exe", "lsass.exe"] }
+        ProcessPath: { regex: '^C:\\(Users\\.*\\AppData|Windows\\Temp|ProgramData)\\.*\.exe$' }
+    - step_id: 3
+      name: "PPID_Spoof_Behavior"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["remote_thread_inject", "process_hollowing"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: "title: Suspicious Process Claiming Explorer Parent from Non-Explorer Path\ndetection:\n  sel:\n    ParentImage|endswith: '\\explorer.exe'\n    Image|re: '\\\\(Users|ProgramData|Windows\\\\Temp)\\\\'\n  condition: sel"
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where InitiatingProcessFileName =~ 'explorer.exe' and (FolderPath has 'AppData' or FolderPath has 'ProgramData' or FolderPath has 'Temp') | project DeviceName, Timestamp, FileName, FolderPath, InitiatingProcessFileName"

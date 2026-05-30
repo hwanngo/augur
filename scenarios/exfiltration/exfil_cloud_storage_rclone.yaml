@@ -1,0 +1,37 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-262"
+  name: "Data Exfiltration to Cloud Storage via rclone"
+  description: "Adversary uses rclone (or azcopy) to copy sensitive data directly to an attacker-controlled cloud storage bucket, leveraging legitimate cloud sync tooling to blend in with normal traffic."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0010", technique: "T1567.002" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "Proxy_Logs"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Rclone_Config_Written"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["rclone.exe", "azcopy.exe"] }
+        CommandLine: { regex: '.*(config|copy|sync).*' }
+    - step_id: 2
+      name: "Cloud_Upload_Initiated"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["cloud_upload"]
+    - step_id: 3
+      name: "Large_Data_Egress"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 900 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["large_data_egress"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('rclone.exe','azcopy.exe') | where ProcessCommandLine has_any ('copy','sync') | join kind=inner (DeviceNetworkEvents | where RemoteUrl has_any ('s3.amazonaws.com','blob.core.windows.net','storage.googleapis.com')) on DeviceId"
+    - engine: "Sigma"
+      query: "title: Rclone Cloud Storage Exfiltration\ndetection:\n  sel:\n    Image|endswith:\n      - '\\\\rclone.exe'\n      - '\\\\azcopy.exe'\n    CommandLine|contains:\n      - ' copy '\n      - ' sync '\n  condition: sel"

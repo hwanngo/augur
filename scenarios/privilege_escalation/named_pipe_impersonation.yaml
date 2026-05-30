@@ -1,0 +1,77 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-162"
+  name: "Named-Pipe Token Impersonation for SYSTEM Elevation"
+  description: >
+    A low-privileged attacker process creates a named pipe server, tricks or waits for
+    a SYSTEM-level service to connect as a client, then calls ImpersonateNamedPipeClient
+    to steal the SYSTEM token and spawns a new process at System integrity.
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0004", technique: "T1134.001" }
+    - { tactic: "TA0004", technique: "T1134" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Attacker_Process_Starts_Named_Pipe"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessPath: { regex: '(?i)^C:\\(Users|Windows\\Temp)\\.*\.exe$' }
+        IntegrityLevel: "Medium"
+        CommandLine: { regex: '(?i)(pipe|npipe|namedpipe|\\\\.\\pipe)' }
+
+    - step_id: 2
+      name: "Token_Impersonation_Behavior"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["named_pipe_impersonation", "token_impersonation"]
+
+    - step_id: 3
+      name: "SYSTEM_Integrity_Process_Spawned"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        IntegrityLevel: "System"
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "mshta.exe", "wscript.exe"] }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: |
+        title: Named Pipe Token Impersonation to SYSTEM
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            IntegrityLevel: 'System'
+            Image|endswith:
+              - '\cmd.exe'
+              - '\powershell.exe'
+          filter:
+            ParentImage|endswith:
+              - '\services.exe'
+              - '\svchost.exe'
+          condition: sel and not filter
+        level: critical
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where ProcessIntegrityLevel == "System"
+        | where FileName in~ ("cmd.exe","powershell.exe")
+        | where InitiatingProcessFileName !in~ ("services.exe","svchost.exe","smss.exe","wininit.exe")

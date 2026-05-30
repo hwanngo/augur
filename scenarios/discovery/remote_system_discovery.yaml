@@ -1,0 +1,78 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-229"
+  name: "Remote System Discovery via Ping Sweep and ARP"
+  description: >
+    An adversary performs host discovery on the internal network using ping.exe in a for-loop
+    or batch mode, combined with arp -a to inspect the ARP cache for recently discovered hosts.
+    The ping sweep identifies live hosts across a subnet, while the ARP cache inspection
+    resolves IP addresses to MAC addresses and confirms reachability. This classic discovery
+    chain runs entirely via built-in Windows utilities, leaving minimal artifacts beyond
+    Sysmon process-create events.
+  severity: "MEDIUM"
+  mitre_mappings:
+    - { tactic: "TA0007", technique: "T1018" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Ping_Sweep_Host_Discovery"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "ping.exe"
+        CommandLine: { regex: '(?i)ping\s+.*\d+\.\d+\.\d+\.\d+' }
+
+    - step_id: 2
+      name: "ARP_Cache_Inspection"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "arp.exe"
+        CommandLine: { regex: '(?i)arp\s+-a' }
+        ParentProcessName: { in: ["cmd.exe", "powershell.exe"] }
+
+    - step_id: 3
+      name: "NBT_NetBIOS_Name_Resolution"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 90
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["nbtstat.exe", "net.exe", "ping.exe"] }
+        CommandLine: { regex: '(?i)(nbtstat\s+-a\s+|ping\s+-a\s+|net\s+view)' }
+        ParentProcessName: { in: ["cmd.exe", "powershell.exe"] }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName in~ ("ping.exe", "arp.exe", "nbtstat.exe")
+        | project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine
+        | summarize count() by DeviceName, bin(Timestamp, 3m)
+        | where count_ > 3
+    - engine: "Sigma"
+      query: |
+        title: Host Discovery via Ping Sweep
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\ping.exe'
+            CommandLine|re: '(?i)ping.*\d+\.\d+\.\d+\.\d+'
+          condition: sel
+        falsepositives:
+          - Network troubleshooting
+        level: low

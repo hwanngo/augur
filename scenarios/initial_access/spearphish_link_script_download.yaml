@@ -1,0 +1,88 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-109"
+  name: "Spearphishing Link Triggering Browser Script Download and Execution"
+  description: >
+    Attacker sends a targeted spearphishing email containing a malicious URL.
+    Victim clicks the link in Outlook, launching the default browser which
+    downloads a ZIP or JS/VBS file. The victim opens the downloaded file via
+    Explorer, wscript.exe or cscript.exe executes it, which then downloads
+    and runs a second-stage PowerShell implant from a remote server.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0001", technique: "T1566.002" }
+    - { tactic: "TA0002", technique: "T1059.005" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "Proxy_Logs"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Browser_Opens_Phishing_URL"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["chrome.exe", "msedge.exe", "iexplore.exe", "firefox.exe"] }
+        ParentProcessName: { in: ["outlook.exe", "explorer.exe"] }
+    - step_id: 2
+      name: "Script_File_Executed_From_Downloads"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 5
+        max_time_delta_seconds: 600
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["wscript.exe", "cscript.exe"] }
+        CommandLine: { regex: '(?i).*(Downloads|Temp)\\.*\.(js|vbs|wsf).*' }
+    - step_id: 3
+      name: "Script_Spawns_PowerShell_Downloader"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 120
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        ParentProcessName: { in: ["wscript.exe", "cscript.exe"] }
+        CommandLine: { regex: '(?i).*(DownloadFile|DownloadString|IEX|Invoke-Expression|WebClient|http).*' }
+    - step_id: 4
+      name: "Second_Stage_Implant_Executes"
+      temporal_link:
+        previous_step: 3
+        link_scope: same_host
+        min_time_delta_seconds: 5
+        max_time_delta_seconds: 300
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessPath: { regex: '^C:\\Users\\.*\\AppData\\(Local\\Temp|Roaming)\\.*\.(exe|dll)$' }
+        ParentProcessName: "powershell.exe"
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName in~ ("wscript.exe","cscript.exe")
+        | where ProcessCommandLine has_any ("Downloads","Temp") and ProcessCommandLine has_any (".js",".vbs",".wsf")
+        | join kind=inner (
+            DeviceProcessEvents
+            | where FileName == "powershell.exe"
+            | where InitiatingProcessFileName in~ ("wscript.exe","cscript.exe")
+            | where ProcessCommandLine has_any ("DownloadFile","DownloadString","WebClient","IEX")
+          ) on DeviceId
+        | project DeviceId, Timestamp, FileName, ProcessCommandLine, DeviceName
+    - engine: "Sigma"
+      query: |
+        title: Spearphishing Link - Script Host Launching PowerShell Downloader
+        detection:
+          sel:
+            ParentImage|endswith:
+              - '\wscript.exe'
+              - '\cscript.exe'
+            Image|endswith: '\powershell.exe'
+            CommandLine|contains:
+              - 'DownloadFile'
+              - 'DownloadString'
+              - 'WebClient'
+              - 'IEX'
+          condition: sel

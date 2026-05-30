@@ -1,0 +1,43 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-285"
+  name: "Web Server Defacement via Webshell and Index Page Overwrite"
+  description: "Attacker uploads a webshell to the web server, executes commands via the webshell process, and overwrites the index.html to deface the public website."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0040", technique: "T1491" }
+    - { tactic: "TA0003", technique: "T1505" }
+
+spatial_constraints:
+  applicable_zones: ["DMZ"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "IIS_Logs", "EDR_Telemetry"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Webshell_Spawned_by_IIS"
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: "w3wp.exe"
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "wscript.exe"] }
+
+    - step_id: 2
+      name: "Index_Page_Overwrite"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
+      matching_criteria:
+        Node_Type: "Process"
+        CommandLine: { regex: '.*index\.(html?|php|asp).*' }
+
+    - step_id: 3
+      name: "Defacement_Behavior_Confirmed"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 180 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["web_defacement"]
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: "title: IIS Webshell Child Process Spawning Cmd\ndetection:\n  sel:\n    EventID: 1\n    ParentImage|endswith: '\\w3wp.exe'\n    Image|endswith:\n      - '\\cmd.exe'\n      - '\\powershell.exe'\n      - '\\wscript.exe'\n  condition: sel"
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where InitiatingProcessFileName =~ 'w3wp.exe' and FileName in~ ('cmd.exe','powershell.exe','wscript.exe') | project DeviceId, Timestamp, FileName, ProcessCommandLine, InitiatingProcessCommandLine"

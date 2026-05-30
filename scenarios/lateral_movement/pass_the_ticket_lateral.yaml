@@ -1,0 +1,40 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-245"
+  name: "Pass-the-Ticket Kerberos Lateral Movement"
+  description: "Adversary extracts a Kerberos TGT or service ticket and injects it into a logon session using Mimikatz kerberos::ptt or Rubeus, then uses the stolen ticket to authenticate to a remote host without re-entering credentials."
+  severity: "CRITICAL"
+  mitre_mappings:
+    - { tactic: "TA0008", technique: "T1550.003" }
+    - { tactic: "TA0006", technique: "T1558" }
+spatial_constraints:
+  applicable_zones: ["Internal_Server", "User_Endpoint", "Active_Directory"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Ticket_Injection_Tool_Exec"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["mimikatz.exe", "Rubeus.exe"] }
+        CommandLine: { regex: "(?i)(kerberos::ptt|rubeus.*ptt|rubeus.*asktgt|rubeus.*s4u)" }
+    - step_id: 2
+      name: "PTT_Behavior_Detected"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 30 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["pass_the_ticket"]
+    - step_id: 3
+      name: "Lateral_Access_With_Stolen_Ticket"
+      temporal_link: { previous_step: 2, link_scope: cross_host, min_time_delta_seconds: 0, max_time_delta_seconds: 180 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "net.exe"] }
+        ParentProcessName: { in: ["services.exe", "svchost.exe", "winlogon.exe"] }
+        IntegrityLevel: { in: ["High", "System"] }
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName in~ ('mimikatz.exe','Rubeus.exe') and (ProcessCommandLine contains 'ptt' or ProcessCommandLine contains 'asktgt') | project Timestamp, DeviceId, DeviceName, ProcessCommandLine"
+    - engine: "Sigma"
+      query: "title: Pass-the-Ticket via Rubeus or Mimikatz\ndetection:\n  selection:\n    Image|endswith:\n      - '\\Rubeus.exe'\n      - '\\mimikatz.exe'\n    CommandLine|contains:\n      - 'ptt'\n      - 'asktgt'\n      - 's4u'\n  condition: selection"

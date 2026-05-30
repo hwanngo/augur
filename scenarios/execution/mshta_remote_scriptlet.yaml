@@ -1,0 +1,74 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-122"
+  name: "Mshta Remote HTA Scriptlet Execution"
+  description: >
+    An attacker abuses mshta.exe — a Microsoft-signed binary — to fetch and execute a remote HTA
+    (HTML Application) scriptlet directly from an attacker-controlled URL. The HTA contains
+    VBScript or JScript that spawns a reverse shell. Because mshta.exe is signed by Microsoft,
+    this technique bypasses AppLocker and many AV products.
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0002", technique: "T1218.005" }
+    - { tactic: "TA0005", technique: "T1218.005" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "EDR_Telemetry", "DNS_Logs"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Mshta_Fetches_Remote_HTA"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "mshta.exe"
+        CommandLine: { regex: '(?i)mshta.*https?://' }
+
+    - step_id: 2
+      name: "Mshta_Spawns_Child_Process"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 45
+      matching_criteria:
+        Node_Type: "Process"
+        ParentProcessName: "mshta.exe"
+        ProcessName: { in: ["cmd.exe", "powershell.exe", "wscript.exe"] }
+
+    - step_id: 3
+      name: "Shell_Executes_Payload"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 90
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        CommandLine: { regex: '(?i)(bypass|nop|hidden|iex|downloadstring)' }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName =~ "mshta.exe"
+        | where ProcessCommandLine matches regex @"(?i)mshta\s+(https?://|\\\\)"
+        | project Timestamp, DeviceName, AccountName, ProcessCommandLine
+    - engine: "Sigma"
+      query: |
+        title: Mshta Remote HTA Execution
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith: '\mshta.exe'
+            CommandLine|re: '(?i)mshta\s+(https?://|\\\\)'
+          condition: sel
+        falsepositives:
+          - Rare legitimate enterprise HTA deployment
+        level: high

@@ -1,0 +1,22 @@
+# VCS / CI
+.git
+.github
+
+# Local virtualenv & caches (the image builds its own)
+.venv
+__pycache__/
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+
+# Docs & internal artifacts — not needed at runtime
+docs/
+*.md
+!README.md
+
+# Local-only / gitignored
+original_conversation.md
+node_modules
+.DS_Store

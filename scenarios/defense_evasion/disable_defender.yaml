@@ -1,0 +1,38 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-185"
+  name: "Windows Defender Disabled via Set-MpPreference"
+  description: "Adversary uses PowerShell running at elevated integrity to call Set-MpPreference with -DisableRealtimeMonitoring $true and related switches, fully disabling Windows Defender before dropping additional payloads."
+  severity: "HIGH"
+  mitre_mappings:
+    - { tactic: "TA0005", technique: "T1562.001" }
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon", "Windows_Event_Log"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Elevated_PowerShell"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        IntegrityLevel: { in: ["High", "System"] }
+    - step_id: 2
+      name: "Set_MpPreference_Disable"
+      temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 60 }
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "powershell.exe"
+        CommandLine: { regex: '(?i)Set-MpPreference\s+.*-Disable(RealtimeMonitoring|BehaviorMonitoring|IOAVProtection)\s+\$true' }
+    - step_id: 3
+      name: "Defender_Disabled_Behavior"
+      temporal_link: { previous_step: 2, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 30 }
+      matching_criteria:
+        Node_Type: "Process"
+        Behavior_Markers: ["defender_disabled"]
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "Sigma"
+      query: "title: Windows Defender Disabled via PowerShell\ndetection:\n  sel:\n    Image|endswith: '\\powershell.exe'\n    CommandLine|contains|all:\n      - 'Set-MpPreference'\n      - 'DisableRealtimeMonitoring'\n      - '$true'\n  condition: sel"
+    - engine: "KQL"
+      query: "DeviceProcessEvents | where FileName =~ 'powershell.exe' and ProcessCommandLine has_all('Set-MpPreference','DisableRealtimeMonitoring','$true') | project DeviceName, Timestamp, AccountName, ProcessCommandLine"

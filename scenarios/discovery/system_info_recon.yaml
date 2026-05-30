@@ -1,0 +1,76 @@
+scenario_metadata:
+  scenario_id: "SCEN-2026-222"
+  name: "System Information Recon via Systeminfo and Whoami"
+  description: >
+    After gaining initial access, an adversary runs a rapid system-profiling chain: whoami /all
+    to determine the current user's privileges and group memberships, followed by systeminfo to
+    capture OS version, patch level, and domain membership, and hostname to confirm the target
+    machine name. All three commands are spawned in quick succession from the same interactive
+    shell, which is a reliable indicator of post-exploitation triage behavior.
+  severity: "MEDIUM"
+  mitre_mappings:
+    - { tactic: "TA0007", technique: "T1082" }
+    - { tactic: "TA0007", technique: "T1033" }
+
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+  critical_assets_only: false
+  required_log_sources: ["Windows_Sysmon"]
+
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Whoami_Privilege_Check"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "whoami.exe"
+        CommandLine: { regex: '(?i)whoami(\s+/all|\s+/groups|\s+/priv)?' }
+
+    - step_id: 2
+      name: "Systeminfo_OS_Recon"
+      temporal_link:
+        previous_step: 1
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 90
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: "systeminfo.exe"
+        ParentProcessName: { in: ["cmd.exe", "powershell.exe"] }
+
+    - step_id: 3
+      name: "Hostname_Confirmation"
+      temporal_link:
+        previous_step: 2
+        link_scope: same_host
+        min_time_delta_seconds: 0
+        max_time_delta_seconds: 30
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: { in: ["hostname.exe", "ipconfig.exe", "net.exe"] }
+        ParentProcessName: { in: ["cmd.exe", "powershell.exe"] }
+
+actionable_hunting_outputs:
+  validation_queries:
+    - engine: "KQL"
+      query: >
+        DeviceProcessEvents
+        | where FileName in~ ("whoami.exe", "systeminfo.exe")
+        | summarize cmds=make_set(FileName), count() by DeviceName, bin(Timestamp, 2m)
+        | where array_length(cmds) >= 2
+    - engine: "Sigma"
+      query: |
+        title: System Reconnaissance Command Chain
+        status: experimental
+        logsource:
+          category: process_creation
+          product: windows
+        detection:
+          sel:
+            Image|endswith:
+              - '\whoami.exe'
+              - '\systeminfo.exe'
+          condition: sel
+        falsepositives:
+          - IT asset inventory scripts
+        level: medium

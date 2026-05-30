@@ -144,7 +144,6 @@ class AlertStore:
         self.conn.execute("UPDATE alerts SET state=?, updated_at=? WHERE id=?", (state, now, aid))
         event = {"acknowledged": "ack", "resolved": "resolved", "open": "reopened"}.get(state, state)
         self.add_event(AlertEvent(alert_id=aid, ts=now, actor=actor, event=event, detail=detail))
-        self.conn.commit()
 
     def add_event(self, e: AlertEvent) -> None:
         self.conn.execute(
@@ -162,13 +161,13 @@ class AlertStore:
     def summary(self) -> dict:
         rows = self.conn.execute("SELECT state, COUNT(*) c FROM alerts GROUP BY state").fetchall()
         by_state = {r["state"]: r["c"] for r in rows}
-        max_row = self.conn.execute("SELECT COUNT(*) n FROM alerts").fetchone()
+        max_row = self.conn.execute("SELECT MAX(rowid) m FROM alerts").fetchone()
         latest = self.conn.execute("SELECT MAX(created_at) m FROM alerts").fetchone()
         return {
             "open_count": by_state.get("open", 0),
             "acknowledged_count": by_state.get("acknowledged", 0),
             "resolved_count": by_state.get("resolved", 0),
-            "max_alert_id": max_row["n"],
+            "max_alert_id": max_row["m"] or 0,
             "latest_created_at": latest["m"] or "",
         }
 
@@ -186,6 +185,7 @@ def apply_evaluation(store: "AlertStore", result) -> dict:
     # escalated events already reference a real id from `existing`. Back-fill the created events by
     # creation order — the evaluator emits exactly one empty-id event per created alert, in order.
     pending = [e for e in result.events if not e.alert_id]
+    assert len(pending) == len(result.created), "exactly one empty-id (created) event per created alert"
     for e, a in zip(pending, result.created):
         e.alert_id = a.id
     for e in result.events:

@@ -79,7 +79,50 @@ def test_auto_resolve_on_resolves_after_n_absent_cycles():
     assert any(ev.event == "auto_resolved" for ev in r2.events)
 
 
+def test_acknowledged_alert_auto_resolves_when_absent():
+    """An 'acknowledged' alert (not just 'open') must auto-resolve after N absent cycles.
+    The prior ack event remains in alert_events for audit; this is intentional by design."""
+    cfg = AlertConfig(min_proximity=0.6, auto_resolve_cycles=1)
+    # Build an alert in 'acknowledged' state
+    r1 = evaluate([_det(0.6)], {}, cfg, T0)
+    a = replace(r1.created[0], id="x1", state="acknowledged")
+    # cycle 2: detection gone -> should auto-resolve even though state is 'acknowledged'
+    r2 = evaluate([], {a.dedup_key: a}, cfg, T1)
+    assert len(r2.resolved) == 1, f"expected auto-resolve, got resolved={r2.resolved}, updated={r2.updated}"
+    assert r2.resolved[0].state == "resolved"
+    assert any(e.event == "auto_resolved" for e in r2.events)
+
+
+def test_reopen_produces_exactly_one_notification(tmp_path):
+    """Reopen of a resolved alert must emit ONE reopened event and ONE escalated entry, zero 'escalated' events."""
+    cfg = AlertConfig(min_proximity=0.6, auto_resolve_cycles=1)
+    # cycle 1: create
+    r1 = evaluate([_det(0.6)], {}, cfg, T0)
+    a = replace(r1.created[0], id="x1")
+    # cycle 2: no detection -> auto-resolves
+    r2 = evaluate([], {a.dedup_key: a}, cfg, T1)
+    assert len(r2.resolved) == 1
+    resolved_alert = replace(r2.resolved[0])
+    # cycle 3: detection reappears -> reopen
+    r3 = evaluate([_det(0.6)], {resolved_alert.dedup_key: resolved_alert}, cfg, T1)
+    assert len(r3.escalated) == 1,  f"expected 1 escalated (reopen), got {len(r3.escalated)}"
+    assert len(r3.updated) == 0,    f"expected 0 updated, got {len(r3.updated)}"
+    assert r3.escalated[0].state == "open"
+    event_types = [e.event for e in r3.events]
+    assert event_types.count("reopened") == 1, f"expected exactly 1 'reopened' event, got {event_types}"
+    assert "escalated" not in event_types, f"expected no 'escalated' event on reopen, got {event_types}"
+
+
 def test_purity_same_inputs_same_outputs():
     r1 = evaluate([_det(0.6)], {}, CFG, T0)
     r2 = evaluate([_det(0.6)], {}, CFG, T0)
     assert r1.created[0] == r2.created[0]   # dataclass equality; no wall-clock/random
+
+    # Prove now is the ONLY time source: a run with a different injected clock must track it.
+    r_t1 = evaluate([_det(0.6)], {}, CFG, T1)
+    a_t0 = r1.created[0]
+    a_t1 = r_t1.created[0]
+    assert a_t1.first_seen == T1.isoformat(), "first_seen must track injected now (T1)"
+    assert a_t1.last_seen  == T1.isoformat(), "last_seen must track injected now (T1)"
+    assert a_t1.created_at == T1.isoformat(), "created_at must track injected now (T1)"
+    assert a_t0.first_seen == T0.isoformat(), "first_seen must track injected now (T0)"

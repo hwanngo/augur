@@ -47,6 +47,16 @@ def test_update_and_set_state_and_events(tmp_path):
     assert any(e.event == "created" for e in evs) and any(e.event == "ack" for e in evs)
 
 
+def test_summary_max_alert_id_is_monotonic_rowid(tmp_path):
+    """max_alert_id must be a true monotonic rowid (not COUNT), so it never decreases on delete."""
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    s.create(_alert(dedup_key="SCEN-1|hostA"))
+    s.create(_alert(dedup_key="SCEN-2|hostB", scenario_id="SCEN-2"))
+    assert s.summary()["max_alert_id"] == 2
+    s.create(_alert(dedup_key="SCEN-3|hostC", scenario_id="SCEN-3"))
+    assert s.summary()["max_alert_id"] == 3   # strictly increases
+
+
 def test_affected_hosts_round_trips_as_json(tmp_path):
     s = AlertStore(connect(str(tmp_path / "a.db")))
     aid = s.create(_alert(affected_hosts=["h1", "h2"], detection_json=json.dumps({"matched_steps": []})))

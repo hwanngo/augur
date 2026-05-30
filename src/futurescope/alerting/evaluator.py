@@ -59,10 +59,14 @@ def evaluate(detections: list[Detection], existing: dict[str, Alert],
                     affected_hosts=sorted(d.affected_hosts), proximity=d.proximity, band=band,
                     last_seen=now_iso, count=prior.count + 1, absent_cycles=0,
                     detection_json=det_json, updated_at=now_iso)
-        if prior.state == "resolved":   # reappearance -> reopen (relevant once 3d resolves)
+        if prior.state == "resolved":     # reappearance -> reopen + renotify (active once 3d resolves)
             a.state = "open"
-            a.notified_band = ""
-            res.events.append(AlertEvent(alert_id=a.id, ts=now_iso, actor="system", event="reopened"))
+            a.notified_band = band        # (re)notifying at this band now
+            a.absent_cycles = 0
+            res.escalated.append(a)       # reopen always renotifies (consumed by notify in 3b)
+            res.events.append(AlertEvent(alert_id=a.id, ts=now_iso, actor="system", event="reopened",
+                                         detail=f"{band} p={d.proximity}"))
+            continue                      # skip the normal escalation/updated branch below
         if band_rank(band) > band_rank(a.notified_band):
             a.notified_band = band
             res.escalated.append(a)
@@ -72,11 +76,13 @@ def evaluate(detections: list[Detection], existing: dict[str, Alert],
             res.updated.append(a)
 
     # Alerts whose detection did not appear this cycle.
+    # Intentional: auto-resolve applies to both 'open' AND 'acknowledged' alerts; a vanished threat
+    # is resolved regardless of acknowledgement state. The prior 'ack' event stays in alert_events for audit.
     for key, prior in existing.items():
         if key in seen or prior.state == "resolved":
             continue
         absent = prior.absent_cycles + 1
-        a = replace(prior, absent_cycles=absent, updated_at=now_iso)
+        a = replace(prior, absent_cycles=absent, updated_at=now_iso, affected_hosts=list(prior.affected_hosts))
         if config.auto_resolve_cycles > 0 and absent >= config.auto_resolve_cycles:
             a.state = "resolved"
             res.resolved.append(a)

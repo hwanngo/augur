@@ -17,6 +17,7 @@ class ScenarioMetadata(BaseModel):
     description: str
     severity: Severity
     mitre_mappings: list[MitreMapping] = Field(min_length=1)
+    os_family: str = "windows"
 
 
 class SpatialConstraints(BaseModel):
@@ -111,6 +112,10 @@ class Scenario(BaseModel):
     @property
     def step_count(self) -> int:
         return len(self.attack_sequence_flow.steps)
+
+    @property
+    def os_family(self) -> str:
+        return self.scenario_metadata.os_family
 
     @property
     def scenario_id(self) -> str:

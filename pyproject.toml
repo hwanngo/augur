@@ -15,9 +15,11 @@ dependencies = [
     "uvicorn>=0.48.0",
 ]
 
-# Opt-in feature extra (NOT required by the test suite).
+# Opt-in feature extras (NOT required by the test suite).
 [project.optional-dependencies]
 neo4j = ["neo4j>=6.2.0"]
+# Polyglot microservice slice: the Python gRPC detection-engine server (see services/).
+grpc = ["grpcio>=1.60", "grpcio-tools>=1.60"]
 
 # Dev tooling lives in a dependency-group, which `uv run`/`uv sync` install by default.
 [dependency-groups]

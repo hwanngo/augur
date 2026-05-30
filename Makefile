@@ -1,4 +1,4 @@
-.PHONY: install test engine demo demo-min up down logs neo4j-local clean
+.PHONY: install test engine demo demo-min up down logs neo4j-local grpc-demo clean
 
 # Environment & dependencies are managed with uv (https://docs.astral.sh/uv/).
 # `uv sync` creates the venv and installs the project + the default dev group.
@@ -31,6 +31,10 @@ down:
 
 logs:
 	docker compose logs -f app
+
+# Polyglot slice: Go collector -> gRPC -> Python engine (see services/, docs/adr/0003).
+grpc-demo:
+	bash services/run-grpc-demo.sh
 
 # Run ONLY Neo4j in Docker, with the engine/demo running locally against it.
 neo4j-local:

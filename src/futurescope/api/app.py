@@ -55,7 +55,9 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"zones": [z.value for z in topology.zones],
                 "assets": [a.model_dump() for a in topology.assets]}
 
-    attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+    state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+    from futurescope.generative.router import attach_generative
+    attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
 
     web = _web_dir()
     if web is not None:

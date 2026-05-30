@@ -79,3 +79,82 @@ def test_ack_requires_csrf(client):
     aid = alerts[0]["id"]
     client.post("/api/auth/login", data={"username": "analyst1", "password": "password1234"})
     assert client.post(f"/api/alerts/{aid}/ack").status_code == 403   # no CSRF header
+
+
+# ── FIX 1: validate alert config at the API boundary ────────────────────────
+
+def test_put_config_min_proximity_out_of_range_returns_422(client):
+    """min_proximity=999 must be rejected with 422, not silently accepted."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    r = client.put("/api/alerts/config", json={**cfg, "min_proximity": 999}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_negative_min_proximity_returns_422(client):
+    """min_proximity=-5 must be rejected with 422."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    r = client.put("/api/alerts/config", json={**cfg, "min_proximity": -5}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_negative_auto_resolve_cycles_returns_422(client):
+    """auto_resolve_cycles=-1 must be rejected with 422."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    r = client.put("/api/alerts/config", json={**cfg, "auto_resolve_cycles": -1}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_invalid_rule_min_severity_returns_422(client):
+    """A rule with min_severity='EXTREME' (not a valid Severity) must be rejected with 422."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    bad_rules = [{"min_severity": "EXTREME", "min_proximity": None, "sinks": ["x"]}]
+    r = client.put("/api/alerts/config", json={**cfg, "rules": bad_rules}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_rule_sinks_not_list_returns_422(client):
+    """A rule with sinks='not-a-list' must be rejected with 422."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    bad_rules = [{"min_severity": None, "min_proximity": None, "sinks": "not-a-list"}]
+    r = client.put("/api/alerts/config", json={**cfg, "rules": bad_rules}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_rule_min_proximity_out_of_range_returns_422(client):
+    """A rule with min_proximity=1.5 must be rejected with 422."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    bad_rules = [{"min_severity": None, "min_proximity": 1.5, "sinks": ["x"]}]
+    r = client.put("/api/alerts/config", json={**cfg, "rules": bad_rules}, headers=h)
+    assert r.status_code == 422, f"expected 422 but got {r.status_code}: {r.text}"
+
+
+def test_put_config_valid_config_still_200(client):
+    """A fully valid config must still be accepted (200)."""
+    h = _auth(client, "admin1")
+    cfg = client.get("/api/alerts/config", headers=h).json()
+    valid = {**cfg, "min_proximity": 0.8, "auto_resolve_cycles": 2,
+             "rules": [{"min_severity": "HIGH", "min_proximity": 0.7, "sinks": ["slack"]}]}
+    r = client.put("/api/alerts/config", json=valid, headers=h)
+    assert r.status_code == 200, f"expected 200 but got {r.status_code}: {r.text}"
+
+
+# ── NIT: 404 for unknown alert id ────────────────────────────────────────────
+
+def test_get_unknown_alert_id_returns_404(client):
+    """GET /api/alerts/doesnotexist must return 404."""
+    _auth(client, "analyst1")
+    r = client.get("/api/alerts/doesnotexist")
+    assert r.status_code == 404, f"expected 404 but got {r.status_code}"
+
+
+def test_ack_unknown_alert_id_returns_404(client):
+    """POST /api/alerts/doesnotexist/ack (analyst+CSRF) must return 404."""
+    ha = _auth(client, "analyst1")
+    r = client.post("/api/alerts/doesnotexist/ack", headers=ha)
+    assert r.status_code == 404, f"expected 404 but got {r.status_code}"

@@ -51,3 +51,66 @@ def test_failing_sink_does_not_block_others():
 def test_no_rules_or_no_alerts_notifies_zero():
     assert route_notifications([], [{"min_severity": None, "min_proximity": None, "sinks": ["x"]}], dict().get) == 0
     assert route_notifications([(_alert(), _det())], [], dict().get) == 0
+
+
+# ── FIX 2: fail-safe on unknown severity ────────────────────────────────────
+
+def test_rule_matches_unknown_severity_returns_false_not_raise():
+    """Unknown severity in a rule must NOT raise; it must return False (fail-closed)."""
+    assert rule_matches(_alert(sev="CRITICAL"), {"min_severity": "BOGUS", "min_proximity": None}) is False
+
+
+def test_route_notifications_unknown_severity_rule_returns_zero_not_raise():
+    """route_notifications with a bogus min_severity rule must return 0 without raising."""
+    rules = [{"min_severity": "BOGUS", "min_proximity": None, "sinks": ["x"]}]
+    fake = FakeSink()
+    n = route_notifications([(_alert(sev="CRITICAL"), _det())], rules, {"x": fake}.get)
+    assert n == 0
+
+
+# ── FIX 3: close sinks after route_notifications ─────────────────────────────
+
+def test_sink_close_called_after_route_notifications():
+    """A sink with a close() method must be closed exactly once after route_notifications."""
+    closed = []
+
+    class CloseableSink:
+        def emit(self, detection):
+            pass
+        def close(self):
+            closed.append(True)
+
+    sink = CloseableSink()
+    rules = [{"min_severity": None, "min_proximity": None, "sinks": ["cs"]}]
+    route_notifications([(_alert(), _det())], rules, {"cs": sink}.get)
+    assert closed == [True], f"expected close() called once, got {closed}"
+
+
+def test_sink_close_called_even_if_no_alerts_matched():
+    """close() is called even when a sink was cached but delivered nothing (e.g. second alert missed)."""
+    closed = []
+
+    class CloseableSink:
+        def emit(self, detection):
+            pass
+        def close(self):
+            closed.append(True)
+
+    sink = CloseableSink()
+    # One alert triggers the sink (cached), a second with higher threshold rule won't — but close() still fires
+    rules = [{"min_severity": "CRITICAL", "min_proximity": None, "sinks": ["cs"]}]
+    route_notifications([(_alert(sev="CRITICAL"), _det()), (_alert(sev="LOW", key="SCEN-1|hB"), _det())],
+                        rules, {"cs": sink}.get)
+    assert closed == [True]
+
+
+def test_sink_close_failure_does_not_propagate():
+    """A close() that raises must not propagate out of route_notifications."""
+    class ExplodingClose:
+        def emit(self, detection): pass
+        def close(self): raise RuntimeError("kaboom on close")
+
+    sink = ExplodingClose()
+    rules = [{"min_severity": None, "min_proximity": None, "sinks": ["ec"]}]
+    # Must not raise:
+    route_notifications([(_alert(), _det())], rules, {"ec": sink}.get)

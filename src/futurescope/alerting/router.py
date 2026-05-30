@@ -1,7 +1,9 @@
+import json
+import os
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from futurescope.auth.deps import AuthState, get_state, require_role, verify_csrf
 from futurescope.alerting.acfg import AlertConfigStore, build_sink_factory
@@ -9,6 +11,8 @@ from futurescope.alerting.config import AlertConfig
 from futurescope.alerting.scan import run_scan
 from futurescope.alerting.store import AlertStore
 from futurescope.connectors import JsonlSource
+
+_VALID_SEVERITIES = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
 
 alerting_router = APIRouter(prefix="/api/alerts", tags=["alerting"])
 
@@ -29,7 +33,6 @@ def _ip(request: Request) -> str:
 
 
 def _alert_view(a) -> dict:
-    import json
     return {"id": a.id, "scenario_id": a.scenario_id, "scenario_name": a.scenario_name,
             "severity": a.severity, "affected_hosts": a.affected_hosts, "proximity": a.proximity,
             "band": a.band, "state": a.state, "first_seen": a.first_seen, "last_seen": a.last_seen,
@@ -38,10 +41,31 @@ def _alert_view(a) -> dict:
 
 
 class _ConfigBody(BaseModel):
-    min_proximity: float
-    auto_resolve_cycles: int = 0
+    min_proximity: float = Field(ge=0.0, le=1.0)
+    auto_resolve_cycles: int = Field(ge=0, default=0)
     rules: list = []
     sinks: dict = {}
+
+    @field_validator("rules")
+    @classmethod
+    def _validate_rules(cls, rules: list) -> list:
+        for i, rule in enumerate(rules):
+            if not isinstance(rule, dict):
+                raise ValueError(f"rule[{i}] must be a dict")
+            min_sev = rule.get("min_severity")
+            if min_sev is not None and min_sev not in _VALID_SEVERITIES:
+                raise ValueError(
+                    f"rule[{i}].min_severity {min_sev!r} must be one of {sorted(_VALID_SEVERITIES)} or null"
+                )
+            min_prox = rule.get("min_proximity")
+            if min_prox is not None and not (0.0 <= min_prox <= 1.0):
+                raise ValueError(
+                    f"rule[{i}].min_proximity {min_prox!r} must be in [0.0, 1.0] or null"
+                )
+            sinks = rule.get("sinks")
+            if sinks is not None and not isinstance(sinks, list):
+                raise ValueError(f"rule[{i}].sinks must be a list")
+        return rules
 
 
 @alerting_router.get("")
@@ -107,7 +131,6 @@ def ack(aid: str, request: Request, user=Depends(require_role("analyst")),
 
 
 def attach_alerting(app: FastAPI, state: AuthState, *, scan_source_path: str | None = None) -> _AlertingState:
-    import os
     store = AlertStore(state.conn)
     config_store = AlertConfigStore(state.conn)
     src = scan_source_path or os.environ.get("FUTURESCOPE_LOGS", "sample_data/corpus/enterprise_day.jsonl")

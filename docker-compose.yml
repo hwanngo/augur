@@ -18,8 +18,19 @@ services:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: futurescope
       FUTURESCOPE_LOGS: sample_data/corpus/enterprise_day.jsonl
+      # ── Auth (see docs / .env.example) ──
+      FUTURESCOPE_ENV: prod
+      FUTURESCOPE_SECRET_KEY: ${FUTURESCOPE_SECRET_KEY:?set FUTURESCOPE_SECRET_KEY in .env}
+      # The bundled stack serves plain HTTP on :8000, so Secure cookies are OFF by default.
+      # Put a TLS-terminating reverse proxy in front and set this to true for real deployments.
+      FUTURESCOPE_COOKIE_SECURE: ${FUTURESCOPE_COOKIE_SECURE:-false}
+      FUTURESCOPE_DB: /data/futurescope.db          # persisted on the fs_data volume
+      FUTURESCOPE_ADMIN_USER: ${FUTURESCOPE_ADMIN_USER:-admin}
+      FUTURESCOPE_ADMIN_PASSWORD: ${FUTURESCOPE_ADMIN_PASSWORD:?set FUTURESCOPE_ADMIN_PASSWORD in .env}
     ports:
       - "8000:8000"
+    volumes:
+      - fs_data:/data                                # auth sqlite DB survives restarts
     networks:
       - futurescope
     restart: unless-stopped
@@ -62,3 +73,4 @@ networks:
 volumes:
   neo4j_data:
   neo4j_logs:
+  fs_data:        # persistent sqlite auth store (users/sessions/audit)

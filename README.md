@@ -57,14 +57,17 @@ make demo      # serve dashboard on the realistic ~2k-event corpus → ~23 detec
 Requires **Docker** with Compose v2.
 
 ```bash
+cp .env.example .env     # fill in FUTURESCOPE_SECRET_KEY + FUTURESCOPE_ADMIN_PASSWORD
 make up    # build image + start FastAPI app and Neo4j (detached)
-make down  # stop containers (named volumes persist — data survives restarts)
+make down  # stop containers (named volumes persist — users/data survive restarts)
 ```
 
-- App + dashboard: **http://localhost:8000**
+- App + dashboard: **http://localhost:8000** (log in with the admin from your `.env`)
 - Neo4j browser: **http://localhost:7474** (login: `neo4j` / `futurescope`)
 
-This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, Neo4j backend) and a persistent Neo4j 5.26 instance with named volumes. `make demo` and `make test` remain infra-free and use the NetworkX in-memory backend — no Docker required.
+This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, Neo4j backend, **auth on**) and a persistent Neo4j 5.26 instance — all with named volumes. The auth **sqlite** store lives on the `fs_data` volume (users/sessions/audit survive restarts). `make demo` and `make test` remain infra-free on the NetworkX backend — no Docker required.
+
+**Production:** the app **fails closed** without `FUTURESCOPE_SECRET_KEY`, and ships **no default admin password** (first admin = `FUTURESCOPE_ADMIN_USER`/`_PASSWORD`, created once). Put a **TLS-terminating reverse proxy** in front and set `FUTURESCOPE_COOKIE_SECURE=true` so session cookies are HTTPS-only. (You can also manage users on the box with `python -m futurescope.useradmin add|set-password|set-role|disable|list`.)
 
 `make engine` proves the system end-to-end on seeded data:
 

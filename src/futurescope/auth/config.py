@@ -28,8 +28,15 @@ def load_config() -> AuthConfig:
         if env == "prod":
             raise RuntimeError("FUTURESCOPE_SECRET_KEY is required when FUTURESCOPE_ENV=prod")
         secret = secrets.token_urlsafe(32)  # ephemeral; dev/test sessions don't survive restart
+    # Secure cookies default to on in prod, but can be overridden (e.g. a prod stack
+    # served over plain HTTP behind a TLS-terminating reverse proxy, or the bundled
+    # docker compose demo on http://localhost).
+    cookie_secure = env == "prod"
+    override = os.environ.get("FUTURESCOPE_COOKIE_SECURE")
+    if override is not None:
+        cookie_secure = override.strip().lower() in ("1", "true", "yes", "on")
     return AuthConfig(
         env=env, secret_key=secret,
         db_path=os.environ.get("FUTURESCOPE_DB", "data/futurescope.db"),
-        cookie_secure=(env == "prod"),
+        cookie_secure=cookie_secure,
     )

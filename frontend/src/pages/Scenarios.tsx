@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
+import { apiGet, ApiError } from '../lib/api';
+
+interface MitreMapping {
+  tactic: string;
+  technique: string;
+}
+
+export interface Scenario {
+  scenario_id: string;
+  name: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  steps: number;
+  mitre: MitreMapping[];
+}
+
+const SEV_STYLE: Record<Scenario['severity'], { bg: string; fg: string }> = {
+  CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
+  HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
+  MEDIUM:   { bg: '#39402a', fg: '#d8e08a' },
+  LOW:      { bg: '#23364a', fg: '#9fc7ef' },
+};
+
+type SortKey = 'scenario_id' | 'name' | 'severity' | 'steps';
+type SortDir = 'asc' | 'desc';
+
+const SEV_ORDER = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+export default function Scenarios() {
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>('severity');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+
+  useEffect(() => {
+    apiGet<Scenario[]>('/api/scenarios')
+      .then((data) => { setScenarios(data); setLoading(false); })
+      .catch((err: unknown) => {
+        setError(err instanceof ApiError ? err.message : 'Failed to load scenarios');
+        setLoading(false);
+      });
+  }, []);
+
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { setSortKey(key); setSortDir('asc'); }
+  };
+
+  const sorted = [...scenarios].sort((a, b) => {
+    let cmp = 0;
+    if (sortKey === 'severity') {
+      cmp = SEV_ORDER[a.severity] - SEV_ORDER[b.severity];
+    } else if (sortKey === 'steps') {
+      cmp = a.steps - b.steps;
+    } else {
+      cmp = a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0;
+    }
+    return sortDir === 'asc' ? cmp : -cmp;
+  });
+
+  function SortIcon({ col }: { col: SortKey }) {
+    if (sortKey !== col) return <Minus size={12} className="opacity-30" aria-hidden />;
+    return sortDir === 'asc'
+      ? <ChevronUp size={12} aria-hidden />
+      : <ChevronDown size={12} aria-hidden />;
+  }
+
+  function Th({ col, label }: { col: SortKey; label: string }) {
+    return (
+      <th
+        className="px-3 py-2.5 text-left text-xs font-medium cursor-pointer select-none whitespace-nowrap transition-colors hover:text-[var(--fg)]"
+        style={{ color: 'var(--muted)' }}
+        onClick={() => handleSort(col)}
+        aria-sort={sortKey === col ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      >
+        <span className="flex items-center gap-1">
+          {label} <SortIcon col={col} />
+        </span>
+      </th>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-5">
+      <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
+        Scenarios
+      </h1>
+
+      {loading && (
+        <div className="flex items-center gap-3 py-12 justify-center">
+          <div
+            className="w-6 h-6 rounded-full border-2 animate-spin"
+            style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
+            aria-label="Loading scenarios"
+          />
+        </div>
+      )}
+
+      {error && (
+        <div
+          className="rounded-xl border p-4 flex items-center gap-3"
+          style={{ background: '#2a1a1a', borderColor: '#a02020', color: '#ffb4ab' }}
+          role="alert"
+        >
+          <AlertTriangle size={16} aria-hidden />
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+          <table className="w-full text-sm" aria-label="Scenarios table">
+            <thead style={{ background: 'var(--panel)' }}>
+              <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                <Th col="scenario_id" label="ID" />
+                <Th col="name" label="Name" />
+                <Th col="severity" label="Severity" />
+                <Th col="steps" label="Steps" />
+                <th
+                  className="px-3 py-2.5 text-left text-xs font-medium"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  MITRE
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((s) => {
+                const { bg, fg } = SEV_STYLE[s.severity];
+                return (
+                  <tr
+                    key={s.scenario_id}
+                    className="transition-colors hover:bg-[#1e242c]"
+                    style={{ borderBottom: '1px solid var(--border)' }}
+                  >
+                    <td className="px-3 py-2.5 text-xs font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
+                      {s.scenario_id}
+                    </td>
+                    <td className="px-3 py-2.5 font-medium" style={{ color: 'var(--fg)' }}>
+                      {s.name}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className="px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"
+                        style={{ background: bg, color: fg }}
+                      >
+                        {s.severity}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 tabular-nums text-xs" style={{ color: 'var(--fg)' }}>
+                      {s.steps}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex flex-wrap gap-1">
+                        {s.mitre.map((m, i) => (
+                          <span
+                            key={i}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+                            title={`${m.tactic} — ${m.technique}`}
+                          >
+                            {m.technique}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                    No scenarios found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -43,7 +43,7 @@ def render_injection(inj, scenarios, topology, base_time: datetime, os_family: s
     delta = (base_time + timedelta(seconds=inj.start_offset_seconds)) - min(times)
 
     guid_to_pid: dict[str, int] = {}
-    counter = [2000]
+    counter = [100000]  # start well above any baseline pid (baseline max ≈ rate*duration/60 + 1000)
 
     def pid_for(guid):
         if guid is None:

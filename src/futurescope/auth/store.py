@@ -140,8 +140,10 @@ class UserStore:
         self.conn.commit()
 
     def count_admins(self) -> int:
+        # only ENABLED admins count toward the last-admin guard — a disabled admin
+        # cannot authenticate and is not a usable recovery path.
         return self.conn.execute(
-            "SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"]
+            "SELECT COUNT(*) c FROM users WHERE role='admin' AND disabled=0").fetchone()["c"]
 
 
 class SessionStore:

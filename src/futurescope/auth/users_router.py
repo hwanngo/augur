@@ -12,7 +12,7 @@ _MINLEN = load_config().min_password_len   # 12
 
 def _check_password(password: str, username: str) -> None:
     if len(password) < _MINLEN or username.lower() in password.lower():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"password must be >= {_MINLEN} chars and not contain the username")
 
 
@@ -45,7 +45,7 @@ def list_users(_: object = Depends(require_role("admin")), state: AuthState = De
 def create_user(body: NewUser, _csrf: None = Depends(verify_csrf),
                 _: object = Depends(require_role("admin")), state: AuthState = Depends(get_state)):
     if body.role not in ROLES:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid role")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid role")
     _check_password(body.password, body.username)
     if state.users.get_by_username(body.username):
         raise HTTPException(status.HTTP_409_CONFLICT, "username already exists")

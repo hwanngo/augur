@@ -13,6 +13,8 @@ dependencies = [
     "networkx>=3.6.1",
     "fastapi>=0.136.3",
     "uvicorn>=0.48.0",
+    "argon2-cffi>=23.1",      # Argon2id password hashing (auth)
+    "python-multipart>=0.0.9", # OAuth2 form login parsing (auth)
 ]
 
 # Opt-in feature extras (NOT required by the test suite).

@@ -12,11 +12,12 @@ def test_user_crud_and_roles(tmp_path):
     uid = us.create_user("Alice", "hash1", "admin")
     u = us.get_by_username("alice")           # case-insensitive
     assert u.id == uid and u.role == "admin" and u.disabled is False
+    assert us.count_admins() == 1             # enabled admin counts
     us.update_user(uid, disabled=True)
     assert us.get_by_id(uid).disabled is True
     us.set_password(uid, "hash2")
     assert us.get_by_id(uid).password_hash == "hash2"
-    assert us.count_admins() == 1
+    assert us.count_admins() == 0             # disabled admin does NOT count (last-admin guard)
     assert [x.username for x in us.list_users()] == ["Alice"]
     us.delete_user(uid)
     assert us.get_by_id(uid) is None

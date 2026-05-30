@@ -68,3 +68,16 @@ def test_bootstrap_from_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FUTURESCOPE_ADMIN_PASSWORD", "password1234")
     app = FastAPI(); state = attach_auth(app)
     assert state.users.get_by_username("root").role == "admin"
+
+
+def test_cannot_remove_last_enabled_admin_with_a_disabled_admin_present(app_state):
+    """Regression: a disabled admin must not satisfy the last-admin guard."""
+    client, state = app_state
+    h = _auth(client, "admin1")
+    # add a second admin, then disable it -> admin1 is the only ENABLED admin
+    admin2_id = client.post("/api/users", json={"username": "admin2", "password": "password1234", "role": "admin"}, headers=h).json()["id"]
+    assert client.patch(f"/api/users/{admin2_id}", json={"disabled": True}, headers=h).status_code == 200
+    admin1 = state.users.get_by_username("admin1")
+    # deleting or disabling the last ENABLED admin must be blocked (409), despite admin2 existing
+    assert client.delete(f"/api/users/{admin1.id}", headers=h).status_code == 409
+    assert client.patch(f"/api/users/{admin1.id}", json={"disabled": True}, headers=h).status_code == 409

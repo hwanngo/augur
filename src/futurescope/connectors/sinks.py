@@ -67,5 +67,43 @@ class SlackSink(WebhookSink):
         _post_json(self.url, {"text": text}, self.timeout)
 
 
-# Roadmap (not implemented; see docs/adr/0004-connector-layer.md):
-# JiraSink, CortexXsoarSink — vendor SDK Sinks, deferred.
+_XSOAR_SEVERITY = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
+
+
+class CortexXsoarSink(WebhookSink):
+    """POST each detection as a Cortex XSOAR incident to the XSOAR REST API."""
+
+    def emit(self, detection: Detection) -> None:
+        payload = {
+            "name": f"{detection.name} ({detection.scenario_id})",
+            "type": "FutureScope Detection",
+            "severity": _XSOAR_SEVERITY.get(detection.severity.upper(), 1),
+            "labels": [{"type": "scenario_id", "value": detection.scenario_id}],
+            "rawJSON": json.dumps(_public(detection)),
+        }
+        _post_json(self.url, payload, self.timeout)
+
+
+class JiraSink(WebhookSink):
+    """POST each detection as a Jira create-issue request."""
+
+    def emit(self, detection: Detection) -> None:
+        matched = len(detection.matched_steps)
+        total = matched + len(detection.missing_steps)
+        pct = round(detection.proximity * 100)
+        hosts = ", ".join(detection.affected_hosts)
+        description = (
+            f"Scenario: {detection.scenario_id}\n"
+            f"Severity: {detection.severity}\n"
+            f"Proximity: {pct}%\n"
+            f"Matched/Total steps: {matched}/{total}\n"
+            f"Affected hosts: {hosts}\n"
+        )
+        payload = {
+            "fields": {
+                "summary": f"[{detection.severity}] {detection.name} ({detection.scenario_id})",
+                "description": description,
+                "labels": ["futurescope", detection.severity.lower()],
+            }
+        }
+        _post_json(self.url, payload, self.timeout)

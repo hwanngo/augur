@@ -151,3 +151,114 @@ def test_run_hunt_isolates_failing_sink():
     dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [Boom(), rec], min_proximity=0.3)
     assert rec.got                      # second sink still received despite first failing
     assert dets                          # no exception propagated
+
+
+# ---------------------------------------------------------------------------
+# New connectors: JiraSink, CortexXsoarSink, HttpSource
+# ---------------------------------------------------------------------------
+
+from futurescope.connectors.sinks import CortexXsoarSink, JiraSink
+from futurescope.connectors.sources import HttpSource
+
+
+def _det_critical(sid="SCEN-CRIT"):
+    return Detection(scenario_id=sid, name="Critical Attack", severity="CRITICAL", proximity=1.0,
+                     matched_steps=[{"step_id": 1}], missing_steps=[{"step_id": 2}],
+                     affected_hosts=["host1", "host2"], affected_zones=["Z1"],
+                     hunting_queries=[])
+
+
+@contextmanager
+def _jsonl_get_server(body: str):
+    """In-process HTTP server on 127.0.0.1:0 that serves body on GET. Loopback only."""
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            encoded = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+        def log_message(self, *a): pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        srv.shutdown()
+
+
+def test_jira_sink_posts_summary_with_scenario_id():
+    with _capture_server() as (url, received):
+        JiraSink(url).emit(_det("SCEN-JIRA"))
+    assert received
+    summary = received[0]["fields"]["summary"]
+    assert "SCEN-JIRA" in summary
+
+
+def test_jira_sink_payload_shape():
+    with _capture_server() as (url, received):
+        JiraSink(url).emit(_det("SCEN-J2"))
+    fields = received[0]["fields"]
+    assert "description" in fields
+    assert "labels" in fields
+    assert "futurescope" in fields["labels"]
+    assert "high" in fields["labels"]   # severity.lower()
+
+
+def test_cortex_xsoar_sink_critical_severity():
+    with _capture_server() as (url, received):
+        CortexXsoarSink(url).emit(_det_critical("SCEN-XSOAR"))
+    assert received
+    payload = received[0]
+    assert payload["severity"] == 4   # CRITICAL → 4
+    labels = payload["labels"]
+    assert any(lbl["type"] == "scenario_id" and lbl["value"] == "SCEN-XSOAR" for lbl in labels)
+
+
+def test_cortex_xsoar_sink_incident_shape():
+    with _capture_server() as (url, received):
+        CortexXsoarSink(url).emit(_det("SCEN-XS2"))
+    payload = received[0]
+    assert "SCEN-XS2" in payload["name"]
+    assert payload["type"] == "FutureScope Detection"
+    assert "rawJSON" in payload
+
+
+def test_cortex_xsoar_sink_severity_mapping():
+    sev_map = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
+    for sev, expected in sev_map.items():
+        d = Detection(scenario_id="S", name="n", severity=sev, proximity=1.0,
+                      matched_steps=[], missing_steps=[], affected_hosts=[], affected_zones=[],
+                      hunting_queries=[])
+        with _capture_server() as (url, received):
+            CortexXsoarSink(url).emit(d)
+        assert received[0]["severity"] == expected, f"Expected {expected} for {sev}"
+
+
+def test_http_source_reads_jsonl():
+    body = '{"host":"A"}\n{"host":"B"}\n'
+    with _jsonl_get_server(body) as url:
+        result = HttpSource(url).read()
+    assert [r["host"] for r in result] == ["A", "B"]
+
+
+def test_http_source_accepts_json_array():
+    body = '[{"host":"X"},{"host":"Y"}]'
+    with _jsonl_get_server(body) as url:
+        result = HttpSource(url).read()
+    assert [r["host"] for r in result] == ["X", "Y"]
+
+
+def test_http_source_skips_blank_lines():
+    body = '{"host":"C"}\n\n{"host":"D"}\n\n'
+    with _jsonl_get_server(body) as url:
+        result = HttpSource(url).read()
+    assert len(result) == 2
+
+
+def test_registry_includes_new_connectors(tmp_path):
+    assert "http" in SOURCES
+    assert "jira" in SINKS
+    assert "xsoar" in SINKS

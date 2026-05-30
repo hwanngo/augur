@@ -1,5 +1,6 @@
 import json
 import sys
+import urllib.request
 from pathlib import Path
 from typing import Iterable
 
@@ -33,6 +34,31 @@ class StdinSource:
     def read(self) -> Iterable[dict]:
         out: list[dict] = []
         for line in sys.stdin:
+            line = line.strip()
+            if line:
+                out.append(json.loads(line))
+        return out
+
+
+class HttpSource:
+    """Read JSON Lines (or a JSON array) via HTTP GET from a URL."""
+
+    def __init__(self, url: str, *, timeout: float = 10.0) -> None:
+        self.url = url
+        self.timeout = timeout
+
+    def read(self) -> list[dict]:
+        req = urllib.request.Request(self.url, method="GET")
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            body = resp.read().decode()
+        body = body.strip()
+        if not body:
+            return []
+        # Accept a JSON array as well as JSON Lines
+        if body.startswith("["):
+            return json.loads(body)
+        out: list[dict] = []
+        for line in body.splitlines():
             line = line.strip()
             if line:
                 out.append(json.loads(line))

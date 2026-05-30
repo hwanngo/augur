@@ -1,0 +1,303 @@
+import { useEffect, useState, useCallback } from 'react';
+import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { apiGet } from '../lib/api';
+
+/* ──────────────────────────── Types ─────────────────────────────────────── */
+interface MatchedStep {
+  step_id: number;
+  name: string;
+  host: string;
+  timestamp?: string | null;
+}
+interface MissingStep {
+  step_id: number;
+  name: string;
+}
+interface HuntingQuery {
+  engine: string;
+  query?: string;
+  query_path?: string;
+}
+export interface Detection {
+  scenario_id: string;
+  name: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  proximity: number;
+  matched_steps: MatchedStep[];
+  missing_steps: MissingStep[];
+  affected_hosts: string[];
+  affected_zones: string[];
+  hunting_queries: HuntingQuery[];
+}
+
+/* ──────────────────────────── Severity chip ─────────────────────────────── */
+const SEV_STYLE: Record<Detection['severity'], { bg: string; fg: string }> = {
+  CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
+  HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
+  MEDIUM:   { bg: '#39402a', fg: '#d8e08a' },
+  LOW:      { bg: '#23364a', fg: '#9fc7ef' },
+};
+
+function SevChip({ level }: { level: Detection['severity'] }) {
+  const { bg, fg } = SEV_STYLE[level];
+  return (
+    <span
+      className="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums uppercase tracking-wide flex-shrink-0"
+      style={{ background: bg, color: fg }}
+      aria-label={`Severity: ${level}`}
+    >
+      {level}
+    </span>
+  );
+}
+
+/* ──────────────────────────── Copy button ───────────────────────────────── */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    });
+  };
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className="btn-ghost px-2 py-1 text-xs flex items-center gap-1"
+      aria-label={copied ? 'Copied' : 'Copy to clipboard'}
+    >
+      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+/* ──────────────────────────── Detection card ────────────────────────────── */
+function DetectionCard({ d }: { d: Detection }) {
+  const [open, setOpen] = useState(false);
+  const pct = Math.round(d.proximity * 100);
+  const matched = d.matched_steps.length;
+  const total = matched + d.missing_steps.length;
+  const { bg: sevBg } = SEV_STYLE[d.severity];
+
+  return (
+    <div
+      className="rounded-xl border p-4 space-y-3 transition-shadow duration-200 hover:shadow-lg"
+      style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+    >
+      {/* Header row */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <SevChip level={d.severity} />
+        <span className="font-semibold text-sm flex-1 min-w-0 truncate" style={{ color: 'var(--fg)' }}>
+          {d.name}
+        </span>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {/* Proximity bar */}
+          <div
+            className="w-32 h-2 rounded-full overflow-hidden flex-shrink-0"
+            style={{ background: 'var(--border)' }}
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Proximity ${pct}%`}
+          >
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{ width: `${pct}%`, background: sevBg !== '#23364a' ? 'var(--accent)' : '#9fc7ef' }}
+            />
+          </div>
+          <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--fg)' }}>
+            {matched}/{total} &bull; {pct}%
+          </span>
+        </div>
+      </div>
+
+      {/* Meta */}
+      <div className="text-xs space-x-2" style={{ color: 'var(--muted)' }}>
+        <span>{d.scenario_id}</span>
+        <span>&bull;</span>
+        <span>hosts: {d.affected_hosts.join(', ')}</span>
+        <span>&bull;</span>
+        <span>zones: {d.affected_zones.join(', ')}</span>
+      </div>
+
+      {/* Expandable steps + queries */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 text-xs transition-colors duration-150 cursor-pointer"
+        style={{ color: 'var(--muted)' }}
+        aria-expanded={open}
+      >
+        {open ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
+        Steps &amp; hunting queries
+      </button>
+
+      {open && (
+        <div className="space-y-3 pt-1">
+          {/* Steps */}
+          <ul className="space-y-1 text-xs">
+            {d.matched_steps.map((s) => (
+              <li key={s.step_id} className="flex items-start gap-2" style={{ color: 'var(--accent)' }}>
+                <Check size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
+                <span>
+                  <span className="font-medium tabular-nums">{s.step_id}.</span> {s.name}
+                  {s.host && (
+                    <span style={{ color: 'var(--muted)' }}>
+                      {' '}@{s.host}{s.timestamp ? ` ${s.timestamp}` : ''}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+            {d.missing_steps.map((s) => (
+              <li key={s.step_id} className="flex items-start gap-2" style={{ color: 'var(--muted)' }}>
+                <Circle size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
+                <span>
+                  <span className="font-medium tabular-nums">{s.step_id}.</span> {s.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          {/* Hunting queries */}
+          {d.hunting_queries.map((q, i) => {
+            const text = q.query ?? q.query_path ?? '';
+            return (
+              <div
+                key={i}
+                className="rounded-lg border p-3 space-y-2"
+                style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--muted)' }}>
+                    {q.engine}
+                  </span>
+                  <CopyButton text={text} />
+                </div>
+                <pre
+                  className="text-xs whitespace-pre-wrap break-all font-mono"
+                  style={{ color: 'var(--fg)', margin: 0 }}
+                >
+                  {text}
+                </pre>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ──────────────────────────── Dashboard page ────────────────────────────── */
+export default function Dashboard() {
+  const [all, setAll] = useState<Detection[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [minProximity, setMinProximity] = useState(0.3);
+
+  // Fetch ONCE on mount
+  useEffect(() => {
+    apiGet<Detection[]>('/api/detections?min_proximity=0')
+      .then((data) => {
+        setAll(data);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        setFetchError(err instanceof Error ? err.message : 'Failed to load detections');
+        setLoading(false);
+      });
+  }, []);
+
+  // Client-side filter
+  const filtered = all.filter((d) => d.proximity >= minProximity);
+
+  const handleSlider = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setMinProximity(Number(e.target.value));
+  }, []);
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
+            Detections
+          </h1>
+          {!loading && !fetchError && (
+            <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>
+              {filtered.length} detection{filtered.length !== 1 ? 's' : ''} at ≥{' '}
+              {minProximity.toFixed(2)} proximity
+            </p>
+          )}
+        </div>
+
+        {/* Slider */}
+        <label className="flex items-center gap-3 flex-shrink-0" htmlFor="min-proximity">
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>
+            Min proximity
+          </span>
+          <input
+            id="min-proximity"
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={minProximity}
+            onChange={handleSlider}
+            className="w-36"
+            aria-label={`Minimum proximity: ${minProximity.toFixed(2)}`}
+          />
+          <span className="text-sm font-bold tabular-nums w-10" style={{ color: 'var(--fg)' }}>
+            {minProximity.toFixed(2)}
+          </span>
+        </label>
+      </div>
+
+      {/* Loading */}
+      {loading && (
+        <div className="flex items-center gap-3 py-12 justify-center">
+          <div
+            className="w-6 h-6 rounded-full border-2 border-t-[var(--accent)] animate-spin"
+            style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
+            aria-label="Loading detections"
+          />
+          <span className="text-sm" style={{ color: 'var(--muted)' }}>
+            Loading…
+          </span>
+        </div>
+      )}
+
+      {/* Error */}
+      {fetchError && (
+        <div
+          className="rounded-xl border p-4 flex items-center gap-3"
+          style={{ background: '#2a1a1a', borderColor: '#a02020', color: '#ffb4ab' }}
+          role="alert"
+        >
+          <AlertTriangle size={16} aria-hidden />
+          <span className="text-sm">{fetchError}</span>
+        </div>
+      )}
+
+      {/* Empty */}
+      {!loading && !fetchError && filtered.length === 0 && (
+        <div className="text-center py-16">
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            No scenarios matched at this threshold.
+          </p>
+        </div>
+      )}
+
+      {/* Cards */}
+      <div className="space-y-4">
+        {filtered.map((d) => (
+          <DetectionCard key={d.scenario_id} d={d} />
+        ))}
+      </div>
+    </div>
+  );
+}

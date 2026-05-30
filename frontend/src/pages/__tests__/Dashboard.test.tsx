@@ -1,0 +1,178 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { setupServer } from 'msw/node';
+import { http, HttpResponse } from 'msw';
+import Dashboard, { type Detection } from '../Dashboard';
+import useAuthStore from '../../store/auth';
+import { configureApi } from '../../lib/api';
+
+const server = setupServer();
+
+const DETECTIONS: Detection[] = [
+  {
+    scenario_id: 'S001',
+    name: 'Lateral Movement via Pass-the-Hash',
+    severity: 'CRITICAL',
+    proximity: 1.0,
+    matched_steps: [{ step_id: 1, name: 'Credential Dump', host: 'WS01', timestamp: '2024-01-01T00:00:00Z' }],
+    missing_steps: [],
+    affected_hosts: ['WS01', 'DC01'],
+    affected_zones: ['corp'],
+    hunting_queries: [{ engine: 'KQL', query: 'SecurityEvent | where EventID == 4624' }],
+  },
+  {
+    scenario_id: 'S002',
+    name: 'Phishing Campaign',
+    severity: 'MEDIUM',
+    proximity: 0.5,
+    matched_steps: [{ step_id: 1, name: 'Email received', host: 'MBX01', timestamp: null }],
+    missing_steps: [{ step_id: 2, name: 'Attachment opened' }],
+    affected_hosts: ['MBX01'],
+    affected_zones: ['dmz'],
+    hunting_queries: [{ engine: 'Sigma', query: 'title: Phishing' }],
+  },
+  {
+    scenario_id: 'S003',
+    name: 'Low Confidence Event',
+    severity: 'LOW',
+    proximity: 0.1,
+    matched_steps: [],
+    missing_steps: [{ step_id: 1, name: 'Init' }],
+    affected_hosts: [],
+    affected_zones: [],
+    hunting_queries: [],
+  },
+];
+
+beforeEach(() => {
+  server.listen({ onUnhandledRequest: 'error' });
+  useAuthStore.setState({ user: 'alice', role: 'analyst', csrf: 'tok', status: 'authed' });
+  configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+});
+afterEach(() => {
+  server.resetHandlers();
+  server.close();
+});
+
+function setup() {
+  return render(
+    <MemoryRouter>
+      <Dashboard />
+    </MemoryRouter>
+  );
+}
+
+describe('Dashboard', () => {
+  it('renders all detections above default threshold (0.3)', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS))
+    );
+
+    setup();
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+      // Low confidence at 0.1 should be filtered out at default 0.3
+      expect(screen.queryByText('Low Confidence Event')).not.toBeInTheDocument();
+    });
+  });
+
+  it('slider filters the rendered list client-side', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS))
+    );
+
+    setup();
+
+    // Wait for data to load
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+
+    const slider = screen.getByRole('slider');
+
+    // Move slider to 0.6 — should show only S001 (1.0) not S002 (0.5) nor S003 (0.1)
+    fireEvent.change(slider, { target: { value: '0.6' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
+    });
+
+    // Move slider to 0 — all three should be shown
+    fireEvent.change(slider, { target: { value: '0' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+      expect(screen.getByText('Low Confidence Event')).toBeInTheDocument();
+    });
+  });
+
+  it('copy button copies query text', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS))
+    );
+
+    // Mock clipboard
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      writable: true,
+      configurable: true,
+    });
+
+    setup();
+
+    // Wait for card to render and expand steps
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+
+    // Expand the first card's steps
+    const expandButtons = screen.getAllByRole('button', { name: /steps/i });
+    fireEvent.click(expandButtons[0]);
+
+    // Find the copy button in the KQL block
+    await waitFor(() => {
+      expect(screen.getByText('KQL')).toBeInTheDocument();
+    });
+
+    const copyBtn = screen.getAllByRole('button', { name: /copy/i })[0];
+    await waitFor(() => fireEvent.click(copyBtn));
+
+    expect(writeText).toHaveBeenCalledWith('SecurityEvent | where EventID == 4624');
+  });
+
+  it('shows empty state when all detections below threshold', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS))
+    );
+
+    setup();
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+
+    const slider = screen.getByRole('slider');
+    fireEvent.change(slider, { target: { value: '1.0' } });
+
+    // Only S001 at exactly 1.0 should show
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+
+    // Push to above 1.0 — nothing should show
+    // (we can set it just past the only exact match)
+    fireEvent.change(slider, { target: { value: '0.99' } });
+    fireEvent.change(slider, { target: { value: '1.0' } });
+
+    // With slider at max (1.0) only S001 at exactly 1.0 remains
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+  });
+});

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { apiGet } from '../lib/api';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
@@ -53,6 +54,7 @@ function SevChip({ level }: { level: Detection['severity'] }) {
 
 /* ──────────────────────────── Copy button ───────────────────────────────── */
 function CopyButton({ text }: { text: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
     void navigator.clipboard.writeText(text).then(() => {
@@ -65,16 +67,17 @@ function CopyButton({ text }: { text: string }) {
       type="button"
       onClick={handleCopy}
       className="btn-ghost px-2 py-1 text-xs flex items-center gap-1"
-      aria-label={copied ? 'Copied' : 'Copy to clipboard'}
+      aria-label={copied ? t('dashboard.copied') : t('dashboard.copyToClipboard')}
     >
       {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? t('dashboard.copied') : t('dashboard.copy')}
     </button>
   );
 }
 
 /* ──────────────────────────── Detection card ────────────────────────────── */
 function DetectionCard({ d }: { d: Detection }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const pct = Math.round(d.proximity * 100);
   const matched = d.matched_steps.length;
@@ -132,7 +135,7 @@ function DetectionCard({ d }: { d: Detection }) {
         aria-expanded={open}
       >
         {open ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
-        Steps &amp; hunting queries
+        {t('dashboard.stepsAndQueries')}
       </button>
 
       {open && (
@@ -194,6 +197,7 @@ function DetectionCard({ d }: { d: Detection }) {
 
 /* ──────────────────────────── Dashboard page ────────────────────────────── */
 export default function Dashboard() {
+  const { t } = useTranslation();
   const [all, setAll] = useState<Detection[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -225,12 +229,14 @@ export default function Dashboard() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
-            Detections
+            {t('dashboard.title')}
           </h1>
           {!loading && !fetchError && (
             <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>
-              {filtered.length} detection{filtered.length !== 1 ? 's' : ''} at ≥{' '}
-              {minProximity.toFixed(2)} proximity
+              {t('dashboard.detectionCount', {
+                count: filtered.length,
+                proximity: minProximity.toFixed(2),
+              })}
             </p>
           )}
         </div>
@@ -238,7 +244,7 @@ export default function Dashboard() {
         {/* Slider */}
         <label className="flex items-center gap-3 flex-shrink-0" htmlFor="min-proximity">
           <span className="text-xs" style={{ color: 'var(--muted)' }}>
-            Min proximity
+            {t('dashboard.minProximity')}
           </span>
           <input
             id="min-proximity"
@@ -249,7 +255,7 @@ export default function Dashboard() {
             value={minProximity}
             onChange={handleSlider}
             className="w-36"
-            aria-label={`Minimum proximity: ${minProximity.toFixed(2)}`}
+            aria-label={`${t('dashboard.minProximity')}: ${minProximity.toFixed(2)}`}
           />
           <span className="text-sm font-bold tabular-nums w-10" style={{ color: 'var(--fg)' }}>
             {minProximity.toFixed(2)}
@@ -263,10 +269,10 @@ export default function Dashboard() {
           <div
             className="w-6 h-6 rounded-full border-2 border-t-[var(--accent)] animate-spin"
             style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
-            aria-label="Loading detections"
+            aria-label={t('dashboard.loading')}
           />
           <span className="text-sm" style={{ color: 'var(--muted)' }}>
-            Loading…
+            {t('dashboard.loading')}
           </span>
         </div>
       )}
@@ -287,7 +293,7 @@ export default function Dashboard() {
       {!loading && !fetchError && filtered.length === 0 && (
         <div className="text-center py-16">
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            No scenarios matched at this threshold.
+            {t('dashboard.emptyState')}
           </p>
         </div>
       )}

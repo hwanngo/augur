@@ -1,16 +1,17 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut } from 'lucide-react';
+import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import useAuthStore, { setNavigate } from '../store/auth';
-
-const navItems = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, minRole: 'viewer' },
-  { to: '/scenarios', label: 'Scenarios', icon: BookOpen, minRole: 'viewer' },
-  { to: '/users', label: 'Users', icon: Users, minRole: 'admin' },
-] as const;
 
 const ROLE_RANK = { viewer: 1, analyst: 2, admin: 3 };
 
+const LANGS = [
+  { code: 'en', label: 'EN' },
+  { code: 'vi', label: 'VI' },
+] as const;
+
 export default function AppShell() {
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const role = useAuthStore((s) => s.role);
   const logout = useAuthStore((s) => s.logout);
@@ -19,9 +20,18 @@ export default function AppShell() {
   // Wire navigate into the store for 401 redirects
   setNavigate(navigate);
 
+  const navItems = [
+    { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, minRole: 'viewer' as const },
+    { to: '/scenarios', label: t('nav.scenarios'), icon: BookOpen, minRole: 'viewer' as const },
+    { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },
+  ];
+
   const visibleNav = navItems.filter(
     (item) => role != null && ROLE_RANK[role] >= ROLE_RANK[item.minRole]
   );
+
+  // Normalize language code (e.g. 'en-US' → 'en')
+  const currentLang = i18n.language?.split('-')[0] ?? 'en';
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
@@ -35,7 +45,7 @@ export default function AppShell() {
         <div className="flex items-center gap-2 px-4 py-4 border-b" style={{ borderColor: 'var(--border)' }}>
           <Shield size={20} style={{ color: 'var(--accent)' }} aria-hidden />
           <span className="font-semibold text-sm tracking-wide" style={{ color: 'var(--fg)' }}>
-            FutureScope
+            {t('nav.appName')}
           </span>
         </div>
 
@@ -82,11 +92,37 @@ export default function AppShell() {
             onClick={() => void logout()}
             className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-xs transition-colors duration-150 cursor-pointer hover:bg-[#21262d]"
             style={{ color: 'var(--muted)' }}
-            aria-label="Log out"
+            aria-label={t('nav.logout')}
           >
             <LogOut size={13} aria-hidden />
-            Log out
+            {t('nav.logout')}
           </button>
+
+          {/* Language switcher */}
+          <div
+            className="flex items-center gap-1.5 mt-2 pt-2 border-t"
+            style={{ borderColor: 'var(--border)' }}
+            aria-label={t('nav.toggleLanguage')}
+            role="group"
+          >
+            <Languages size={12} style={{ color: 'var(--muted)' }} aria-hidden />
+            {LANGS.map(({ code, label }) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => void i18n.changeLanguage(code)}
+                className="px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer"
+                style={{
+                  background: currentLang === code ? 'var(--accent)' : 'transparent',
+                  color: currentLang === code ? '#0d1117' : 'var(--muted)',
+                }}
+                aria-pressed={currentLang === code}
+                aria-label={`Switch to ${label}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </aside>
 

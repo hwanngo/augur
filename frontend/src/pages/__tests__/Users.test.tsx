@@ -70,7 +70,7 @@ describe('Users page', () => {
       expect(screen.getByText('alice')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /create new user/i }));
+    fireEvent.click(screen.getByRole('button', { name: /create user/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe('Users page', () => {
     });
 
     // Open create dialog
-    fireEvent.click(screen.getByRole('button', { name: /create new user/i }));
+    fireEvent.click(screen.getByRole('button', { name: /create user/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Create User')).toBeInTheDocument();

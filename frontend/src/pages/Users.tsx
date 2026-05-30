@@ -4,6 +4,7 @@ import {
   UserPlus, Trash2, KeyRound, ChevronUp, ChevronDown, AlertTriangle, Minus, Plus,
   Loader2
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
@@ -61,7 +62,9 @@ interface DialogProps {
   loading?: boolean;
 }
 
-function Dialog({ title, onClose, onConfirm, confirmLabel = 'Confirm', confirmDanger, children, loading }: DialogProps) {
+function Dialog({ title, onClose, onConfirm, confirmLabel, confirmDanger, children, loading }: DialogProps) {
+  const { t } = useTranslation();
+
   // ESC to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -93,7 +96,7 @@ function Dialog({ title, onClose, onConfirm, confirmLabel = 'Confirm', confirmDa
             type="button"
             onClick={onClose}
             className="btn-ghost p-1"
-            aria-label="Close dialog"
+            aria-label={t('common.closeDialog')}
           >
             <Minus size={14} aria-hidden />
           </button>
@@ -102,7 +105,7 @@ function Dialog({ title, onClose, onConfirm, confirmLabel = 'Confirm', confirmDa
         {onConfirm && (
           <div className="flex gap-3 justify-end p-4 border-t" style={{ borderColor: 'var(--border)' }}>
             <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -111,7 +114,7 @@ function Dialog({ title, onClose, onConfirm, confirmLabel = 'Confirm', confirmDa
               disabled={loading}
             >
               {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
-              {confirmLabel}
+              {confirmLabel ?? t('common.confirm')}
             </button>
           </div>
         )}
@@ -159,6 +162,7 @@ function RoleSelect({ value, onChange }: { value: string; onChange: (v: string) 
 
 /* ───────────────────────────── Users page ──────────────────────────────── */
 export default function UsersPage() {
+  const { t } = useTranslation();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('id');
@@ -183,11 +187,11 @@ export default function UsersPage() {
       const data = await apiGet<User[]>('/api/users');
       setUsers(data);
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to load users', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedLoad'), 'error');
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, t]);
 
   useEffect(() => { void fetchUsers(); }, [fetchUsers]);
 
@@ -209,12 +213,12 @@ export default function UsersPage() {
     setDialogLoading(true);
     try {
       await apiPost('/api/users', newUser);
-      showToast(`User "${newUser.username}" created`);
+      showToast(t('users.toasts.created', { username: newUser.username }));
       setCreateOpen(false);
       setNewUser({ username: '', password: '', role: 'viewer' });
       await fetchUsers();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to create user', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedCreate'), 'error');
     } finally {
       setDialogLoading(false);
     }
@@ -225,11 +229,11 @@ export default function UsersPage() {
     setDialogLoading(true);
     try {
       await apiDelete(`/api/users/${deleteTarget.id}`);
-      showToast(`User "${deleteTarget.username}" deleted`);
+      showToast(t('users.toasts.deleted', { username: deleteTarget.username }));
       setDeleteTarget(null);
       await fetchUsers();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to delete user', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedDelete'), 'error');
     } finally {
       setDialogLoading(false);
     }
@@ -240,11 +244,11 @@ export default function UsersPage() {
     setDialogLoading(true);
     try {
       await apiPost(`/api/users/${resetTarget.id}/reset-password`, { password: newPassword });
-      showToast('Password reset successfully');
+      showToast(t('users.toasts.passwordReset'));
       setResetTarget(null);
       setNewPassword('');
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to reset password', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedReset'), 'error');
     } finally {
       setDialogLoading(false);
     }
@@ -253,10 +257,14 @@ export default function UsersPage() {
   const handleToggleDisabled = async (u: User) => {
     try {
       await apiPatch(`/api/users/${u.id}`, { disabled: !u.disabled });
-      showToast(`User "${u.username}" ${u.disabled ? 'enabled' : 'disabled'}`);
+      showToast(
+        u.disabled
+          ? t('users.toasts.enabled', { username: u.username })
+          : t('users.toasts.disabled', { username: u.username })
+      );
       await fetchUsers();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to update user', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedUpdate'), 'error');
     }
   };
 
@@ -265,11 +273,11 @@ export default function UsersPage() {
     setDialogLoading(true);
     try {
       await apiPatch(`/api/users/${editTarget.id}`, { role: editTarget.role });
-      showToast(`Role updated to ${editTarget.role}`);
+      showToast(t('users.toasts.roleUpdated', { role: editTarget.role }));
       setEditTarget(null);
       await fetchUsers();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Failed to update role', 'error');
+      showToast(err instanceof ApiError ? err.message : t('users.toasts.failedRole'), 'error');
     } finally {
       setDialogLoading(false);
     }
@@ -302,16 +310,16 @@ export default function UsersPage() {
     <div className="p-6 max-w-5xl mx-auto space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
-          User Management
+          {t('users.title')}
         </h1>
         <button
           type="button"
           className="btn-primary"
           onClick={() => setCreateOpen(true)}
-          aria-label="Create new user"
+          aria-label={t('users.createTitle')}
         >
           <UserPlus size={14} aria-hidden />
-          New User
+          {t('users.newUser')}
         </button>
       </div>
 
@@ -320,7 +328,7 @@ export default function UsersPage() {
           <div
             className="w-6 h-6 rounded-full border-2 animate-spin"
             style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
-            aria-label="Loading users"
+            aria-label={t('users.loading')}
           />
         </div>
       ) : (
@@ -328,16 +336,16 @@ export default function UsersPage() {
           className="rounded-xl border overflow-hidden"
           style={{ borderColor: 'var(--border)' }}
         >
-          <table className="w-full text-sm" aria-label="Users table">
+          <table className="w-full text-sm" aria-label={t('users.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                <Th col="id" label="ID" />
-                <Th col="username" label="Username" />
-                <Th col="role" label="Role" />
-                <Th col="disabled" label="Status" />
-                <Th col="created_at" label="Created" />
+                <Th col="id" label={t('users.table.id')} />
+                <Th col="username" label={t('users.table.username')} />
+                <Th col="role" label={t('users.table.role')} />
+                <Th col="disabled" label={t('users.table.status')} />
+                <Th col="created_at" label={t('users.table.created')} />
                 <th className="px-3 py-2.5 text-left text-xs font-medium" style={{ color: 'var(--muted)' }}>
-                  Actions
+                  {t('users.table.actions')}
                 </th>
               </tr>
             </thead>
@@ -370,7 +378,7 @@ export default function UsersPage() {
                       className="text-xs"
                       style={{ color: u.disabled ? '#ffb4ab' : 'var(--accent)' }}
                     >
-                      {u.disabled ? 'Disabled' : 'Active'}
+                      {u.disabled ? t('users.status.disabled') : t('users.status.active')}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
@@ -383,8 +391,8 @@ export default function UsersPage() {
                         type="button"
                         className="btn-ghost px-2 py-1 text-xs"
                         onClick={() => void handleToggleDisabled(u)}
-                        aria-label={u.disabled ? `Enable ${u.username}` : `Disable ${u.username}`}
-                        title={u.disabled ? 'Enable' : 'Disable'}
+                        aria-label={u.disabled ? t('users.actions.enable', { username: u.username }) : t('users.actions.disable', { username: u.username })}
+                        title={u.disabled ? t('users.status.active') : t('users.status.disabled')}
                       >
                         {u.disabled ? <Plus size={12} aria-hidden /> : <Minus size={12} aria-hidden />}
                       </button>
@@ -393,18 +401,18 @@ export default function UsersPage() {
                         type="button"
                         className="btn-ghost px-2 py-1 text-xs"
                         onClick={() => setEditTarget({ ...u })}
-                        aria-label={`Change role for ${u.username}`}
-                        title="Change role"
+                        aria-label={t('users.actions.changeRole', { username: u.username })}
+                        title={t('users.actions.role')}
                       >
-                        Role
+                        {t('users.actions.role')}
                       </button>
                       {/* Reset password */}
                       <button
                         type="button"
                         className="btn-ghost px-2 py-1 text-xs"
                         onClick={() => { setResetTarget(u); setNewPassword(''); }}
-                        aria-label={`Reset password for ${u.username}`}
-                        title="Reset password"
+                        aria-label={t('users.actions.resetPassword', { username: u.username })}
+                        title={t('users.actions.resetPassword', { username: u.username })}
                       >
                         <KeyRound size={12} aria-hidden />
                       </button>
@@ -414,8 +422,8 @@ export default function UsersPage() {
                         className="btn-ghost px-2 py-1 text-xs"
                         style={{ color: '#ffb4ab' }}
                         onClick={() => setDeleteTarget(u)}
-                        aria-label={`Delete ${u.username}`}
-                        title="Delete"
+                        aria-label={t('users.actions.delete', { username: u.username })}
+                        title={t('common.delete')}
                       >
                         <Trash2 size={12} aria-hidden />
                       </button>
@@ -426,7 +434,7 @@ export default function UsersPage() {
               {sorted.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
-                    No users found.
+                    {t('users.empty')}
                   </td>
                 </tr>
               )}
@@ -438,34 +446,34 @@ export default function UsersPage() {
       {/* Create dialog */}
       {createOpen && (
         <Dialog
-          title="Create User"
+          title={t('users.createTitle')}
           onClose={() => setCreateOpen(false)}
           onConfirm={handleCreate}
-          confirmLabel="Create"
+          confirmLabel={t('common.create')}
           loading={dialogLoading}
         >
           <div className="space-y-4">
-            <Field label="Username">
+            <Field label={t('users.fields.username')}>
               <Input
                 type="text"
                 value={newUser.username}
                 onChange={(e) => setNewUser((u) => ({ ...u, username: e.target.value }))}
                 autoFocus
-                placeholder="username"
+                placeholder={t('users.fields.usernamePlaceholder')}
               />
             </Field>
-            <Field label="Password">
+            <Field label={t('users.fields.password')}>
               <Input
                 type="password"
                 value={newUser.password}
                 onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
-                placeholder="min 8 characters"
+                placeholder={t('users.fields.passwordPlaceholder')}
               />
               <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                Minimum 8 characters required.
+                {t('users.fields.passwordHint')}
               </p>
             </Field>
-            <Field label="Role">
+            <Field label={t('users.fields.role')}>
               <RoleSelect value={newUser.role} onChange={(v) => setNewUser((u) => ({ ...u, role: v }))} />
             </Field>
           </div>
@@ -475,19 +483,19 @@ export default function UsersPage() {
       {/* Delete confirmation */}
       {deleteTarget && (
         <Dialog
-          title="Delete User"
+          title={t('users.deleteTitle')}
           onClose={() => setDeleteTarget(null)}
           onConfirm={handleDelete}
-          confirmLabel="Delete"
+          confirmLabel={t('common.delete')}
           confirmDanger
           loading={dialogLoading}
         >
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Are you sure you want to delete{' '}
+            {t('users.confirmDelete', { username: '' }).split('<strong>')[0]}
             <span className="font-semibold" style={{ color: 'var(--fg)' }}>
               {deleteTarget.username}
             </span>
-            ? This action cannot be undone.
+            {t('users.confirmDelete', { username: '' }).split('</strong>')[1]}
           </p>
         </Dialog>
       )}
@@ -495,19 +503,19 @@ export default function UsersPage() {
       {/* Reset password */}
       {resetTarget && (
         <Dialog
-          title={`Reset Password — ${resetTarget.username}`}
+          title={t('users.resetPasswordTitle', { username: resetTarget.username })}
           onClose={() => setResetTarget(null)}
           onConfirm={handleReset}
-          confirmLabel="Reset"
+          confirmLabel={t('common.reset')}
           loading={dialogLoading}
         >
-          <Field label="New Password">
+          <Field label={t('users.fields.newPassword')}>
             <Input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               autoFocus
-              placeholder="min 8 characters"
+              placeholder={t('users.fields.passwordPlaceholder')}
             />
           </Field>
         </Dialog>
@@ -516,13 +524,13 @@ export default function UsersPage() {
       {/* Edit role */}
       {editTarget && (
         <Dialog
-          title={`Change Role — ${editTarget.username}`}
+          title={t('users.editRoleTitle', { username: editTarget.username })}
           onClose={() => setEditTarget(null)}
           onConfirm={handleEditRole}
-          confirmLabel="Save"
+          confirmLabel={t('common.save')}
           loading={dialogLoading}
         >
-          <Field label="Role">
+          <Field label={t('users.fields.role')}>
             <RoleSelect
               value={editTarget.role}
               onChange={(v) => setEditTarget((u) => u ? { ...u, role: v } : u)}

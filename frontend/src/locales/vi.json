@@ -1,0 +1,115 @@
+{
+  "nav": {
+    "dashboard": "Bảng điều khiển",
+    "scenarios": "Kịch bản",
+    "users": "Người dùng",
+    "logout": "Đăng xuất",
+    "toggleLanguage": "Chuyển ngôn ngữ",
+    "appName": "FutureScope"
+  },
+  "login": {
+    "title": "Bảng điều khiển săn lùng mối đe dọa",
+    "username": "Tên đăng nhập",
+    "password": "Mật khẩu",
+    "signIn": "Đăng nhập",
+    "signingIn": "Đang đăng nhập…",
+    "errors": {
+      "invalidCredentials": "Tên đăng nhập hoặc mật khẩu không hợp lệ.",
+      "lockedOut": "Quá nhiều lần thử thất bại. Vui lòng thử lại sau.",
+      "generic": "Đăng nhập thất bại ({{status}}). Vui lòng thử lại.",
+      "network": "Lỗi mạng. Vui lòng kiểm tra kết nối của bạn."
+    }
+  },
+  "dashboard": {
+    "title": "Phát hiện",
+    "detectionCount_one": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",
+    "detectionCount_other": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",
+    "minProximity": "Độ gần tối thiểu",
+    "stepsAndQueries": "Các bước & truy vấn săn lùng",
+    "emptyState": "Không có kịch bản nào khớp với ngưỡng này.",
+    "loading": "Đang tải…",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyToClipboard": "Sao chép vào clipboard"
+  },
+  "users": {
+    "title": "Quản lý người dùng",
+    "newUser": "Người dùng mới",
+    "loading": "Đang tải người dùng",
+    "table": {
+      "id": "ID",
+      "username": "Tên đăng nhập",
+      "role": "Vai trò",
+      "status": "Trạng thái",
+      "created": "Ngày tạo",
+      "actions": "Hành động"
+    },
+    "status": {
+      "active": "Hoạt động",
+      "disabled": "Vô hiệu hóa"
+    },
+    "actions": {
+      "enable": "Kích hoạt {{username}}",
+      "disable": "Vô hiệu hóa {{username}}",
+      "changeRole": "Thay đổi vai trò cho {{username}}",
+      "resetPassword": "Đặt lại mật khẩu cho {{username}}",
+      "delete": "Xóa {{username}}",
+      "role": "Vai trò"
+    },
+    "createTitle": "Tạo người dùng",
+    "deleteTitle": "Xóa người dùng",
+    "editRoleTitle": "Thay đổi vai trò — {{username}}",
+    "resetPasswordTitle": "Đặt lại mật khẩu — {{username}}",
+    "fields": {
+      "username": "Tên đăng nhập",
+      "password": "Mật khẩu",
+      "newPassword": "Mật khẩu mới",
+      "role": "Vai trò",
+      "passwordHint": "Cần tối thiểu 8 ký tự.",
+      "usernamePlaceholder": "tên đăng nhập",
+      "passwordPlaceholder": "tối thiểu 8 ký tự"
+    },
+    "confirmDelete": "Bạn có chắc chắn muốn xóa <strong>{{username}}</strong>? Hành động này không thể hoàn tác.",
+    "empty": "Không tìm thấy người dùng nào.",
+    "toasts": {
+      "created": "Đã tạo người dùng \"{{username}}\"",
+      "deleted": "Đã xóa người dùng \"{{username}}\"",
+      "enabled": "Đã kích hoạt người dùng \"{{username}}\"",
+      "disabled": "Đã vô hiệu hóa người dùng \"{{username}}\"",
+      "roleUpdated": "Đã cập nhật vai trò thành {{role}}",
+      "passwordReset": "Đặt lại mật khẩu thành công",
+      "failedLoad": "Không tải được người dùng",
+      "failedCreate": "Không tạo được người dùng",
+      "failedDelete": "Không xóa được người dùng",
+      "failedUpdate": "Không cập nhật được người dùng",
+      "failedRole": "Không cập nhật được vai trò",
+      "failedReset": "Không đặt lại được mật khẩu"
+    }
+  },
+  "scenarios": {
+    "title": "Kịch bản",
+    "table": {
+      "id": "ID",
+      "name": "Tên",
+      "severity": "Mức độ",
+      "steps": "Bước",
+      "mitre": "MITRE"
+    },
+    "empty": "Không tìm thấy kịch bản nào.",
+    "loading": "Đang tải kịch bản",
+    "failedLoad": "Không tải được kịch bản",
+    "ariaLabel": "Bảng kịch bản"
+  },
+  "common": {
+    "cancel": "Hủy",
+    "save": "Lưu",
+    "create": "Tạo",
+    "delete": "Xóa",
+    "confirm": "Xác nhận",
+    "reset": "Đặt lại",
+    "loading": "Đang tải…",
+    "closeDialog": "Đóng hộp thoại",
+    "forbidden": "Bạn không có quyền xem trang này.",
+    "errorFallback": "Đã xảy ra lỗi. Vui lòng làm mới trang."
+  }
+}

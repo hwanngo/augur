@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Shield, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import useAuthStore from '../store/auth';
 import { setNavigate } from '../store/auth';
 import { ApiError } from '../lib/api';
 
 export default function Login() {
+  const { t } = useTranslation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,14 +45,14 @@ export default function Login() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          setError('Invalid username or password.');
+          setError(t('login.errors.invalidCredentials'));
         } else if (err.status === 429) {
-          setError('Too many failed attempts. Please try again later.');
+          setError(t('login.errors.lockedOut'));
         } else {
-          setError(`Login failed (${err.status}). Please try again.`);
+          setError(t('login.errors.generic', { status: err.status }));
         }
       } else {
-        setError('Network error. Please check your connection.');
+        setError(t('login.errors.network'));
       }
     } finally {
       setPending(false);
@@ -70,12 +72,12 @@ export default function Login() {
         <div className="flex items-center justify-center gap-2">
           <Shield size={28} style={{ color: 'var(--accent)' }} aria-hidden />
           <span className="text-xl font-semibold" style={{ color: 'var(--fg)' }}>
-            FutureScope
+            {t('nav.appName')}
           </span>
         </div>
 
         <h1 className="text-center text-sm font-medium" style={{ color: 'var(--muted)' }}>
-          Threat Hunting Console
+          {t('login.title')}
         </h1>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
@@ -85,7 +87,7 @@ export default function Login() {
               className="text-xs font-medium"
               style={{ color: 'var(--muted)' }}
             >
-              Username
+              {t('login.username')}
             </label>
             <input
               ref={usernameRef}
@@ -111,7 +113,7 @@ export default function Login() {
               className="text-xs font-medium"
               style={{ color: 'var(--muted)' }}
             >
-              Password
+              {t('login.password')}
             </label>
             <input
               id="password"
@@ -151,10 +153,10 @@ export default function Login() {
             {pending ? (
               <>
                 <Loader2 size={14} className="animate-spin" aria-hidden />
-                Signing in…
+                {t('login.signingIn')}
               </>
             ) : (
-              'Sign in'
+              t('login.signIn')
             )}
           </button>
         </form>

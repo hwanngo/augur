@@ -1,0 +1,115 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "scenarios": "Scenarios",
+    "users": "Users",
+    "logout": "Log out",
+    "toggleLanguage": "Toggle language",
+    "appName": "FutureScope"
+  },
+  "login": {
+    "title": "Threat Hunting Console",
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "errors": {
+      "invalidCredentials": "Invalid username or password.",
+      "lockedOut": "Too many failed attempts. Please try again later.",
+      "generic": "Login failed ({{status}}). Please try again.",
+      "network": "Network error. Please check your connection."
+    }
+  },
+  "dashboard": {
+    "title": "Detections",
+    "detectionCount_one": "{{count}} detection at ≥ {{proximity}} proximity",
+    "detectionCount_other": "{{count}} detections at ≥ {{proximity}} proximity",
+    "minProximity": "Min proximity",
+    "stepsAndQueries": "Steps & hunting queries",
+    "emptyState": "No scenarios matched at this threshold.",
+    "loading": "Loading…",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyToClipboard": "Copy to clipboard"
+  },
+  "users": {
+    "title": "User Management",
+    "newUser": "New User",
+    "loading": "Loading users",
+    "table": {
+      "id": "ID",
+      "username": "Username",
+      "role": "Role",
+      "status": "Status",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "actions": {
+      "enable": "Enable {{username}}",
+      "disable": "Disable {{username}}",
+      "changeRole": "Change role for {{username}}",
+      "resetPassword": "Reset password for {{username}}",
+      "delete": "Delete {{username}}",
+      "role": "Role"
+    },
+    "createTitle": "Create User",
+    "deleteTitle": "Delete User",
+    "editRoleTitle": "Change Role — {{username}}",
+    "resetPasswordTitle": "Reset Password — {{username}}",
+    "fields": {
+      "username": "Username",
+      "password": "Password",
+      "newPassword": "New Password",
+      "role": "Role",
+      "passwordHint": "Minimum 8 characters required.",
+      "usernamePlaceholder": "username",
+      "passwordPlaceholder": "min 8 characters"
+    },
+    "confirmDelete": "Are you sure you want to delete <strong>{{username}}</strong>? This action cannot be undone.",
+    "empty": "No users found.",
+    "toasts": {
+      "created": "User \"{{username}}\" created",
+      "deleted": "User \"{{username}}\" deleted",
+      "enabled": "User \"{{username}}\" enabled",
+      "disabled": "User \"{{username}}\" disabled",
+      "roleUpdated": "Role updated to {{role}}",
+      "passwordReset": "Password reset successfully",
+      "failedLoad": "Failed to load users",
+      "failedCreate": "Failed to create user",
+      "failedDelete": "Failed to delete user",
+      "failedUpdate": "Failed to update user",
+      "failedRole": "Failed to update role",
+      "failedReset": "Failed to reset password"
+    }
+  },
+  "scenarios": {
+    "title": "Scenarios",
+    "table": {
+      "id": "ID",
+      "name": "Name",
+      "severity": "Severity",
+      "steps": "Steps",
+      "mitre": "MITRE"
+    },
+    "empty": "No scenarios found.",
+    "loading": "Loading scenarios",
+    "failedLoad": "Failed to load scenarios",
+    "ariaLabel": "Scenarios table"
+  },
+  "common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "create": "Create",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "reset": "Reset",
+    "loading": "Loading…",
+    "closeDialog": "Close dialog",
+    "forbidden": "You don't have permission to view this page.",
+    "errorFallback": "Something went wrong. Please refresh the page."
+  }
+}

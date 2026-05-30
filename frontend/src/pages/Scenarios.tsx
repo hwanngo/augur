@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 
 interface MitreMapping {
@@ -28,6 +29,7 @@ type SortDir = 'asc' | 'desc';
 const SEV_ORDER = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 
 export default function Scenarios() {
+  const { t } = useTranslation();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +40,10 @@ export default function Scenarios() {
     apiGet<Scenario[]>('/api/scenarios')
       .then((data) => { setScenarios(data); setLoading(false); })
       .catch((err: unknown) => {
-        setError(err instanceof ApiError ? err.message : 'Failed to load scenarios');
+        setError(err instanceof ApiError ? err.message : t('scenarios.failedLoad'));
         setLoading(false);
       });
-  }, []);
+  }, [t]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -85,7 +87,7 @@ export default function Scenarios() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-5">
       <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
-        Scenarios
+        {t('scenarios.title')}
       </h1>
 
       {loading && (
@@ -93,7 +95,7 @@ export default function Scenarios() {
           <div
             className="w-6 h-6 rounded-full border-2 animate-spin"
             style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
-            aria-label="Loading scenarios"
+            aria-label={t('scenarios.loading')}
           />
         </div>
       )}
@@ -111,18 +113,18 @@ export default function Scenarios() {
 
       {!loading && !error && (
         <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-          <table className="w-full text-sm" aria-label="Scenarios table">
+          <table className="w-full text-sm" aria-label={t('scenarios.ariaLabel')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                <Th col="scenario_id" label="ID" />
-                <Th col="name" label="Name" />
-                <Th col="severity" label="Severity" />
-                <Th col="steps" label="Steps" />
+                <Th col="scenario_id" label={t('scenarios.table.id')} />
+                <Th col="name" label={t('scenarios.table.name')} />
+                <Th col="severity" label={t('scenarios.table.severity')} />
+                <Th col="steps" label={t('scenarios.table.steps')} />
                 <th
                   className="px-3 py-2.5 text-left text-xs font-medium"
                   style={{ color: 'var(--muted)' }}
                 >
-                  MITRE
+                  {t('scenarios.table.mitre')}
                 </th>
               </tr>
             </thead>
@@ -172,7 +174,7 @@ export default function Scenarios() {
               {sorted.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
-                    No scenarios found.
+                    {t('scenarios.empty')}
                   </td>
                 </tr>
               )}

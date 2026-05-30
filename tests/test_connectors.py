@@ -62,3 +62,57 @@ def test_directory_source_concatenates_sorted(tmp_path):
 def test_stdin_source_parses_lines(monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO('{"event_id":1,"host":"A"}\n\n{"event_id":7,"host":"B"}\n'))
     assert [e["host"] for e in StdinSource().read()] == ["A", "B"]
+
+
+import json as _json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
+from futurescope.connectors.sinks import StdoutSink, JsonlFileSink, WebhookSink, SlackSink
+
+
+@contextmanager
+def _capture_server():
+    """In-process HTTP server on 127.0.0.1:0 that records POST bodies. Loopback only."""
+    received = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            received.append(_json.loads(self.rfile.read(n)))
+            self.send_response(200); self.end_headers()
+        def log_message(self, *a): pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}", received
+    finally:
+        srv.shutdown()
+
+
+def test_stdout_sink_prints_scenario(capsys):
+    StdoutSink().emit(_det("SCEN-Z", 0.6))
+    assert "SCEN-Z" in capsys.readouterr().out
+
+
+def test_jsonl_file_sink_roundtrips_without_private_fields(tmp_path):
+    out = tmp_path / "out" / "d.jsonl"
+    with JsonlFileSink(str(out)) as s:
+        s.emit_all([_det("A"), _det("B")])
+    lines = out.read_text().strip().splitlines()
+    rows = [_json.loads(l) for l in lines]
+    assert [r["scenario_id"] for r in rows] == ["A", "B"]
+    assert all(not k.startswith("_") for r in rows for k in r)
+
+
+def test_webhook_sink_posts_detection_json():
+    with _capture_server() as (url, received):
+        WebhookSink(url).emit(_det("SCEN-W"))
+    assert received and received[0]["scenario_id"] == "SCEN-W"
+
+
+def test_slack_sink_posts_text_payload():
+    with _capture_server() as (url, received):
+        SlackSink(url).emit(_det("SCEN-S"))
+    assert received and "text" in received[0] and "SCEN-S" in received[0]["text"]

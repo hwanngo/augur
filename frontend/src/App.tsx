@@ -13,6 +13,7 @@ import Account from './pages/Account';
 import Sessions from './pages/Sessions';
 import Audit from './pages/Audit';
 import Candidates from './pages/Candidates';
+import Alerts from './pages/Alerts';
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -54,6 +55,7 @@ export default function App() {
                 </RequireRole>
               }
             />
+            <Route path="/alerts" element={<RequireRole role="analyst"><Alerts /></RequireRole>} />
             <Route
               path="/users"
               element={

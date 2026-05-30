@@ -176,6 +176,63 @@ To add a new behavior marker:
 
 ---
 
+## Connectors (Sources & Sinks)
+
+FutureScope ships a pluggable connector layer in `src/futurescope/connectors/`. It lets you wire any inbound log stream (a **Source**) to the engine and push detections to any number of outbound targets (a **Sink**), without touching the engine or pipeline.
+
+### Architecture overview
+
+| Concept | Interface | File |
+|---------|-----------|------|
+| `Source` | `read() -> Iterable[dict]` | `connectors/base.py` |
+| `Sink` / `SinkBase` | `emit(Detection)`, `emit_all(list[Detection])` | `connectors/base.py` |
+| Registry | `SOURCES`, `SINKS`, `get_source()`, `get_sink()` | `connectors/__init__.py` |
+| Orchestrator | `run_hunt(source, sinks, *, min_proximity, …)` | `connectors/runner.py` |
+
+`run_hunt` does: `source.read()` → `normalize_events` → `build_graph` → `run_engine` → fan detections to every sink. Each sink is isolated: one crashing sink is logged and does not block the others.
+
+### Running a hunt from the CLI
+
+```bash
+make hunt
+# equivalent to:
+uv run python -m futurescope.hunt \
+  --source jsonl --source-arg path=sample_data/corpus/enterprise_day.jsonl \
+  --sink stdout --sink jsonl --sink-arg jsonl:path=out/detections.jsonl \
+  --min-proximity 0.9
+```
+
+Available built-in sources: `jsonl`, `directory`, `stdin`.
+Available built-in sinks: `stdout`, `jsonl`, `webhook`, `slack`.
+
+Use `FUTURESCOPE_WEBHOOK_URL` / `FUTURESCOPE_SLACK_WEBHOOK_URL` to configure webhook URLs without command-line arguments.
+
+### Add a Source
+
+1. Create a class with a `read(self) -> Iterable[dict]` method returning raw log dicts (same format as JSONL input files).
+2. Register it in `SOURCES` in `src/futurescope/connectors/__init__.py`:
+   ```python
+   SOURCES["mysource"] = MySource
+   ```
+3. Write tests in `tests/test_connectors.py` using a `tmp_path` fixture or `monkeypatch` — no real network connections.
+4. Run `uv run pytest tests/test_connectors.py -q` — all green.
+
+### Add a Sink
+
+1. Subclass `SinkBase` from `futurescope.connectors.base` and implement `emit(self, detection: Detection) -> None`.
+   - You get `emit_all()` and the context-manager lifecycle (`__enter__` / `__exit__` / `close()`) for free.
+   - Override `close()` if you hold open resources (file handles, connections).
+2. Register it in `SINKS` in `src/futurescope/connectors/__init__.py`:
+   ```python
+   SINKS["mysink"] = MySink
+   ```
+3. Write an infra-free test using the in-process `ThreadingHTTPServer` pattern in `tests/test_connectors.py` for network sinks, or `tmp_path` for file sinks. No external network calls.
+4. Run `uv run pytest tests/test_connectors.py -q` — all green.
+
+> See [docs/adr/0004-connector-layer.md](../adr/0004-connector-layer.md) for the design rationale and deferred roadmap items (SplunkSource, SentinelSource, JiraSink, CortexXsoarSink).
+
+---
+
 ## Docker Workflows and Optional Neo4j Backend
 
 ### Full containerized stack (app + Neo4j)

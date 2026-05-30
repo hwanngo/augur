@@ -107,3 +107,8 @@ services/collector-go/collector-go
 
 # Internal superpowers planning artifacts (local-only)
 docs/superpowers/
+
+# TS build cache
+*.tsbuildinfo
+frontend/node_modules/
+frontend/dist/

@@ -1,4 +1,6 @@
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from fastapi import FastAPI, Depends, Request
@@ -22,6 +24,27 @@ def _web_dir() -> Path | None:
     return None
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    from futurescope.alerting.monitor import monitor_enabled, monitor_interval, monitor_loop
+    app.state.monitor_task = None
+    stop = asyncio.Event()
+    if monitor_enabled() and getattr(app.state, "alerting", None) is not None:
+        app.state.monitor_task = asyncio.create_task(
+            monitor_loop(app.state.alerting, interval=monitor_interval(), stop=stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        task = app.state.monitor_task
+        if task is not None:
+            try:
+                await asyncio.wait_for(task, timeout=5)
+            except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                task.cancel()
+            app.state.monitor_task = None
+
+
 def create_app(log_paths: list[str] | None = None) -> FastAPI:
     log_paths = log_paths or [os.environ.get("FUTURESCOPE_LOGS", "sample_data/corpus/enterprise_day.jsonl")]
     topology = default_topology()
@@ -33,7 +56,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     # O(filter) instead of re-running the engine on every call (e.g. a dragged slider).
     all_detections = [_public(asdict(d)) for d in run_engine(backend, scenarios, min_proximity=0.0)]
 
-    app = FastAPI(title="FutureScope")
+    app = FastAPI(title="FutureScope", lifespan=_lifespan)
 
     @app.get("/api/health")
     def health():

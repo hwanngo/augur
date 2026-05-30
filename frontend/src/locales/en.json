@@ -7,6 +7,7 @@
     "sessions": "Sessions",
     "users": "Users",
     "candidates": "Generated",
+    "alerts": "Alerts",
     "audit": "Audit Log",
     "logout": "Log out",
     "toggleLanguage": "Toggle language",
@@ -251,6 +252,23 @@
       "failedApprove": "Failed to approve candidate",
       "failedReject": "Failed to reject candidate"
     }
+  },
+  "alerts": {
+    "title": "Alerts",
+    "subtitle": "Deduplicated, banded detections that crossed the alert threshold. Acknowledge to clear from the open queue; case management lives in your SIEM/SOAR.",
+    "loading": "Loading alerts",
+    "empty": "No alerts. Detections at or above the alert threshold will appear here.",
+    "newAlerts_one": "{{count}} new alert",
+    "newAlerts_other": "{{count}} new alerts",
+    "filters": { "open": "Open", "acknowledged": "Acknowledged", "all": "All", "allSeverities": "All severities" },
+    "table": { "severity": "Severity", "scenario": "Scenario", "band": "Band", "proximity": "Proximity", "hosts": "Affected hosts", "state": "State", "lastSeen": "Last seen", "count": "Count" },
+    "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved" },
+    "detailTitle": "Alert — {{id}}",
+    "detail": { "matched": "Matched steps", "missing": "Missing steps", "queries": "Hunting queries", "hosts": "Affected hosts", "zones": "Zones", "firstSeen": "First seen", "lastSeen": "Last seen", "count": "Times seen", "history": "State history", "noQueries": "No hunting queries." },
+    "ack": "Acknowledge",
+    "copy": "Copy",
+    "copied": "Copied",
+    "toasts": { "acknowledged": "Alert {{id}} acknowledged", "failedLoad": "Failed to load alerts", "failedAck": "Failed to acknowledge alert" }
   },
   "common": {
     "cancel": "Cancel",

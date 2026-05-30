@@ -7,6 +7,7 @@
     "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
     "candidates": "Kịch bản sinh tự động",
+    "alerts": "Cảnh báo",
     "audit": "Nhật ký kiểm tra",
     "logout": "Đăng xuất",
     "toggleLanguage": "Chuyển ngôn ngữ",
@@ -251,6 +252,23 @@
       "failedApprove": "Phê duyệt thất bại",
       "failedReject": "Từ chối thất bại"
     }
+  },
+  "alerts": {
+    "title": "Cảnh báo",
+    "subtitle": "Các phát hiện đã gộp trùng, phân hạng, vượt ngưỡng cảnh báo. Xác nhận để xoá khỏi hàng đợi; việc xử lý sự cố nằm ở SIEM/SOAR của bạn.",
+    "loading": "Đang tải cảnh báo",
+    "empty": "Chưa có cảnh báo. Các phát hiện đạt hoặc vượt ngưỡng sẽ hiển thị ở đây.",
+    "newAlerts_one": "{{count}} cảnh báo mới",
+    "newAlerts_other": "{{count}} cảnh báo mới",
+    "filters": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "all": "Tất cả", "allSeverities": "Mọi mức độ" },
+    "table": { "severity": "Mức độ", "scenario": "Kịch bản", "band": "Hạng", "proximity": "Độ khớp", "hosts": "Máy bị ảnh hưởng", "state": "Trạng thái", "lastSeen": "Lần cuối", "count": "Số lần" },
+    "status": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "resolved": "Đã đóng" },
+    "detailTitle": "Cảnh báo — {{id}}",
+    "detail": { "matched": "Bước đã khớp", "missing": "Bước còn thiếu", "queries": "Truy vấn săn lùng", "hosts": "Máy bị ảnh hưởng", "zones": "Vùng", "firstSeen": "Lần đầu", "lastSeen": "Lần cuối", "count": "Số lần xuất hiện", "history": "Lịch sử trạng thái", "noQueries": "Không có truy vấn." },
+    "ack": "Xác nhận",
+    "copy": "Sao chép",
+    "copied": "Đã chép",
+    "toasts": { "acknowledged": "Đã xác nhận cảnh báo {{id}}", "failedLoad": "Không tải được cảnh báo", "failedAck": "Xác nhận thất bại" }
   },
   "common": {
     "cancel": "Hủy",

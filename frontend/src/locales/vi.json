@@ -2,7 +2,11 @@
   "nav": {
     "dashboard": "Bảng điều khiển",
     "scenarios": "Kịch bản",
+    "topology": "Cấu trúc mạng",
+    "account": "Tài khoản",
+    "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
+    "audit": "Nhật ký kiểm tra",
     "logout": "Đăng xuất",
     "toggleLanguage": "Chuyển ngôn ngữ",
     "appName": "FutureScope"
@@ -99,6 +103,87 @@
     "loading": "Đang tải kịch bản",
     "failedLoad": "Không tải được kịch bản",
     "ariaLabel": "Bảng kịch bản"
+  },
+  "topology": {
+    "title": "Cấu trúc mạng",
+    "loading": "Đang tải cấu trúc mạng…",
+    "failedLoad": "Không tải được cấu trúc mạng",
+    "empty": "Không tìm thấy tài sản nào.",
+    "table": {
+      "hostname": "Tên máy chủ",
+      "zone": "Vùng",
+      "criticality": "Mức nghiêm trọng",
+      "os": "Hệ điều hành",
+      "ip": "Địa chỉ IP",
+      "role": "Vai trò"
+    },
+    "ariaLabel": "Bảng tài sản",
+    "assetCount_one": "{{count}} tài sản",
+    "assetCount_other": "{{count}} tài sản"
+  },
+  "account": {
+    "title": "Tài khoản của tôi",
+    "currentUser": "Đang đăng nhập với tư cách",
+    "changePassword": "Đổi mật khẩu",
+    "fields": {
+      "currentPassword": "Mật khẩu hiện tại",
+      "newPassword": "Mật khẩu mới",
+      "confirmPassword": "Xác nhận mật khẩu mới"
+    },
+    "placeholders": {
+      "currentPassword": "Mật khẩu hiện tại",
+      "newPassword": "Tối thiểu 12 ký tự",
+      "confirmPassword": "Nhập lại mật khẩu mới"
+    },
+    "hints": {
+      "minLength": "Tối thiểu 12 ký tự.",
+      "confirmMatch": "Mật khẩu không khớp.",
+      "newSame": "Mật khẩu mới phải khác mật khẩu hiện tại."
+    },
+    "submit": "Cập nhật mật khẩu",
+    "submitting": "Đang cập nhật…",
+    "toasts": {
+      "success": "Cập nhật mật khẩu thành công.",
+      "wrongCurrent": "Mật khẩu hiện tại không đúng.",
+      "weakPassword": "Mật khẩu không đáp ứng yêu cầu bảo mật.",
+      "failed": "Không cập nhật được mật khẩu."
+    }
+  },
+  "sessions": {
+    "title": "Phiên đăng nhập",
+    "loading": "Đang tải phiên đăng nhập…",
+    "failedLoad": "Không tải được phiên đăng nhập",
+    "empty": "Không tìm thấy phiên nào.",
+    "table": {
+      "created": "Ngày tạo",
+      "lastSeen": "Lần cuối hoạt động",
+      "expires": "Hết hạn",
+      "status": "Trạng thái",
+      "actions": "Hành động"
+    },
+    "current": "Hiện tại",
+    "revoke": "Thu hồi",
+    "revokeTitle": "Thu hồi phiên",
+    "revokeConfirm": "Bạn có chắc muốn thu hồi phiên này? Bạn sẽ bị đăng xuất nếu đây là phiên hiện tại.",
+    "toasts": {
+      "revoked": "Đã thu hồi phiên.",
+      "failed": "Không thu hồi được phiên."
+    }
+  },
+  "audit": {
+    "title": "Nhật ký kiểm tra",
+    "loading": "Đang tải nhật ký kiểm tra…",
+    "failedLoad": "Không tải được nhật ký kiểm tra",
+    "empty": "Không tìm thấy sự kiện nào.",
+    "limit": "Giới hạn",
+    "table": {
+      "timestamp": "Thời gian",
+      "event": "Sự kiện",
+      "username": "Người dùng",
+      "ip": "Địa chỉ IP",
+      "detail": "Chi tiết"
+    },
+    "ariaLabel": "Bảng nhật ký kiểm tra"
   },
   "common": {
     "cancel": "Hủy",

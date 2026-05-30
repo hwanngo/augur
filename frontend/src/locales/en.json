@@ -2,7 +2,11 @@
   "nav": {
     "dashboard": "Dashboard",
     "scenarios": "Scenarios",
+    "topology": "Topology",
+    "account": "Account",
+    "sessions": "Sessions",
     "users": "Users",
+    "audit": "Audit Log",
     "logout": "Log out",
     "toggleLanguage": "Toggle language",
     "appName": "FutureScope"
@@ -99,6 +103,87 @@
     "loading": "Loading scenarios",
     "failedLoad": "Failed to load scenarios",
     "ariaLabel": "Scenarios table"
+  },
+  "topology": {
+    "title": "Network Topology",
+    "loading": "Loading topology…",
+    "failedLoad": "Failed to load topology",
+    "empty": "No assets found.",
+    "table": {
+      "hostname": "Hostname",
+      "zone": "Zone",
+      "criticality": "Criticality",
+      "os": "OS",
+      "ip": "IP",
+      "role": "Role"
+    },
+    "ariaLabel": "Assets table",
+    "assetCount_one": "{{count}} asset",
+    "assetCount_other": "{{count}} assets"
+  },
+  "account": {
+    "title": "My Account",
+    "currentUser": "Signed in as",
+    "changePassword": "Change Password",
+    "fields": {
+      "currentPassword": "Current Password",
+      "newPassword": "New Password",
+      "confirmPassword": "Confirm New Password"
+    },
+    "placeholders": {
+      "currentPassword": "Current password",
+      "newPassword": "Min 12 characters",
+      "confirmPassword": "Repeat new password"
+    },
+    "hints": {
+      "minLength": "Minimum 12 characters.",
+      "confirmMatch": "Passwords do not match.",
+      "newSame": "New password must differ from current."
+    },
+    "submit": "Update Password",
+    "submitting": "Updating…",
+    "toasts": {
+      "success": "Password updated successfully.",
+      "wrongCurrent": "Current password is incorrect.",
+      "weakPassword": "Password does not meet policy requirements.",
+      "failed": "Failed to update password."
+    }
+  },
+  "sessions": {
+    "title": "Active Sessions",
+    "loading": "Loading sessions…",
+    "failedLoad": "Failed to load sessions",
+    "empty": "No sessions found.",
+    "table": {
+      "created": "Created",
+      "lastSeen": "Last Seen",
+      "expires": "Expires",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "current": "Current",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke Session",
+    "revokeConfirm": "Are you sure you want to revoke this session? You will be logged out if it is your current session.",
+    "toasts": {
+      "revoked": "Session revoked.",
+      "failed": "Failed to revoke session."
+    }
+  },
+  "audit": {
+    "title": "Audit Log",
+    "loading": "Loading audit log…",
+    "failedLoad": "Failed to load audit log",
+    "empty": "No audit events found.",
+    "limit": "Limit",
+    "table": {
+      "timestamp": "Timestamp",
+      "event": "Event",
+      "username": "Username",
+      "ip": "IP",
+      "detail": "Detail"
+    },
+    "ariaLabel": "Audit log table"
   },
   "common": {
     "cancel": "Cancel",

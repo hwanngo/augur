@@ -8,6 +8,10 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Scenarios from './pages/Scenarios';
 import UsersPage from './pages/Users';
+import Topology from './pages/Topology';
+import Account from './pages/Account';
+import Sessions from './pages/Sessions';
+import Audit from './pages/Audit';
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -38,11 +42,22 @@ export default function App() {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/scenarios" element={<Scenarios />} />
+            <Route path="/topology" element={<Topology />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/sessions" element={<Sessions />} />
             <Route
               path="/users"
               element={
                 <RequireRole role="admin">
                   <UsersPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/audit"
+              element={
+                <RequireRole role="admin">
+                  <Audit />
                 </RequireRole>
               }
             />

@@ -1,19 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from futurescope.auth.config import load_config
 from futurescope.auth.deps import AuthState, get_state, require_role, verify_csrf
 from futurescope.auth.hashing import hash_password
+from futurescope.auth.policy import check_password as _check_password
 from futurescope.auth.store import ROLES
 
 users_router = APIRouter(prefix="/api/users", tags=["users"])
-_MINLEN = load_config().min_password_len   # 12
-
-
-def _check_password(password: str, username: str) -> None:
-    if len(password) < _MINLEN or username.lower() in password.lower():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"password must be >= {_MINLEN} chars and not contain the username")
 
 
 class NewUser(BaseModel):
@@ -95,3 +88,26 @@ def delete_user(uid: int, _csrf: None = Depends(verify_csrf),
     state.users.delete_user(uid)
     state.events.log("user_deleted", detail=str(uid))
     return {"ok": True}
+
+
+@users_router.post("/{uid}/revoke-sessions")
+def admin_revoke_sessions(uid: int, _csrf: None = Depends(verify_csrf),
+                          _: object = Depends(require_role("admin")),
+                          state: AuthState = Depends(get_state)):
+    state.sessions.delete_user_sessions(uid)
+    state.events.log("sessions_revoked", detail=str(uid))
+    return {"ok": True}
+
+
+# Audit log is mounted under /api/audit (not /api/users), handled via the auth_router extension.
+# We add it here as a standalone APIRouter so it can be included from attach_auth.
+from fastapi import APIRouter as _AR, Query
+
+audit_router = _AR(prefix="/api/audit", tags=["audit"])
+
+
+@audit_router.get("")
+def get_audit(limit: int = Query(100, ge=1, le=1000),
+              _: object = Depends(require_role("admin")),
+              state: AuthState = Depends(get_state)):
+    return state.events.recent(limit)

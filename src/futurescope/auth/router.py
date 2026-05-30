@@ -1,12 +1,19 @@
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, Response, status
+from pydantic import BaseModel
 
 from futurescope.auth.config import load_config
 from futurescope.auth.deps import (COOKIE_NAME, AuthState, get_current_user, get_state, verify_csrf)
 from futurescope.auth.hashing import hash_password, needs_rehash, verify_password
+from futurescope.auth.policy import check_password
 from futurescope.auth.ratelimit import RateLimiter
 from futurescope.auth.store import connect
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class _ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
 
 # Precomputed once: used to run an argon2 verify for unknown/disabled users so an
 # attacker cannot distinguish "no such user" (fast) from "wrong password" (slow argon2).
@@ -60,9 +67,57 @@ def me(user=Depends(get_current_user)):
     return {"id": user.id, "username": user.username, "role": user.role}
 
 
+@auth_router.post("/change-password")
+def change_password(request: Request, body: _ChangePassword,
+                    _csrf: None = Depends(verify_csrf),
+                    user=Depends(get_current_user),
+                    state: AuthState = Depends(get_state)):
+    if not verify_password(user.password_hash, body.current_password):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "current password is incorrect")
+    check_password(body.new_password, user.username)
+    state.users.set_password(user.id, hash_password(body.new_password))
+    # Revoke all OTHER sessions (keep the current one)
+    current_sid = request.cookies.get(COOKIE_NAME)
+    for sess in state.sessions.list_for_user(user.id):
+        if sess.id != current_sid:
+            state.sessions.delete(sess.id)
+    state.events.log("password_changed", username=user.username, ip=_client_ip(request))
+    return {"ok": True}
+
+
+@auth_router.get("/sessions")
+def list_sessions(request: Request, user=Depends(get_current_user),
+                  state: AuthState = Depends(get_state)):
+    current_sid = request.cookies.get(COOKIE_NAME)
+    sessions = state.sessions.list_for_user(user.id)
+    return [
+        {
+            "id": s.id,
+            "created_at": s.created_at,
+            "last_seen": s.last_seen,
+            "expires_at": s.expires_at,
+            "current": s.id == current_sid,
+        }
+        for s in sessions
+    ]
+
+
+@auth_router.delete("/sessions/{sid}")
+def revoke_session(sid: str, request: Request,
+                   _csrf: None = Depends(verify_csrf),
+                   user=Depends(get_current_user),
+                   state: AuthState = Depends(get_state)):
+    sess = state.sessions.get(sid)
+    if sess is None or sess.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "session not found")
+    state.sessions.delete(sid)
+    state.events.log("session_revoked", username=user.username, ip=_client_ip(request))
+    return {"ok": True}
+
+
 def attach_auth(app: FastAPI, *, rate_limiter: RateLimiter | None = None) -> AuthState:
     """Create the auth store, mount routers, bootstrap admin, return the AuthState."""
-    from futurescope.auth.users_router import users_router  # Task 7
+    from futurescope.auth.users_router import audit_router, users_router  # Task 7
     from futurescope.auth.bootstrap import bootstrap_admin   # Task 7
 
     config = load_config()
@@ -73,5 +128,6 @@ def attach_auth(app: FastAPI, *, rate_limiter: RateLimiter | None = None) -> Aut
     app.state.auth = state
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(audit_router)
     bootstrap_admin(state)
     return state

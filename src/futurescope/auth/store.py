@@ -192,6 +192,15 @@ class SessionStore:
         self.conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         self.conn.commit()
 
+    def list_for_user(self, user_id: int) -> list["Session"]:
+        """Return all sessions for a user, newest first (by created_at DESC)."""
+        rows = self.conn.execute(
+            "SELECT * FROM sessions WHERE user_id=? ORDER BY created_at DESC", (user_id,)
+        ).fetchall()
+        return [Session(id=r["id"], user_id=r["user_id"], csrf_token=r["csrf_token"],
+                        created_at=r["created_at"], last_seen=r["last_seen"],
+                        expires_at=r["expires_at"]) for r in rows]
+
 
 class AuthEvents:
     def __init__(self, conn: sqlite3.Connection) -> None:

@@ -32,13 +32,25 @@ def _ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+def _parse_window_seconds() -> float | None:
+    """Read FUTURESCOPE_SCAN_WINDOW_SECONDS from env; return None if unset or <= 0."""
+    raw = os.environ.get("FUTURESCOPE_SCAN_WINDOW_SECONDS", "0")
+    try:
+        value = float(raw)
+    except (ValueError, TypeError):
+        return None
+    return value if value > 0 else None
+
+
 def scan_state(astate, *, now, source=None) -> dict:
     """Run one scan cycle from the alerting state. Shared by POST /scan and the 3d monitor."""
     raw = astate.cfg.get()
     cfg = AlertConfig(min_proximity=raw["min_proximity"], auto_resolve_cycles=raw["auto_resolve_cycles"])
     src = source if source is not None else JsonlSource(astate.scan_source_path)
+    window_seconds = _parse_window_seconds()
     return run_scan(astate.alerts, src, cfg, rules=raw.get("rules", []),
-                    sink_factory=build_sink_factory(raw.get("sinks", {})), now=now)
+                    sink_factory=build_sink_factory(raw.get("sinks", {})), now=now,
+                    window_seconds=window_seconds)
 
 
 def _alert_view(a) -> dict:

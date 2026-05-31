@@ -59,7 +59,7 @@ Two toolchains: [**uv**](https://docs.astral.sh/uv/) (Python 3.14 + venv + deps)
 ```bash
 make install   # uv sync — Python deps + venv
 make test      # uv run pytest  → 427 passed, 3 skipped
-make ui-build  # pnpm i && pnpm build — compile the React console into frontend/dist
+make ui-build  # compile the React console into frontend/dist (pnpm; deps auto-installed)
 ```
 
 > `frontend/dist` is **gitignored**, so run `make ui-build` **once** (and after UI changes) before
@@ -70,24 +70,24 @@ make ui-build  # pnpm i && pnpm build — compile the React console into fronten
 **1 · Single process — API + console on one port** (the usual way to demo Augur):
 
 ```bash
-# AUGUR_ADMIN_* bootstraps a first-run admin so you can log in (password ≥ 12 chars, ≠ username)
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+make ui-build    # once — compile the console (skip if already built)
+make demo
 # → http://127.0.0.1:8000   (log in as admin / dev-password-123)
 ```
 
 `make demo` runs the engine on the ~9.6k-event "enterprise day" corpus, then serves the SOC console so
-it looks like a live feed. Without the `AUGUR_ADMIN_*` vars the API is up but **locked** until you create
-an admin (`uv run python -m augur.useradmin add`).
+it looks like a live feed. It bootstraps an `admin` / `dev-password-123` login on a fresh DB — override
+with `make demo AUGUR_ADMIN_PASSWORD=…` (password ≥ 12 chars, must not contain the username).
 
-**2 · Frontend hot-reload — two terminals** (for working on the UI):
+**2 · Frontend hot-reload** (for working on the UI) — one command runs both the API (`:8000`) and the
+Vite dev server (`:5173`); no `make ui-build` needed in this mode:
 
 ```bash
-# terminal 1 — API backend on :8000
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
-# terminal 2 — Vite dev server on :5173, proxies /api → :8000
-make ui-dev
-# → http://127.0.0.1:5173   (live reload; no make ui-build needed in this mode)
+make dev
+# → http://localhost:5173   (live reload; Ctrl-C stops both)
 ```
+
+Prefer two terminals? Run `make demo` (API) and `make ui-dev` (Vite) separately — same result.
 
 **3 · Full container stack — FastAPI + Neo4j:**
 

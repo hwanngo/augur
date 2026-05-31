@@ -75,9 +75,9 @@ The acceptance tests in `tests/test_acceptance.py` and the v2 gate test in `test
 ```
 augur/
 ├── pyproject.toml              # metadata, deps, pytest config
-├── Makefile                    # make install | test | engine | demo | demo-min | hunt |
-│                               #       up | down | logs | neo4j-local | grpc-demo |
-│                               #       ui-dev | ui-build | clean
+├── Makefile                    # make help | install | dev | test | engine | demo |
+│                               #       demo-min | hunt | up | down | logs | neo4j-local |
+│                               #       grpc-demo | ui-dev | ui-build | clean
 ├── Dockerfile                  # app image (Python 3.14, uv, neo4j extra)
 ├── docker-compose.yml          # full stack: app + Neo4j 5.26 + named volumes
 ├── scripts/
@@ -434,12 +434,17 @@ Neo4j defaults: `bolt://localhost:7687`, user `neo4j`, password `augur`. Overrid
 
 ## Make Targets Reference
 
+Run `make` (or `make help`) for a self-documenting, grouped list. Override tunables on the CLI,
+e.g. `make demo PORT=9000`. Each target is annotated with a `## …` comment that `make help` renders.
+
 | Target | What it does |
 |--------|-------------|
+| `make help` | List all targets, grouped (the default goal) |
 | `make install` | `uv sync` — create/update venv |
+| `make dev` | Run the API (`:8000`) + Vite dev server (`:5173`) together — hot-reload UI |
 | `make test` | `uv run pytest -q` — full suite (427 passed, 3 skipped) |
 | `make engine` | Headless demo on built-in 2-attack sample (`--no-serve`) |
-| `make demo` | Dashboard on the full `enterprise_day.jsonl` corpus — open `http://127.0.0.1:8000` |
+| `make demo` | Dashboard on the full `enterprise_day.jsonl` corpus — `http://127.0.0.1:8000`; bootstraps an `admin`/`dev-password-123` login on a fresh DB |
 | `make demo-min` | Dashboard on the minimal 2-attack sample |
 | `make hunt` | Corpus → engine → stdout + `out/detections.jsonl` (min-proximity 0.9) |
 | `make up` | Build UI then `docker compose up -d --build` (app + Neo4j) |
@@ -448,7 +453,7 @@ Neo4j defaults: `bolt://localhost:7687`, user `neo4j`, password `augur`. Overrid
 | `make neo4j-local` | Start only Neo4j in Docker; run engine locally against it |
 | `make grpc-demo` | Go collector → gRPC → Python engine demo |
 | `make ui-dev` | Vite dev server (proxies `/api` to localhost:8000) |
-| `make ui-build` | `pnpm i && pnpm build` — produces `frontend/dist` |
+| `make ui-build` | `pnpm build` (deps auto-installed when the lockfile changes) — produces `frontend/dist` |
 | `make clean` | Remove `__pycache__`, `.pytest_cache`, egg-info |
 
 ---

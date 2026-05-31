@@ -188,20 +188,20 @@ make ui-build    # pnpm i && pnpm build — biên dịch console React vào fron
 **Một tiến trình — API + console trên cùng một cổng** (cách demo thường dùng):
 
 ```bash
-# AUGUR_ADMIN_* khởi tạo admin lần đầu (mật khẩu ≥ 12 ký tự, không chứa tên người dùng)
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+make ui-build    # một lần — biên dịch console (bỏ qua nếu đã build)
+make demo
 # → http://127.0.0.1:8000  (đăng nhập admin / dev-password-123)
 ```
 
-Không có `AUGUR_ADMIN_*` thì API vẫn khởi động nhưng bị **khóa** cho đến khi có admin — tạo bằng
-`uv run python -m augur.useradmin add`.
+`make demo` khởi tạo đăng nhập `admin` / `dev-password-123` trên DB mới; ghi đè bằng
+`make demo AUGUR_ADMIN_PASSWORD=…` (mật khẩu ≥ 12 ký tự, không chứa tên người dùng).
 
-**Frontend tải lại nóng — hai cửa sổ terminal** (phát triển giao diện):
+**Frontend tải lại nóng** (phát triển giao diện) — `make dev` chạy API (`:8000`) và Vite dev server
+(`:5173`) cùng lúc; không cần `make ui-build`:
 
 ```bash
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo   # API trên :8000
-make ui-dev                                                              # Vite trên :5173, proxy /api → :8000
-# → http://127.0.0.1:5173
+make dev
+# → http://localhost:5173   (tải lại nóng; Ctrl-C dừng cả hai)
 ```
 
 **Không giao diện / các điểm vào khác** (không UI, không đăng nhập):

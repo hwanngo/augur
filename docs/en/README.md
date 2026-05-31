@@ -188,20 +188,20 @@ make ui-build    # pnpm i && pnpm build — compile the React console into front
 **Single process — API + console on one port** (the usual demo):
 
 ```bash
-# AUGUR_ADMIN_* bootstraps a first-run admin (password ≥ 12 chars, must not contain the username)
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+make ui-build    # once — compile the console (skip if already built)
+make demo
 # → http://127.0.0.1:8000  (log in as admin / dev-password-123)
 ```
 
-Without `AUGUR_ADMIN_*` the API starts but is **locked** until an admin exists — create one with
-`uv run python -m augur.useradmin add`.
+`make demo` bootstraps an `admin` / `dev-password-123` login on a fresh DB; override with
+`make demo AUGUR_ADMIN_PASSWORD=…` (password ≥ 12 chars, must not contain the username).
 
-**Frontend hot-reload — two terminals** (UI development):
+**Frontend hot-reload** (UI development) — `make dev` runs the API (`:8000`) and the Vite dev server
+(`:5173`) together; no `make ui-build` needed:
 
 ```bash
-AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo   # API on :8000
-make ui-dev                                                              # Vite on :5173, proxies /api → :8000
-# → http://127.0.0.1:5173
+make dev
+# → http://localhost:5173   (live reload; Ctrl-C stops both)
 ```
 
 **Headless / other entrypoints** (no UI, no login):

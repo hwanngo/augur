@@ -75,9 +75,9 @@ Các bài kiểm thử chấp nhận trong `tests/test_acceptance.py` và bài k
 ```
 augur/
 ├── pyproject.toml              # metadata, deps, cấu hình pytest
-├── Makefile                    # make install | test | engine | demo | demo-min | hunt |
-│                               #       up | down | logs | neo4j-local | grpc-demo |
-│                               #       ui-dev | ui-build | clean
+├── Makefile                    # make help | install | dev | test | engine | demo |
+│                               #       demo-min | hunt | up | down | logs | neo4j-local |
+│                               #       grpc-demo | ui-dev | ui-build | clean
 ├── Dockerfile                  # image ứng dụng (Python 3.14, uv, extra neo4j)
 ├── docker-compose.yml          # toàn bộ stack: app + Neo4j 5.26 + named volumes
 ├── scripts/
@@ -434,12 +434,17 @@ Mặc định Neo4j: `bolt://localhost:7687`, user `neo4j`, password `augur`. Gh
 
 ## Tài liệu tham khảo mục tiêu Make
 
+Chạy `make` (hoặc `make help`) để xem danh sách tự tài liệu hóa, phân nhóm. Ghi đè tham số trên dòng
+lệnh, ví dụ `make demo PORT=9000`. Mỗi mục tiêu có chú thích `## …` mà `make help` hiển thị.
+
 | Mục tiêu | Chức năng |
 |----------|----------|
+| `make help` | Liệt kê tất cả mục tiêu, phân nhóm (mục tiêu mặc định) |
 | `make install` | `uv sync` — tạo/cập nhật venv |
+| `make dev` | Chạy API (`:8000`) + Vite dev server (`:5173`) cùng lúc — UI tải lại nóng |
 | `make test` | `uv run pytest -q` — toàn bộ bộ kiểm thử (427 passed, 3 skipped) |
 | `make engine` | Chạy demo headless trên mẫu 2-attack tích hợp sẵn (`--no-serve`) |
-| `make demo` | Dashboard trên corpus `enterprise_day.jsonl` đầy đủ — mở `http://127.0.0.1:8000` |
+| `make demo` | Dashboard trên corpus `enterprise_day.jsonl` đầy đủ — `http://127.0.0.1:8000`; khởi tạo đăng nhập `admin`/`dev-password-123` trên DB mới |
 | `make demo-min` | Dashboard trên mẫu 2-attack tối giản |
 | `make hunt` | Corpus → engine → stdout + `out/detections.jsonl` (min-proximity 0.9) |
 | `make up` | Build UI rồi `docker compose up -d --build` (app + Neo4j) |
@@ -448,7 +453,7 @@ Mặc định Neo4j: `bolt://localhost:7687`, user `neo4j`, password `augur`. Gh
 | `make neo4j-local` | Chỉ khởi động Neo4j trong Docker; chạy engine cục bộ kết nối vào đó |
 | `make grpc-demo` | Demo Go collector → gRPC → Python engine |
 | `make ui-dev` | Vite dev server (proxy `/api` đến localhost:8000) |
-| `make ui-build` | `pnpm i && pnpm build` — tạo ra `frontend/dist` |
+| `make ui-build` | `pnpm build` (tự cài deps khi lockfile thay đổi) — tạo ra `frontend/dist` |
 | `make clean` | Xóa `__pycache__`, `.pytest_cache`, egg-info |
 
 ---

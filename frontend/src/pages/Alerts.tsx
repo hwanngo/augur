@@ -4,18 +4,27 @@ import { Eye, Check, AlertTriangle, Loader2, Minus, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
+import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
+import SlaChip from '../components/SlaChip';
+import { type AlertSummary } from '../lib/useAlertSummary';
+import { type User } from './Users';
 
+const WORKFLOW_STATUSES: WorkflowStatus[] = ['open', 'acknowledged', 'in_progress', 'resolved', 'closed'];
+const TERMINAL_STATUSES = new Set<WorkflowStatus>(['resolved', 'closed']);
+
+export type WorkflowStatus = 'open' | 'acknowledged' | 'in_progress' | 'resolved' | 'closed';
 export interface AlertStep { step_id?: number; name?: string; host?: string | null; timestamp?: string | null }
 export interface AlertQuery { engine: string; query: string; query_path?: string | null }
 export interface Alert {
   id: string; scenario_id: string; scenario_name: string; severity: string; affected_hosts: string[];
   proximity: number; band: string; state: 'open' | 'acknowledged' | 'resolved'; first_seen: string;
   last_seen: string; count: number; notified_band: string; created_at: string;
+  status: WorkflowStatus; assignee: string; resolution_note: string; assigned_at: string; resolved_at: string;
   detection: { matched_steps: AlertStep[]; missing_steps: AlertStep[]; hunting_queries: AlertQuery[]; affected_zones: string[] };
 }
 interface AlertEvent { ts: string; actor: string; event: string; detail: string }
 type AlertDetail = Alert & { events: AlertEvent[] };
-type StateFilter = 'open' | 'acknowledged' | 'all';
+type StatusFilter = 'all' | WorkflowStatus;
 
 const ROLE_RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
 const SEV_COLOR: Record<string, { bg: string; fg: string }> = {
@@ -66,26 +75,40 @@ function CopyButton({ text }: { text: string }) {
 export default function AlertsPage() {
   const { t } = useTranslation();
   const role = useAuthStore((s) => s.role);
+  const user = useAuthStore((s) => s.user);
   const canAck = role != null && ROLE_RANK[role] >= ROLE_RANK.analyst;
+  const isAdmin = role === 'admin';
   const [items, setItems] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stateFilter, setStateFilter] = useState<StateFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [myQueue, setMyQueue] = useState(false);
   const [severity, setSeverity] = useState<string>('');
+  const [range, setRange] = useState<TimeRange>({ preset: 'all', from: null, to: null });
+  const [summary, setSummary] = useState<AlertSummary | null>(null);
   const [detail, setDetail] = useState<AlertDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, show } = useToast();
 
+  const fetchSummary = useCallback(async () => {
+    try { setSummary(await apiGet<AlertSummary>('/api/alerts/summary')); }
+    catch { /* viewer 403 / transient — cards simply don't render */ }
+  }, []);
+  useEffect(() => { void fetchSummary(); }, [fetchSummary]);
+
   const fetchAlerts = useCallback(async () => {
     try {
       const params = new URLSearchParams();
-      if (stateFilter !== 'all') params.set('state', stateFilter);
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (myQueue) params.set('assignee', 'me');
       if (severity) params.set('severity', severity);
+      if (range.from) params.set('seen_from', range.from);
+      if (range.to) params.set('seen_to', range.to);
       const qs = params.toString();
       setItems(await apiGet<Alert[]>('/api/alerts' + (qs ? `?${qs}` : '')));
     } catch (err) {
       show(err instanceof ApiError ? err.message : t('alerts.toasts.failedLoad'), 'error');
     } finally { setLoading(false); }
-  }, [stateFilter, severity, show, t]);
+  }, [statusFilter, myQueue, severity, range.from, range.to, show, t]);
 
   useEffect(() => { void fetchAlerts(); }, [fetchAlerts]);
   useEffect(() => {
@@ -93,10 +116,11 @@ export default function AlertsPage() {
     return () => clearInterval(id);
   }, [fetchAlerts]);
 
-  const openDetail = async (a: Alert) => {
-    try { setDetail(await apiGet<AlertDetail>(`/api/alerts/${a.id}`)); }
+  const loadDetail = useCallback(async (id: string) => {
+    try { setDetail(await apiGet<AlertDetail>(`/api/alerts/${id}`)); }
     catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedLoad'), 'error'); }
-  };
+  }, [show, t]);
+  const openDetail = (a: Alert) => void loadDetail(a.id);
 
   const ack = async (a: AlertDetail) => {
     setBusy(true);
@@ -108,7 +132,46 @@ export default function AlertsPage() {
     finally { setBusy(false); }
   };
 
-  const FILTERS: StateFilter[] = ['open', 'acknowledged', 'all'];
+  const assign = async (a: AlertDetail, assignee: string) => {
+    setBusy(true);
+    try {
+      await apiPost(`/api/alerts/${a.id}/assign`, { assignee });
+      show(assignee === user
+        ? t('alerts.toasts.selfAssigned', { id: a.scenario_id })
+        : t('alerts.toasts.assigned', { id: a.scenario_id, assignee }));
+      await loadDetail(a.id); await fetchAlerts();
+    } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedAssign'), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const setStatus = async (a: AlertDetail, status: WorkflowStatus, note: string) => {
+    setBusy(true);
+    try {
+      await apiPost(`/api/alerts/${a.id}/status`, { status, note });
+      show(t('alerts.toasts.statusChanged', { id: a.scenario_id, status: t(`alerts.status.${status}`) }));
+      await loadDetail(a.id); await fetchAlerts();
+    } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedStatus'), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const addComment = async (a: AlertDetail, text: string) => {
+    setBusy(true);
+    try {
+      await apiPost(`/api/alerts/${a.id}/comment`, { text });
+      show(t('alerts.toasts.commented'));
+      await loadDetail(a.id); await fetchAlerts();
+    } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedComment'), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const FILTERS: { value: StatusFilter; label: string }[] = [
+    { value: 'all', label: t('alerts.filters.all') },
+    { value: 'open', label: t('alerts.filters.open') },
+    { value: 'acknowledged', label: t('alerts.filters.acknowledged') },
+    { value: 'in_progress', label: t('alerts.filters.inProgress') },
+    { value: 'resolved', label: t('alerts.filters.resolved') },
+    { value: 'closed', label: t('alerts.filters.closed') },
+  ];
   const SEVS = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
   return (
@@ -118,23 +181,33 @@ export default function AlertsPage() {
         <p className="text-xs mt-1 max-w-2xl" style={{ color: 'var(--muted)' }}>{t('alerts.subtitle')}</p>
       </div>
 
+      {summary && <SummaryCards summary={summary} onSelect={(s) => setStatusFilter(s)} />}
+
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1" role="tablist" aria-label={t('alerts.table.state')}>
+        <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label={t('alerts.table.state')}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" role="tab" aria-selected={stateFilter === f}
-              onClick={() => setStateFilter(f)} className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-              style={{ background: stateFilter === f ? 'var(--accent)' : 'transparent', color: stateFilter === f ? '#0d1117' : 'var(--muted)' }}>
-              {t(`alerts.filters.${f}`)}
+            <button key={f.value} type="button" role="tab" aria-selected={statusFilter === f.value}
+              onClick={() => setStatusFilter(f.value)} className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+              style={{ background: statusFilter === f.value ? 'var(--accent)' : 'transparent', color: statusFilter === f.value ? '#0d1117' : 'var(--muted)' }}>
+              {f.label}
             </button>
           ))}
         </div>
-        <select value={severity} onChange={(e) => setSeverity(e.target.value)}
-          aria-label={t('alerts.table.severity')}
-          className="px-3 py-1.5 text-xs rounded-lg border appearance-none"
-          style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
-          <option value="">{t('alerts.filters.allSeverities')}</option>
-          {SEVS.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button type="button" onClick={() => setMyQueue((v) => !v)} aria-pressed={myQueue}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
+            style={{ background: myQueue ? 'var(--accent)' : 'transparent', color: myQueue ? '#0d1117' : 'var(--muted)', borderColor: 'var(--border)' }}>
+            {t('alerts.filters.myQueue')}
+          </button>
+          <TimeRangePicker value={range} onChange={setRange} label={t('common.timeRange.label')} />
+          <select value={severity} onChange={(e) => setSeverity(e.target.value)}
+            aria-label={t('alerts.table.severity')}
+            className="px-3 py-1.5 text-xs rounded-lg border appearance-none"
+            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
+            <option value="">{t('alerts.filters.allSeverities')}</option>
+            {SEVS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
       </div>
 
       {loading ? (
@@ -147,7 +220,7 @@ export default function AlertsPage() {
           <table className="w-full min-w-[720px] text-sm" aria-label={t('alerts.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                {['severity', 'scenario', 'band', 'proximity', 'hosts', 'state', 'lastSeen', 'count'].map((c) => (
+                {['severity', 'scenario', 'band', 'proximity', 'hosts', 'state', 'assignee', 'age', 'lastSeen', 'count'].map((c) => (
                   <th key={c} scope="col" className="px-3 py-2.5 text-left text-xs font-medium" style={{ color: 'var(--muted)' }}>{t(`alerts.table.${c}`)}</th>
                 ))}
                 <th scope="col" className="px-3 py-2.5"><span className="sr-only">{t('alerts.table.actions')}</span></th>
@@ -164,7 +237,9 @@ export default function AlertsPage() {
                   <td className="px-3 py-2.5 text-xs font-medium" style={{ color: BAND_COLOR[a.band] ?? 'var(--muted)' }}>{a.band}</td>
                   <td className="px-3 py-2.5 tabular-nums text-xs" style={{ color: 'var(--fg)' }}>{Math.round(a.proximity * 100)}%</td>
                   <td className="px-3 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>{a.affected_hosts.join(', ') || '—'}</td>
-                  <td className="px-3 py-2.5 text-xs" style={{ color: a.state === 'open' ? 'var(--accent)' : 'var(--muted)' }}>{t(`alerts.status.${a.state}`)}</td>
+                  <td className="px-3 py-2.5 text-xs" style={{ color: a.status === 'open' ? 'var(--accent)' : 'var(--muted)' }}>{t(`alerts.status.${a.status}`)}</td>
+                  <td className="px-3 py-2.5 text-xs" style={{ color: a.assignee ? 'var(--fg)' : 'var(--muted)' }}>{a.assignee || '—'}</td>
+                  <td className="px-3 py-2.5"><SlaChip createdAt={a.created_at} resolvedAt={a.resolved_at || null} status={a.status} /></td>
                   <td className="px-3 py-2.5 text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{a.last_seen ? new Date(a.last_seen).toLocaleString() : '—'}</td>
                   <td className="px-3 py-2.5 tabular-nums text-xs" style={{ color: 'var(--muted)' }}>{a.count}</td>
                   <td className="px-3 py-2.5">
@@ -176,21 +251,58 @@ export default function AlertsPage() {
                 </tr>
               ))}
               {items.length === 0 && (
-                <tr><td colSpan={9} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>{t('alerts.empty')}</td></tr>
+                <tr><td colSpan={11} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>{t('alerts.empty')}</td></tr>
               )}
             </tbody>
           </table>
         </div>
       )}
 
-      {detail && <AlertDrawer detail={detail} canAck={canAck} busy={busy} onClose={() => setDetail(null)} onAck={() => void ack(detail)} />}
+      {detail && <AlertDrawer detail={detail} canAck={canAck} isAdmin={isAdmin} currentUser={user} busy={busy}
+        onClose={() => setDetail(null)} onAck={() => void ack(detail)}
+        onAssign={(who) => void assign(detail, who)}
+        onSetStatus={(s, note) => void setStatus(detail, s, note)}
+        onComment={(text) => void addComment(detail, text)}
+        onNoteRequired={() => show(t('alerts.detail.resolutionNoteRequired'), 'error')} />}
       <Toast toast={toast} />
     </div>
   );
 }
 
-function AlertDrawer({ detail, canAck, busy, onClose, onAck }:
-  { detail: AlertDetail; canAck: boolean; busy: boolean; onClose: () => void; onAck: () => void }) {
+function SummaryCards({ summary, onSelect }:
+  { summary: AlertSummary; onSelect: (s: StatusFilter) => void }) {
+  const { t } = useTranslation();
+  const by = summary.by_status ?? {};
+  const cards: { key: string; label: string; count: number; status: StatusFilter | null }[] = [
+    { key: 'open', label: t('alerts.summary.open'), count: by.open ?? summary.open_count ?? 0, status: 'open' },
+    { key: 'acknowledged', label: t('alerts.summary.acknowledged'), count: by.acknowledged ?? 0, status: 'acknowledged' },
+    { key: 'in_progress', label: t('alerts.summary.inProgress'), count: by.in_progress ?? summary.in_progress_count ?? 0, status: 'in_progress' },
+    { key: 'resolved', label: t('alerts.summary.resolved'), count: by.resolved ?? summary.resolved_count ?? 0, status: 'resolved' },
+    { key: 'closed', label: t('alerts.summary.closed'), count: by.closed ?? summary.closed_count ?? 0, status: 'closed' },
+    { key: 'unassigned', label: t('alerts.summary.unassigned'), count: summary.unassigned_count ?? 0, status: null },
+  ];
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {cards.map((c) => (
+        <button key={c.key} type="button"
+          onClick={() => { if (c.status) onSelect(c.status); }}
+          className="rounded-xl border p-3 text-left transition-colors hover:bg-[#1e242c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+          style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
+          <div className="text-2xl font-semibold tabular-nums" style={{ color: 'var(--fg)' }}>{c.count}</div>
+          <div className="text-xs" style={{ color: 'var(--muted)' }}>{c.label}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAck, onAssign, onSetStatus, onComment, onNoteRequired }:
+  { detail: AlertDetail; canAck: boolean; isAdmin: boolean; currentUser: string | null; busy: boolean;
+    onClose: () => void; onAck: () => void;
+    onAssign: (assignee: string) => void;
+    onSetStatus: (status: WorkflowStatus, note: string) => void;
+    onComment: (text: string) => void;
+    onNoteRequired: () => void }) {
   const { t } = useTranslation();
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -245,6 +357,10 @@ function AlertDrawer({ detail, canAck, busy, onClose, onAck }:
               {detail.events.map((e, i) => <li key={i}><span style={{ color: 'var(--muted)' }}>{e.ts ? new Date(e.ts).toLocaleString() : ''}</span> · {e.event} {e.actor ? <span style={{ color: 'var(--muted)' }}>({e.actor})</span> : null} {e.detail ? `— ${e.detail}` : ''}</li>)}
             </ul>
           </Section>
+          {canAck && (
+            <TriageActions detail={detail} isAdmin={isAdmin} currentUser={currentUser} busy={busy}
+              onAssign={onAssign} onSetStatus={onSetStatus} onComment={onComment} onNoteRequired={onNoteRequired} />
+          )}
           {canAck && detail.state === 'open' && (
             <div className="flex justify-end pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
               <button type="button" className="btn-primary" disabled={busy} onClick={onAck}>
@@ -257,6 +373,103 @@ function AlertDrawer({ detail, canAck, busy, onClose, onAck }:
     </div>
   );
   return createPortal(content, root);
+}
+
+function TriageActions({ detail, isAdmin, currentUser, busy, onAssign, onSetStatus, onComment, onNoteRequired }:
+  { detail: AlertDetail; isAdmin: boolean; currentUser: string | null; busy: boolean;
+    onAssign: (assignee: string) => void;
+    onSetStatus: (status: WorkflowStatus, note: string) => void;
+    onComment: (text: string) => void;
+    onNoteRequired: () => void }) {
+  const { t } = useTranslation();
+  const [users, setUsers] = useState<User[]>([]);
+  const [pickAssignee, setPickAssignee] = useState('');
+  const [status, setStatus] = useState<WorkflowStatus>(detail.status);
+  const [note, setNote] = useState(detail.resolution_note ?? '');
+  const [comment, setComment] = useState('');
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void apiGet<User[]>('/api/users')
+      .then((list) => setUsers(list.filter((u) => !u.disabled)))
+      .catch(() => { /* admin-only fetch failure: select simply has no options */ });
+  }, [isAdmin]);
+
+  const needsNote = TERMINAL_STATUSES.has(status);
+  const submitStatus = () => {
+    if (needsNote && note.trim() === '') { onNoteRequired(); return; }
+    onSetStatus(status, note.trim());
+  };
+  const submitComment = () => {
+    if (comment.trim() === '') return;
+    onComment(comment.trim());
+    setComment('');
+  };
+
+  const ctl = 'px-2.5 py-1.5 text-xs rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]';
+  const ctlStyle = { background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' } as const;
+
+  return (
+    <div className="space-y-4 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+      {/* Assign */}
+      <div className="flex items-end gap-2 flex-wrap">
+        <button type="button" className="btn-secondary text-xs" disabled={busy}
+          onClick={() => onAssign(currentUser ?? '')}>
+          {t('alerts.actions.assignToMe')}
+        </button>
+        {isAdmin && (
+          <div className="flex items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('alerts.detail.assignee')}</span>
+              <select value={pickAssignee} onChange={(e) => setPickAssignee(e.target.value)}
+                aria-label={t('alerts.actions.assign')} className={ctl} style={ctlStyle}>
+                <option value="">{t('alerts.detail.unassigned')}</option>
+                {users.map((u) => <option key={u.username} value={u.username}>{u.username}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn-secondary text-xs" disabled={busy}
+              onClick={() => onAssign(pickAssignee)}>
+              {t('alerts.actions.assign')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Set status */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-end gap-2 flex-wrap">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('alerts.detail.status')}</span>
+            <select value={status} onChange={(e) => setStatus(e.target.value as WorkflowStatus)}
+              aria-label={t('alerts.actions.setStatus')} className={ctl} style={ctlStyle}>
+              {WORKFLOW_STATUSES.map((s) => <option key={s} value={s}>{t(`alerts.status.${s}`)}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={submitStatus}>
+            {t('alerts.actions.setStatus')}
+          </button>
+        </div>
+        {needsNote && (
+          <textarea value={note} onChange={(e) => setNote(e.target.value)}
+            aria-label={t('alerts.detail.resolutionNote')} placeholder={t('alerts.detail.resolutionNote')}
+            rows={2} className={ctl + ' w-full resize-y'} style={ctlStyle} />
+        )}
+      </div>
+
+      {/* Comment */}
+      <div className="flex flex-col gap-2">
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)}
+          aria-label={t('alerts.detail.addComment')} placeholder={t('alerts.detail.addComment')}
+          rows={2} className={ctl + ' w-full resize-y'} style={ctlStyle} />
+        <div className="flex justify-end">
+          <button type="button" className="btn-secondary text-xs" disabled={busy || comment.trim() === ''}
+            onClick={submitComment}>
+            {t('alerts.actions.comment')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

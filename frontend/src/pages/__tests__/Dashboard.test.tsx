@@ -146,6 +146,74 @@ describe('Dashboard', () => {
     expect(writeText).toHaveBeenCalledWith('SecurityEvent | where EventID == 4624');
   });
 
+  it('severity select filters the rendered list client-side', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+    });
+
+    const sev = screen.getByRole('combobox', { name: /severity/i });
+    fireEvent.change(sev, { target: { value: 'CRITICAL' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
+    });
+  });
+
+  it('zone select filters by affected_zones membership', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+    });
+
+    const zone = screen.getByRole('combobox', { name: /zone/i });
+    // option union should include 'corp' and 'dmz'
+    expect(screen.getByRole('option', { name: 'corp' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'dmz' })).toBeInTheDocument();
+
+    fireEvent.change(zone, { target: { value: 'corp' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
+    });
+  });
+
+  it('changing the time range re-fetches /api/detections with from/to params', async () => {
+    const calls: Array<{ from: string | null; to: string | null }> = [];
+    server.use(
+      http.get('/api/detections', ({ request }) => {
+        const url = new URL(request.url);
+        calls.push({ from: url.searchParams.get('from'), to: url.searchParams.get('to') });
+        return HttpResponse.json(DETECTIONS);
+      })
+    );
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    // initial fetch has no from/to
+    expect(calls[0]).toEqual({ from: null, to: null });
+
+    const range = screen.getByRole('combobox', { name: /time range/i });
+    fireEvent.change(range, { target: { value: '24h' } });
+
+    await waitFor(() => {
+      const last = calls[calls.length - 1];
+      expect(last.from).toBeTruthy();
+      expect(last.to).toBeTruthy();
+      // absolute ISO bounds, not the literal preset token
+      expect(last.from).not.toBe('24h');
+      expect(Number.isNaN(Date.parse(last.from as string))).toBe(false);
+      expect(Number.isNaN(Date.parse(last.to as string))).toBe(false);
+    });
+  });
+
   it('shows empty state when all detections below threshold', async () => {
     server.use(
       http.get('/api/detections', () => HttpResponse.json(DETECTIONS))

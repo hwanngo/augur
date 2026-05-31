@@ -39,7 +39,13 @@
     "loading": "Đang tải…",
     "copy": "Sao chép",
     "copied": "Đã sao chép",
-    "copyToClipboard": "Sao chép vào clipboard"
+    "copyToClipboard": "Sao chép vào clipboard",
+    "filters": {
+      "severity": "Mức độ",
+      "zone": "Vùng",
+      "allSeverities": "Tất cả mức độ",
+      "allZones": "Tất cả vùng"
+    }
   },
   "users": {
     "title": "Quản lý người dùng",
@@ -266,18 +272,89 @@
     "empty": "Chưa có cảnh báo. Các phát hiện đạt hoặc vượt ngưỡng sẽ hiển thị ở đây.",
     "newAlerts_one": "{{count}} cảnh báo mới",
     "newAlerts_other": "{{count}} cảnh báo mới",
-    "filters": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "all": "Tất cả", "allSeverities": "Mọi mức độ", "inProgress": "Đang xử lý", "resolved": "Đã giải quyết", "closed": "Đã đóng", "myQueue": "Hàng đợi của tôi" },
-    "table": { "severity": "Mức độ", "scenario": "Kịch bản", "band": "Hạng", "proximity": "Độ khớp", "hosts": "Máy bị ảnh hưởng", "state": "Trạng thái", "lastSeen": "Lần cuối", "count": "Số lần", "actions": "Hành động", "assignee": "Người phụ trách", "age": "Thời gian" },
-    "status": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "resolved": "Đã giải quyết", "in_progress": "Đang xử lý", "closed": "Đã đóng" },
-    "summary": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "inProgress": "Đang xử lý", "resolved": "Đã giải quyết", "closed": "Đã đóng", "unassigned": "Chưa phân công" },
+    "filters": {
+      "open": "Đang mở",
+      "acknowledged": "Đã xác nhận",
+      "all": "Tất cả",
+      "allSeverities": "Mọi mức độ",
+      "inProgress": "Đang xử lý",
+      "resolved": "Đã giải quyết",
+      "closed": "Đã đóng",
+      "myQueue": "Hàng đợi của tôi"
+    },
+    "table": {
+      "severity": "Mức độ",
+      "scenario": "Kịch bản",
+      "band": "Hạng",
+      "proximity": "Độ khớp",
+      "hosts": "Máy bị ảnh hưởng",
+      "state": "Trạng thái",
+      "lastSeen": "Lần cuối",
+      "count": "Số lần",
+      "actions": "Hành động",
+      "assignee": "Người phụ trách",
+      "age": "Thời gian"
+    },
+    "status": {
+      "open": "Đang mở",
+      "acknowledged": "Đã xác nhận",
+      "resolved": "Đã giải quyết",
+      "in_progress": "Đang xử lý",
+      "closed": "Đã đóng"
+    },
+    "summary": {
+      "open": "Đang mở",
+      "acknowledged": "Đã xác nhận",
+      "inProgress": "Đang xử lý",
+      "resolved": "Đã giải quyết",
+      "closed": "Đã đóng",
+      "unassigned": "Chưa phân công"
+    },
     "detailTitle": "Cảnh báo — {{id}}",
-    "detail": { "matched": "Bước đã khớp", "missing": "Bước còn thiếu", "queries": "Truy vấn săn lùng", "hosts": "Máy bị ảnh hưởng", "zones": "Vùng", "firstSeen": "Lần đầu", "lastSeen": "Lần cuối", "count": "Số lần xuất hiện", "history": "Lịch sử trạng thái", "noQueries": "Không có truy vấn.", "assignee": "Người phụ trách", "status": "Trạng thái", "resolutionNote": "Ghi chú giải quyết", "resolutionNoteRequired": "Cần ghi chú giải quyết để giải quyết hoặc đóng.", "addComment": "Thêm bình luận", "unassigned": "Chưa phân công" },
-    "actions": { "view": "Xem cảnh báo {{id}}", "assignToMe": "Giao cho tôi", "assign": "Phân công", "setStatus": "Đặt trạng thái", "comment": "Thêm bình luận" },
+    "detail": {
+      "matched": "Bước đã khớp",
+      "missing": "Bước còn thiếu",
+      "queries": "Truy vấn săn lùng",
+      "hosts": "Máy bị ảnh hưởng",
+      "zones": "Vùng",
+      "firstSeen": "Lần đầu",
+      "lastSeen": "Lần cuối",
+      "count": "Số lần xuất hiện",
+      "history": "Lịch sử trạng thái",
+      "noQueries": "Không có truy vấn.",
+      "assignee": "Người phụ trách",
+      "status": "Trạng thái",
+      "resolutionNote": "Ghi chú giải quyết",
+      "resolutionNoteRequired": "Cần ghi chú giải quyết để giải quyết hoặc đóng.",
+      "addComment": "Thêm bình luận",
+      "unassigned": "Chưa phân công"
+    },
+    "actions": {
+      "view": "Xem cảnh báo {{id}}",
+      "assignToMe": "Giao cho tôi",
+      "assign": "Phân công",
+      "setStatus": "Đặt trạng thái",
+      "comment": "Thêm bình luận"
+    },
     "ack": "Xác nhận",
     "copy": "Sao chép",
     "copied": "Đã chép",
-    "toasts": { "acknowledged": "Đã xác nhận cảnh báo {{id}}", "failedLoad": "Không tải được cảnh báo", "failedAck": "Xác nhận thất bại", "assigned": "Đã giao cảnh báo {{id}} cho {{assignee}}", "selfAssigned": "Đã giao cảnh báo {{id}} cho bạn", "statusChanged": "Cảnh báo {{id}} → {{status}}", "commented": "Đã thêm bình luận", "failedAssign": "Không phân công được cảnh báo", "failedStatus": "Không cập nhật được trạng thái", "failedComment": "Không thêm được bình luận" },
-    "sla": { "label": "Đang mở {{duration}}", "resolvedIn": "Giải quyết trong {{duration}}" }
+    "toasts": {
+      "acknowledged": "Đã xác nhận cảnh báo {{id}}",
+      "failedLoad": "Không tải được cảnh báo",
+      "failedAck": "Xác nhận thất bại",
+      "assigned": "Đã giao cảnh báo {{id}} cho {{assignee}}",
+      "selfAssigned": "Đã giao cảnh báo {{id}} cho bạn",
+      "statusChanged": "Cảnh báo {{id}} → {{status}}",
+      "commented": "Đã thêm bình luận",
+      "failedAssign": "Không phân công được cảnh báo",
+      "failedStatus": "Không cập nhật được trạng thái",
+      "failedComment": "Không thêm được bình luận"
+    },
+    "sla": {
+      "label": "Đang mở {{duration}}",
+      "resolvedIn": "Giải quyết trong {{duration}}"
+    }
   },
   "common": {
     "cancel": "Hủy",

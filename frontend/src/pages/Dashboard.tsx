@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { apiGet } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
+import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import { usePagination } from '../lib/usePagination';
 
 const PAGE_SIZE = 8;
@@ -208,10 +209,17 @@ export default function Dashboard() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [minProximity, setMinProximity] = useState(0.3);
   const [query, setQuery] = useState('');
+  const [severity, setSeverity] = useState('');
+  const [zone, setZone] = useState('');
+  const [range, setRange] = useState<TimeRange>({ preset: 'all', from: null, to: null });
 
-  // Fetch ONCE on mount
+  // Fetch on mount + whenever the time range changes (windowing re-runs the engine server-side).
   useEffect(() => {
-    apiGet<Detection[]>('/api/detections?min_proximity=0')
+    const params = new URLSearchParams({ min_proximity: '0' });
+    if (range.from) params.set('from', range.from);
+    if (range.to) params.set('to', range.to);
+    setLoading(true);
+    apiGet<Detection[]>(`/api/detections?${params.toString()}`)
       .then((data) => {
         setAll(data);
         setLoading(false);
@@ -220,12 +228,19 @@ export default function Dashboard() {
         setFetchError(err instanceof Error ? err.message : 'Failed to load detections');
         setLoading(false);
       });
-  }, []);
+  }, [range.from, range.to]);
 
-  // Client-side filter: proximity slider + free-text search
+  // Zone option union computed client-side from the loaded detections.
+  const zoneOptions = Array.from(
+    new Set(all.flatMap((d) => d.affected_zones))
+  ).sort();
+
+  // Client-side filter: severity + zone + proximity slider + free-text search
   const q = query.trim().toLowerCase();
   const filtered = all.filter((d) => {
     if (d.proximity < minProximity) return false;
+    if (severity && d.severity !== severity) return false;
+    if (zone && !d.affected_zones.includes(zone)) return false;
     if (!q) return true;
     return (
       d.name.toLowerCase().includes(q) ||
@@ -258,8 +273,37 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Search + slider */}
+        {/* Time range + filters + search + slider */}
         <div className="flex items-center gap-3 flex-wrap">
+        <TimeRangePicker value={range} onChange={setRange} label={t('common.timeRange.label')} />
+        {!loading && !fetchError && (
+          <>
+          <select
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value)}
+            aria-label={t('dashboard.filters.severity')}
+            className="px-2.5 py-1.5 text-xs rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+          >
+            <option value="">{t('dashboard.filters.allSeverities')}</option>
+            {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            value={zone}
+            onChange={(e) => setZone(e.target.value)}
+            aria-label={t('dashboard.filters.zone')}
+            className="px-2.5 py-1.5 text-xs rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+          >
+            <option value="">{t('dashboard.filters.allZones')}</option>
+            {zoneOptions.map((z) => (
+              <option key={z} value={z}>{z}</option>
+            ))}
+          </select>
+          </>
+        )}
         {!loading && !fetchError && (
           <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('dashboard.search')} />
         )}

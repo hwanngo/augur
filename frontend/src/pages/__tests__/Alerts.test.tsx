@@ -10,19 +10,30 @@ import { configureApi } from '../../lib/api';
 const server = setupServer();
 const ALERTS: Alert[] = [
   { id: 'a1', scenario_id: 'SCEN-2026-001', scenario_name: 'Cred Theft', severity: 'CRITICAL',
-    affected_hosts: ['HR_User_PC'], proximity: 1.0, band: 'CONFIRMED', state: 'open',
+    affected_hosts: ['HR_User_PC'], proximity: 1.0, band: 'CONFIRMED', state: 'open', status: 'open',
+    assignee: '', resolution_note: '', assigned_at: '', resolved_at: '',
     first_seen: '2026-01-01T00:00:00Z', last_seen: '2026-01-01T00:00:00Z', count: 1, notified_band: 'CONFIRMED',
     created_at: '2026-01-01T00:00:00Z',
     detection: { matched_steps: [{ step_id: 1, name: 'DLL Inject', host: 'HR_User_PC' }], missing_steps: [],
                  hunting_queries: [{ engine: 'KQL', query: 'DeviceEvents | take 1' }], affected_zones: ['User_Endpoint'] } },
   { id: 'a2', scenario_id: 'SCEN-2026-188', scenario_name: 'Recon', severity: 'HIGH',
-    affected_hosts: ['HR_User_PC'], proximity: 0.6667, band: 'WATCH', state: 'acknowledged',
+    affected_hosts: ['HR_User_PC'], proximity: 0.6667, band: 'WATCH', state: 'acknowledged', status: 'acknowledged',
+    assignee: 'an', resolution_note: '', assigned_at: '2026-01-01T00:00:00Z', resolved_at: '',
     first_seen: '2026-01-01T00:00:00Z', last_seen: '2026-01-01T00:00:00Z', count: 2, notified_band: 'WATCH',
     created_at: '2026-01-01T00:00:00Z', detection: { matched_steps: [], missing_steps: [], hunting_queries: [], affected_zones: [] } },
 ];
 
+const SUMMARY = {
+  open_count: 1, acknowledged_count: 1, resolved_count: 0, max_alert_id: 2,
+  in_progress_count: 0, closed_count: 0, unassigned_count: 1,
+  by_status: { open: 1, acknowledged: 1, in_progress: 0, resolved: 0, closed: 0 },
+};
+
 beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
+  // Baseline summary handler so tests that don't care about cards don't 'error' on the fetch.
+  // Test-specific server.use(...) for /api/alerts/summary takes precedence (msw: last match wins).
+  server.use(http.get('/api/alerts/summary', () => HttpResponse.json(SUMMARY)));
   useAuthStore.setState({ user: 'an', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
 });
@@ -40,18 +51,128 @@ describe('Alerts page', () => {
     });
   });
 
-  it('filters to open only', async () => {
+  it('filters to open only via the status tab', async () => {
     server.use(http.get('/api/alerts', ({ request }) => {
       const url = new URL(request.url);
-      const st = url.searchParams.get('state');
-      const data = st ? ALERTS.filter((a) => a.state === st) : ALERTS;
+      const st = url.searchParams.get('status');
+      const data = st ? ALERTS.filter((a) => a.status === st) : ALERTS;
       return HttpResponse.json(data);
     }));
     setup();
     await waitFor(() => expect(screen.getByText('SCEN-2026-188')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('tab', { name: /open/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Open' }));
     await waitFor(() => expect(screen.queryByText('SCEN-2026-188')).not.toBeInTheDocument());
     expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument();
+  });
+
+  it('renders an assignee column with em-dash for unassigned', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    // a2 is assigned to 'an'
+    expect(screen.getByText('an')).toBeInTheDocument();
+    // assignee column header present
+    expect(screen.getByRole('columnheader', { name: 'Assignee' })).toBeInTheDocument();
+  });
+
+  it('renders an SLA chip per row', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    // SlaChip carries an aria-label "Open for ..."
+    const chips = screen.getAllByLabelText(/open for|resolved in/i);
+    expect(chips.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('In progress / Resolved / Closed status tabs set the status param', async () => {
+    const seen: string[] = [];
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      const st = url.searchParams.get('status');
+      if (st) seen.push(st);
+      const data = st ? ALERTS.filter((a) => a.status === st) : ALERTS;
+      return HttpResponse.json(data);
+    }));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
+    await waitFor(() => expect(seen).toContain('in_progress'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Resolved' }));
+    await waitFor(() => expect(seen).toContain('resolved'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Closed' }));
+    await waitFor(() => expect(seen).toContain('closed'));
+  });
+
+  it('My queue toggle adds assignee=me', async () => {
+    let sawMe = false;
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get('assignee') === 'me') sawMe = true;
+      return HttpResponse.json(ALERTS);
+    }));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /my queue/i }));
+    await waitFor(() => expect(sawMe).toBe(true));
+  });
+
+  it('time range sets seen_from / seen_to params', async () => {
+    const calls: Array<{ from: string | null; to: string | null }> = [];
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      calls.push({ from: url.searchParams.get('seen_from'), to: url.searchParams.get('seen_to') });
+      return HttpResponse.json(ALERTS);
+    }));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.change(screen.getByRole('combobox', { name: /time range/i }), { target: { value: '7d' } });
+    await waitFor(() => {
+      const last = calls[calls.length - 1];
+      expect(last.from).toBeTruthy();
+      expect(last.to).toBeTruthy();
+      expect(last.from).not.toBe('7d');
+    });
+  });
+
+  it('renders summary stat cards from /api/alerts/summary', async () => {
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/summary', () => HttpResponse.json({
+        open_count: 3, acknowledged_count: 2, resolved_count: 1, max_alert_id: 5,
+        in_progress_count: 4, closed_count: 6, unassigned_count: 7,
+        by_status: { open: 3, acknowledged: 2, in_progress: 4, resolved: 1, closed: 6 },
+      })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    // The six cards expose their counts
+    const inProgressCard = await screen.findByRole('button', { name: /in progress/i });
+    expect(inProgressCard).toHaveTextContent('4');
+    const unassignedCard = screen.getByRole('button', { name: /unassigned/i });
+    expect(unassignedCard).toHaveTextContent('7');
+  });
+
+  it('clicking a summary card selects the matching status tab', async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get('/api/alerts', ({ request }) => {
+        const url = new URL(request.url);
+        const st = url.searchParams.get('status');
+        if (st) seen.push(st);
+        return HttpResponse.json(ALERTS);
+      }),
+      http.get('/api/alerts/summary', () => HttpResponse.json({
+        open_count: 3, max_alert_id: 5,
+        by_status: { open: 3, acknowledged: 2, in_progress: 4, resolved: 1, closed: 6 }, unassigned_count: 0,
+      })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: /resolved/i }));
+    await waitFor(() => {
+      expect(seen).toContain('resolved');
+      expect(screen.getByRole('tab', { name: 'Resolved' })).toHaveAttribute('aria-selected', 'true');
+    });
   });
 
   it('opens detail drawer with queries + ack for an open alert', async () => {
@@ -65,6 +186,108 @@ describe('Alerts page', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText('DeviceEvents | take 1')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
+    });
+  });
+
+  it('analyst can self-assign via Assign to me', async () => {
+    let body: { assignee?: string } | null = null;
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+      http.post('/api/alerts/a1/assign', async ({ request }) => {
+        body = (await request.json()) as { assignee: string };
+        return HttpResponse.json({ ...ALERTS[0], assignee: 'an' });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /assign to me/i }));
+    await waitFor(() => {
+      expect(body).toEqual({ assignee: 'an' });
+      expect(screen.getByRole('alert')).toHaveTextContent(/assigned to you/i);
+    });
+  });
+
+  it('admin sees an assignee select populated from /api/users', async () => {
+    useAuthStore.setState({ user: 'root', role: 'admin', csrf: 'tok', status: 'authed' });
+    let body: { assignee?: string } | null = null;
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+      http.get('/api/users', () => HttpResponse.json([
+        { id: 1, username: 'alice', role: 'analyst', disabled: false, created_at: '', updated_at: '' },
+        { id: 2, username: 'bob', role: 'analyst', disabled: false, created_at: '', updated_at: '' },
+      ])),
+      http.post('/api/alerts/a1/assign', async ({ request }) => {
+        body = (await request.json()) as { assignee: string };
+        return HttpResponse.json({ ...ALERTS[0], assignee: 'bob' });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    const sel = await screen.findByRole('combobox', { name: /assign/i });
+    expect(await screen.findByRole('option', { name: 'bob' })).toBeInTheDocument();
+    fireEvent.change(sel, { target: { value: 'bob' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect(body).toEqual({ assignee: 'bob' }));
+  });
+
+  it('set status resolved requires a note then posts /status', async () => {
+    let body: { status?: string; note?: string } | null = null;
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+      http.post('/api/alerts/a1/status', async ({ request }) => {
+        body = (await request.json()) as { status: string; note: string };
+        return HttpResponse.json({ ...ALERTS[0], status: 'resolved' });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+
+    const statusSel = screen.getByRole('combobox', { name: /set status/i });
+    fireEvent.change(statusSel, { target: { value: 'resolved' } });
+    // note textarea revealed
+    const note = await screen.findByRole('textbox', { name: /resolution note/i });
+
+    // Submitting with empty note is blocked client-side (no request)
+    fireEvent.click(screen.getByRole('button', { name: 'Set status' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(body).toBeNull();
+
+    fireEvent.change(note, { target: { value: 'handled, false positive' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set status' }));
+    await waitFor(() => {
+      expect(body).toEqual({ status: 'resolved', note: 'handled, false positive' });
+    });
+  });
+
+  it('adds a comment via /comment', async () => {
+    let body: { text?: string } | null = null;
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+      http.post('/api/alerts/a1/comment', async ({ request }) => {
+        body = (await request.json()) as { text: string };
+        return HttpResponse.json({ ok: true }, { status: 201 });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    const commentBox = screen.getByRole('textbox', { name: /add a comment/i });
+    fireEvent.change(commentBox, { target: { value: 'looks like a drill' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+    await waitFor(() => {
+      expect(body).toEqual({ text: 'looks like a drill' });
+      expect(screen.getByRole('alert')).toHaveTextContent(/comment added/i);
     });
   });
 

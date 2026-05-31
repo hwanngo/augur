@@ -45,6 +45,16 @@ describe('AppShell nav', () => {
     expect(screen.getByRole('link', { name: /coverage gaps/i })).toBeInTheDocument();
   });
 
+  it('shows Drill link for analyst', () => {
+    setup('analyst');
+    expect(screen.getByRole('link', { name: /drill/i })).toBeInTheDocument();
+  });
+
+  it('hides Drill link for viewer', () => {
+    setup('viewer');
+    expect(screen.queryByRole('link', { name: /drill/i })).not.toBeInTheDocument();
+  });
+
   it('displays current user and role badge', () => {
     setup('admin');
     expect(screen.getByText('alice')).toBeInTheDocument();

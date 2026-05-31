@@ -72,6 +72,15 @@ describe('CoverageGaps page', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0); // gap cells
   });
 
+  it('covered cells link to /drill to prove coverage', async () => {
+    server.use(http.get('/api/coverage_gaps', () => HttpResponse.json(RESP)));
+    setup();
+    await waitFor(() => expect(screen.getByText('Initial Access')).toBeInTheDocument());
+    const links = screen.getAllByRole('link', { name: /prove this scenario/i });
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach((l) => expect(l).toHaveAttribute('href', '/drill'));
+  });
+
   it('renders the summary line', async () => {
     server.use(http.get('/api/coverage_gaps', () => HttpResponse.json(RESP)));
     setup();

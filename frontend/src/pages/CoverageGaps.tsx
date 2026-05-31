@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
 import { downloadJson, dateStamp } from '../lib/csv';
@@ -146,13 +147,15 @@ export default function CoverageGaps() {
                       return (
                         <td key={os} className="px-3 py-2.5 text-center">
                           {cell.covered ? (
-                            <span
-                              className="px-2 py-0.5 rounded-full text-xs font-bold tabular-nums"
+                            <Link
+                              to="/drill"
+                              className="inline-block px-2 py-0.5 rounded-full text-xs font-bold tabular-nums transition-shadow hover:ring-2 hover:ring-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
                               style={{ background: '#1d3a2a', color: '#7ee2a8' }}
-                              title={t('coverageGaps.covered')}
+                              title={t('drill.proveScenario')}
+                              aria-label={t('drill.proveScenario')}
                             >
                               {cell.count}
-                            </span>
+                            </Link>
                           ) : (
                             <span
                               className="text-xs"

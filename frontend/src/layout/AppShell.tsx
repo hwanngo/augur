@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Menu, X } from 'lucide-react';
+import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Menu, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
@@ -48,6 +48,7 @@ export default function AppShell() {
     { to: '/coverage-gaps', label: t('nav.coverageGaps'), icon: Grid3x3, minRole: 'viewer' as const },
     { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
     { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
+    { to: '/drill', label: t('nav.drill'), icon: Crosshair, minRole: 'analyst' as const },
     { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },
     { to: '/alerts', label: t('nav.alerts'), icon: Bell, minRole: 'analyst' as const, badge: openCount },
     { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },

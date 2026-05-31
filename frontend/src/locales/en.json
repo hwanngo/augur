@@ -5,6 +5,7 @@
     "topology": "Topology",
     "hostRisk": "Host Risk",
     "coverageGaps": "Coverage Gaps",
+    "drill": "Drill",
     "account": "Account",
     "sessions": "Sessions",
     "users": "Users",
@@ -121,6 +122,20 @@
     "loading": "Loading scenarios",
     "failedLoad": "Failed to load scenarios",
     "ariaLabel": "Scenarios table"
+  },
+  "drill": {
+    "title": "Purple-Team Drill",
+    "subtitle": "Inject a scenario onto a host, run the engine, prove the detection.",
+    "selectScenario": "Scenario",
+    "selectHost": "Target host",
+    "run": "Run drill",
+    "running": "Running…",
+    "detectedAt": "Detected at {{pct}}%",
+    "notDetected": "Not detected",
+    "feedSummary": "{{total}} events ({{baseline}} baseline + {{injected}} injected)",
+    "proveScenario": "Prove this scenario",
+    "noHostForOs": "No eligible host for this scenario.",
+    "failed": "Drill failed"
   },
   "topology": {
     "title": "Network Topology",

@@ -210,7 +210,13 @@ Liệt kê tất cả các kịch bản đã nạp.
 | `name` | `str` | Tên kịch bản |
 | `severity` | `str` | Giá trị severity |
 | `steps` | `int` | Tổng số bước |
+| `os_family` | `str` | Họ HĐH mục tiêu — `windows` / `linux` / `macos` (từ `scenario_metadata.os_family`) |
+| `applicable_zones` | `list[str]` | Các vùng mà kịch bản có thể kích hoạt (cổng không gian, từ `spatial_constraints.applicable_zones`) |
 | `mitre` | `list` | Mảng các đối tượng `{tactic, technique}` |
+
+> `os_family` và `applicable_zones` là các trường **bổ sung** (các khóa hiện có không đổi). Trang Diễn tập
+> Đội Tím dùng chúng để lọc danh sách máy chủ `<select>` xuống các tài sản có họ HĐH khớp **và** có `zone` ∈
+> `applicable_zones`, nên người dùng chỉ được cung cấp những máy chủ thực sự sẽ kích hoạt.
 
 #### `GET /api/topology`
 
@@ -304,6 +310,46 @@ Trả về các chỉ số đánh giá nền tảng (độ phủ MITRE, tỷ l�
 **Vai trò yêu cầu:** `admin`
 
 **Phản hồi `200`:** đối tượng metrics (hình dạng phụ thuộc vào `augur.api.metrics_endpoint.platform_metrics`).
+
+#### `POST /api/drill`
+
+**Diễn tập Đội Tím.** Tổng hợp một luồng sự kiện nền lành tính với kịch bản tấn công đã chọn được tiêm vào
+máy chủ đã chọn, chạy **engine chỉ-đọc** chuẩn trên đó, và trả về kết quả phát hiện — biến tuyên bố "chúng tôi
+có thể phát hiện điều này" thành một phát hiện *có thể chứng minh*.
+
+Diễn tập có tính **xác định** (cố định `seed=1337` + thời gian gốc cố định `2026-01-01T09:00:00Z`, không bao
+giờ dùng đồng hồ thực), tổng hợp một `MachineProfile` một-máy-chủ từ tài sản topology, và **không lưu trữ gì** —
+bộ tiền-tính `/api/detections` trực tiếp không bao giờ bị đọc hay thay đổi và đường dẫn chấm điểm chạy không đổi.
+
+**Vai trò yêu cầu:** `analyst` — **bắt buộc CSRF** (`X-CSRF-Token`).
+
+**Thân yêu cầu:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | Kịch bản cần tiêm, ví dụ `"SCEN-WIN-001"` |
+| `host` | `str` | Máy chủ mục tiêu (hostname trong topology), ví dụ `"HR_User_PC"` |
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `detection` | `object \| null` | Dict phát hiện công khai (cùng hình dạng với các hàng `/api/detections`) cho kịch bản đã tiêm, hoặc `null` nếu không kích hoạt |
+| `feed_summary` | `object` | `{ total_events, baseline_events, injected_events }` — số đếm của luồng đã tổng hợp |
+| `scenario_id` | `str` | Lặp lại kịch bản đã yêu cầu |
+| `host` | `str` | Lặp lại máy chủ đã yêu cầu |
+
+**Lỗi:**
+
+- `403` — vai trò thấp hơn `analyst`, hoặc thiếu/sai token CSRF.
+- `422` — diễn tập không thể kích hoạt và lý do được trả về trong `detail`:
+  - **máy chủ không xác định** — `host` không có trong topology;
+  - **kịch bản không xác định** — `scenario_id` chưa được nạp;
+  - **lệch HĐH** — `os_family` của kịch bản không khớp HĐH của máy chủ;
+  - **sai vùng** — `zone` của máy chủ không nằm trong `applicable_zones` của kịch bản (cổng không gian).
+
+  Giao diện Diễn tập lọc danh sách máy chủ `<select>` theo họ HĐH **và** `applicable_zones` để tránh các lỗi
+  này, nhưng `422` phía máy chủ vẫn là phương án dự phòng.
 
 ---
 

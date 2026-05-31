@@ -11,6 +11,7 @@ import UsersPage from './pages/Users';
 import Topology from './pages/Topology';
 import HostRisk from './pages/HostRisk';
 import CoverageGaps from './pages/CoverageGaps';
+import Drill from './pages/Drill';
 import Account from './pages/Account';
 import Sessions from './pages/Sessions';
 import Audit from './pages/Audit';
@@ -60,6 +61,7 @@ export default function App() {
               }
             />
             <Route path="/alerts" element={<RequireRole role="analyst"><Alerts /></RequireRole>} />
+            <Route path="/drill" element={<RequireRole role="analyst"><Drill /></RequireRole>} />
             <Route
               path="/users"
               element={

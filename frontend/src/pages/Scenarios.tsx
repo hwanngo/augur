@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
+import { ChevronUp, ChevronDown, Minus, AlertTriangle, Crosshair } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
@@ -164,6 +165,9 @@ export default function Scenarios() {
                 >
                   {t('scenarios.table.mitre')}
                 </th>
+                <th className="px-3 py-2.5 text-right text-xs font-medium sr-only">
+                  {t('drill.proveScenario')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -206,12 +210,22 @@ export default function Scenarios() {
                         ))}
                       </div>
                     </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                      <Link
+                        to={`/drill?scenario_id=${encodeURIComponent(s.scenario_id)}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium transition-colors hover:text-[var(--accent)]"
+                        style={{ color: 'var(--muted)' }}
+                      >
+                        <Crosshair size={12} aria-hidden />
+                        {t('drill.proveScenario')}
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                  <td colSpan={6} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
                     {query || sevFilter ? t('common.noMatches') : t('scenarios.empty')}
                   </td>
                 </tr>

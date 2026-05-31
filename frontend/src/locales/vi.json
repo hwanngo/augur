@@ -5,6 +5,7 @@
     "topology": "Cấu trúc mạng",
     "hostRisk": "Rủi ro máy chủ",
     "coverageGaps": "Lỗ hổng phạm vi",
+    "drill": "Diễn tập",
     "account": "Tài khoản",
     "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
@@ -121,6 +122,20 @@
     "loading": "Đang tải kịch bản",
     "failedLoad": "Không tải được kịch bản",
     "ariaLabel": "Bảng kịch bản"
+  },
+  "drill": {
+    "title": "Diễn tập Đội Tím",
+    "subtitle": "Tiêm một kịch bản vào máy chủ, chạy công cụ, chứng minh khả năng phát hiện.",
+    "selectScenario": "Kịch bản",
+    "selectHost": "Máy chủ mục tiêu",
+    "run": "Chạy diễn tập",
+    "running": "Đang chạy…",
+    "detectedAt": "Phát hiện ở mức {{pct}}%",
+    "notDetected": "Không phát hiện",
+    "feedSummary": "{{total}} sự kiện ({{baseline}} nền + {{injected}} đã tiêm)",
+    "proveScenario": "Chứng minh kịch bản này",
+    "noHostForOs": "Không có máy chủ phù hợp cho kịch bản này.",
+    "failed": "Diễn tập thất bại"
   },
   "topology": {
     "title": "Cấu trúc mạng",

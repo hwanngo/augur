@@ -209,7 +209,13 @@ Lists all loaded scenarios.
 | `name` | `str` | Scenario name |
 | `severity` | `str` | Severity value |
 | `steps` | `int` | Total step count |
+| `os_family` | `str` | Target OS family — `windows` / `linux` / `macos` (from `scenario_metadata.os_family`) |
+| `applicable_zones` | `list[str]` | Zones the scenario can fire in (the spatial gate, from `spatial_constraints.applicable_zones`) |
 | `mitre` | `list` | Array of `{tactic, technique}` objects |
+
+> `os_family` and `applicable_zones` are **additive** fields (existing keys unchanged). The Purple-Team Drill
+> page uses them to filter the host `<select>` to assets whose OS family matches **and** whose `zone` ∈
+> `applicable_zones`, so users are only offered hosts that will actually fire.
 
 #### `GET /api/topology`
 
@@ -304,6 +310,46 @@ Returns platform evaluation metrics (MITRE coverage, FP rate, per-scenario detec
 **Role required:** `admin`
 
 **Response `200`:** metrics object (shape depends on `augur.api.metrics_endpoint.platform_metrics`).
+
+#### `POST /api/drill`
+
+**Purple-Team Drill.** Synthesises a benign baseline feed with the chosen attack scenario injected onto the
+chosen host, runs the standard **read-only engine** over it, and returns the resulting detection — turning a
+"we can detect this" claim into a *provable* detection.
+
+The drill is **deterministic** (fixed `seed=1337` + fixed base-time `2026-01-01T09:00:00Z`, never wall-clock),
+synthesises a one-host `MachineProfile` from the topology asset, and **persists nothing** — the live
+`/api/detections` precompute is never read or mutated and the scoring path runs unchanged.
+
+**Role required:** `analyst` — **CSRF required** (`X-CSRF-Token`).
+
+**Request body:**
+
+| Field | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | Scenario to inject, e.g. `"SCEN-WIN-001"` |
+| `host` | `str` | Target host (topology hostname), e.g. `"HR_User_PC"` |
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `detection` | `object \| null` | Public detection dict (same shape as `/api/detections` rows) for the injected scenario, or `null` if it did not fire |
+| `feed_summary` | `object` | `{ total_events, baseline_events, injected_events }` — counts of the synthesised feed |
+| `scenario_id` | `str` | Echo of the requested scenario |
+| `host` | `str` | Echo of the requested host |
+
+**Errors:**
+
+- `403` — role below `analyst`, or missing/invalid CSRF token.
+- `422` — the drill cannot fire and the reason is returned in `detail`:
+  - **unknown host** — `host` is not in the topology;
+  - **unknown scenario** — `scenario_id` is not loaded;
+  - **OS mismatch** — the scenario's `os_family` does not match the host's OS;
+  - **wrong zone** — the host's `zone` is not in the scenario's `applicable_zones` (the spatial gate).
+
+  The Drill UI filters the host `<select>` by OS family **and** `applicable_zones` to avoid these, but the
+  server-side `422` remains the backstop.
 
 ---
 

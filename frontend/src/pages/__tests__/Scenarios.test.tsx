@@ -85,4 +85,16 @@ describe('Scenarios page', () => {
       expect(screen.getByText('3')).toBeInTheDocument();
     });
   });
+
+  it('each row has a "Prove this scenario" deep-link to /drill?scenario_id=<id>', async () => {
+    server.use(http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)));
+    setup();
+
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+    const links = screen.getAllByRole('link', { name: /prove this scenario/i });
+    expect(links).toHaveLength(2);
+    const hrefs = links.map((l) => l.getAttribute('href'));
+    expect(hrefs).toContain('/drill?scenario_id=S001');
+    expect(hrefs).toContain('/drill?scenario_id=S002');
+  });
 });

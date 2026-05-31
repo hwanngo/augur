@@ -78,8 +78,22 @@ and filtered per request.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `min_proximity` | `float` | `0.30` | Minimum proximity score (0.0–1.0); filters the pre-computed list |
+| `from` | `str \| null` | `null` | Absolute lower time bound (ISO 8601). Detections whose latest event is before this are excluded |
+| `to` | `str \| null` | `null` | Absolute upper time bound (ISO 8601). Detections whose latest event is after this are excluded |
+
+When both `from` and `to` are omitted, the request uses the fast path over the precomputed
+detection list. When either is supplied, detections are recomputed for that absolute window.
+
+**Determinism note:** `from`/`to` must be **absolute** ISO 8601 timestamps — the engine never
+observes a wall-clock "now". Relative windows (e.g. "last 24h") are resolved by the caller into
+absolute bounds before the request. Naive timestamps (no offset) are interpreted as UTC. When only
+one bound is given, the other defaults to an open bound (epoch / far future). `min_proximity` is
+applied **after** windowing.
 
 **Role required:** `viewer`
+
+**Error responses:**
+- `422 Unprocessable Entity` — an unparseable ISO timestamp, or inverted bounds (`from` > `to`)
 
 **Response `200`** — array of detection objects:
 
@@ -470,6 +484,13 @@ Lists alerts with optional filters.
 |---|---|---|
 | `state` | `str \| null` | Filter by state: `open` / `acknowledged` |
 | `severity` | `str \| null` | Filter by severity: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `status` | `str \| null` | Filter by workflow status: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `assignee` | `str \| null` | Filter by assigned username. The literal value `me` resolves to the calling user; the empty string `""` matches unassigned alerts |
+| `seen_from` | `str \| null` | Lower bound (ISO 8601) on `last_seen` (inclusive) |
+| `seen_to` | `str \| null` | Upper bound (ISO 8601) on `last_seen` (inclusive) |
+
+**Error responses:**
+- `422 Unprocessable Entity` — an unparseable `seen_from` / `seen_to` ISO timestamp
 
 **Response `200`** — array of alert objects:
 
@@ -488,15 +509,32 @@ Lists alerts with optional filters.
 | `count` | `int` | Number of scan cycles where this alert fired |
 | `notified_band` | `str \| null` | Highest band for which a notification was sent |
 | `created_at` | `str` | ISO timestamp |
+| `assignee` | `str` | Assigned username, or `""` if unassigned |
+| `status` | `str` | Triage workflow status: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `resolution_note` | `str` | Note recorded on resolve/close, or `""` |
+| `assigned_at` | `str` | ISO timestamp of the last assignment, or `""` |
+| `resolved_at` | `str` | ISO timestamp of resolve/close, or `""` |
 | `detection` | `dict` | The most recent detection snapshot |
 
 #### `GET /api/alerts/summary`
 
-Returns aggregate alert counts by band and state.
+Returns aggregate alert counts by band, state, and triage workflow status.
 
 **Role required:** `analyst`
 
-**Response `200`:** summary object (shape from `AlertStore.summary()`).
+**Response `200`** — summary object (shape from `AlertStore.summary()`):
+
+| Field | Type | Description |
+|---|---|---|
+| `open_count` | `int` | Alerts in state `open` |
+| `acknowledged_count` | `int` | Alerts in state `acknowledged` |
+| `resolved_count` | `int` | Alerts in state `resolved` |
+| `in_progress_count` | `int` | Alerts with workflow status `in_progress` |
+| `closed_count` | `int` | Alerts with workflow status `closed` |
+| `unassigned_count` | `int` | Alerts with an empty `assignee` |
+| `by_status` | `dict` | Count per workflow status: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `max_alert_id` | `int` | Highest alert rowid (cheap change-detection cursor) |
+| `latest_created_at` | `str` | ISO timestamp of the most recently created alert, or `""` |
 
 #### `GET /api/alerts/{aid}`
 
@@ -526,6 +564,67 @@ Acknowledges an open alert.
 
 **Error responses:**
 - `404 Not Found` — no alert with that ID
+
+#### `POST /api/alerts/{aid}/assign`
+
+Assigns the alert to a user, or clears the assignment when `assignee` is empty. On success, a
+best-effort notify-on-assign is sent through the configured sinks/rules (a no-op when unconfigured).
+
+**CSRF:** required. **Role required:** `analyst`.
+
+**Request body (JSON):**
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `assignee` | `str` | `""` | Username to assign. The empty string clears the assignment |
+
+**Response `200`:** the updated alert object (same fields as the list item, including `assignee` and `assigned_at`).
+
+**Error responses:**
+- `404 Not Found` — no alert with that ID
+- `422 Unprocessable Entity` — `assignee` names an unknown or disabled user
+- `403 Forbidden` — caller is below `analyst`, or the CSRF header is missing/invalid
+
+#### `POST /api/alerts/{aid}/status`
+
+Sets the triage workflow status of the alert. Valid statuses are `open`, `acknowledged`,
+`in_progress`, `resolved`, `closed`. Moving to a terminal status (`resolved` or `closed`) requires a
+non-empty `note`, which is stored as `resolution_note`.
+
+**CSRF:** required. **Role required:** `analyst`.
+
+**Request body (JSON):**
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `status` | `str` | — | One of `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `note` | `str` | `""` | Resolution note; **required** (non-empty) when `status` is `resolved` or `closed` |
+
+**Response `200`:** the updated alert object (same fields as the list item, including `status`, `resolution_note`, and `resolved_at`).
+
+**Error responses:**
+- `404 Not Found` — no alert with that ID
+- `422 Unprocessable Entity` — invalid `status`, or a missing `note` when resolving/closing
+- `403 Forbidden` — caller is below `analyst`, or the CSRF header is missing/invalid
+
+#### `POST /api/alerts/{aid}/comment`
+
+Appends a free-text comment to the alert's event history.
+
+**CSRF:** required. **Role required:** `analyst`.
+
+**Request body (JSON):**
+
+| Field | Type | Description |
+|---|---|---|
+| `text` | `str` | Comment body; must be at least 1 character |
+
+**Response `201`:** `{ "ok": true }`
+
+**Error responses:**
+- `404 Not Found` — no alert with that ID
+- `422 Unprocessable Entity` — `text` is empty
+- `403 Forbidden` — caller is below `analyst`, or the CSRF header is missing/invalid
 
 #### `GET /api/alerts/config`
 

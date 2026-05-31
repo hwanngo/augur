@@ -78,8 +78,22 @@ và được lọc theo từng yêu cầu.
 | Tham số | Kiểu | Mặc định | Mô tả |
 |---|---|---|---|
 | `min_proximity` | `float` | `0.30` | Điểm proximity tối thiểu (0.0–1.0); lọc danh sách được tính toán trước |
+| `from` | `str \| null` | `null` | Mốc thời gian giới hạn dưới tuyệt đối (ISO 8601). Các phát hiện có sự kiện mới nhất trước mốc này bị loại bỏ |
+| `to` | `str \| null` | `null` | Mốc thời gian giới hạn trên tuyệt đối (ISO 8601). Các phát hiện có sự kiện mới nhất sau mốc này bị loại bỏ |
+
+Khi cả `from` và `to` đều được bỏ qua, yêu cầu sử dụng đường nhanh trên danh sách phát hiện được
+tính toán trước. Khi một trong hai được cung cấp, các phát hiện được tính toán lại cho cửa sổ tuyệt đối đó.
+
+**Lưu ý về tính tất định:** `from`/`to` phải là các mốc thời gian ISO 8601 **tuyệt đối** — engine không
+bao giờ quan sát "now" theo đồng hồ. Các cửa sổ tương đối (ví dụ "24 giờ qua") được phía gọi giải quyết
+thành các mốc tuyệt đối trước khi gửi yêu cầu. Các timestamp không có offset được hiểu là UTC. Khi chỉ
+cung cấp một mốc, mốc còn lại mặc định là mốc mở (epoch / tương lai xa). `min_proximity` được áp dụng
+**sau khi** cửa sổ hóa.
 
 **Vai trò yêu cầu:** `viewer`
+
+**Phản hồi lỗi:**
+- `422 Unprocessable Entity` — một timestamp ISO không phân tích được, hoặc các mốc bị đảo ngược (`from` > `to`)
 
 **Phản hồi `200`** — mảng các đối tượng phát hiện:
 
@@ -470,6 +484,13 @@ Liệt kê cảnh báo với các bộ lọc tùy chọn.
 |---|---|---|
 | `state` | `str \| null` | Lọc theo trạng thái: `open` / `acknowledged` |
 | `severity` | `str \| null` | Lọc theo severity: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `status` | `str \| null` | Lọc theo trạng thái xử lý: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `assignee` | `str \| null` | Lọc theo tên người dùng được giao. Giá trị đặc biệt `me` ánh xạ đến người gọi; chuỗi rỗng `""` khớp với các cảnh báo chưa được giao |
+| `seen_from` | `str \| null` | Mốc giới hạn dưới (ISO 8601) trên `last_seen` (bao gồm) |
+| `seen_to` | `str \| null` | Mốc giới hạn trên (ISO 8601) trên `last_seen` (bao gồm) |
+
+**Phản hồi lỗi:**
+- `422 Unprocessable Entity` — một timestamp ISO `seen_from` / `seen_to` không phân tích được
 
 **Phản hồi `200`** — mảng các đối tượng cảnh báo:
 
@@ -488,15 +509,32 @@ Liệt kê cảnh báo với các bộ lọc tùy chọn.
 | `count` | `int` | Số chu kỳ quét mà cảnh báo này được kích hoạt |
 | `notified_band` | `str \| null` | Dải cao nhất mà thông báo đã được gửi |
 | `created_at` | `str` | Timestamp ISO |
+| `assignee` | `str` | Tên người dùng được giao, hoặc `""` nếu chưa được giao |
+| `status` | `str` | Trạng thái xử lý: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `resolution_note` | `str` | Ghi chú được lưu khi giải quyết/đóng, hoặc `""` |
+| `assigned_at` | `str` | Timestamp ISO của lần giao gần nhất, hoặc `""` |
+| `resolved_at` | `str` | Timestamp ISO của lần giải quyết/đóng, hoặc `""` |
 | `detection` | `dict` | Snapshot phát hiện gần nhất |
 
 #### `GET /api/alerts/summary`
 
-Trả về số lượng cảnh báo tổng hợp theo dải và trạng thái.
+Trả về số lượng cảnh báo tổng hợp theo dải, trạng thái, và trạng thái xử lý.
 
 **Vai trò yêu cầu:** `analyst`
 
-**Phản hồi `200`:** đối tượng tóm tắt (hình dạng từ `AlertStore.summary()`).
+**Phản hồi `200`** — đối tượng tóm tắt (hình dạng từ `AlertStore.summary()`):
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `open_count` | `int` | Cảnh báo ở trạng thái `open` |
+| `acknowledged_count` | `int` | Cảnh báo ở trạng thái `acknowledged` |
+| `resolved_count` | `int` | Cảnh báo ở trạng thái `resolved` |
+| `in_progress_count` | `int` | Cảnh báo có trạng thái xử lý `in_progress` |
+| `closed_count` | `int` | Cảnh báo có trạng thái xử lý `closed` |
+| `unassigned_count` | `int` | Cảnh báo có `assignee` rỗng |
+| `by_status` | `dict` | Số lượng theo từng trạng thái xử lý: `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `max_alert_id` | `int` | Rowid cảnh báo cao nhất (con trỏ phát hiện thay đổi rẻ tiền) |
+| `latest_created_at` | `str` | Timestamp ISO của cảnh báo được tạo gần nhất, hoặc `""` |
 
 #### `GET /api/alerts/{aid}`
 
@@ -526,6 +564,67 @@ Xác nhận một cảnh báo đang mở.
 
 **Phản hồi lỗi:**
 - `404 Not Found` — không có cảnh báo với ID đó
+
+#### `POST /api/alerts/{aid}/assign`
+
+Giao cảnh báo cho một người dùng, hoặc xóa việc giao khi `assignee` rỗng. Khi thành công, một thông
+báo gửi-khi-giao theo nỗ lực tốt nhất được gửi qua các sink/quy tắc được cấu hình (không làm gì khi chưa cấu hình).
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `analyst`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `assignee` | `str` | `""` | Tên người dùng cần giao. Chuỗi rỗng sẽ xóa việc giao |
+
+**Phản hồi `200`:** đối tượng cảnh báo đã cập nhật (cùng trường như mục danh sách, bao gồm `assignee` và `assigned_at`).
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có cảnh báo với ID đó
+- `422 Unprocessable Entity` — `assignee` chỉ định một người dùng không xác định hoặc đã bị vô hiệu hóa
+- `403 Forbidden` — người gọi thấp hơn `analyst`, hoặc tiêu đề CSRF bị thiếu/không hợp lệ
+
+#### `POST /api/alerts/{aid}/status`
+
+Đặt trạng thái xử lý của cảnh báo. Các trạng thái hợp lệ là `open`, `acknowledged`, `in_progress`,
+`resolved`, `closed`. Chuyển sang trạng thái kết thúc (`resolved` hoặc `closed`) yêu cầu một `note`
+không rỗng, được lưu dưới dạng `resolution_note`.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `analyst`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `status` | `str` | — | Một trong `open` / `acknowledged` / `in_progress` / `resolved` / `closed` |
+| `note` | `str` | `""` | Ghi chú giải quyết; **bắt buộc** (không rỗng) khi `status` là `resolved` hoặc `closed` |
+
+**Phản hồi `200`:** đối tượng cảnh báo đã cập nhật (cùng trường như mục danh sách, bao gồm `status`, `resolution_note`, và `resolved_at`).
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có cảnh báo với ID đó
+- `422 Unprocessable Entity` — `status` không hợp lệ, hoặc thiếu `note` khi giải quyết/đóng
+- `403 Forbidden` — người gọi thấp hơn `analyst`, hoặc tiêu đề CSRF bị thiếu/không hợp lệ
+
+#### `POST /api/alerts/{aid}/comment`
+
+Thêm một bình luận dạng văn bản tự do vào lịch sử sự kiện của cảnh báo.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `analyst`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `text` | `str` | Nội dung bình luận; phải có ít nhất 1 ký tự |
+
+**Phản hồi `201`:** `{ "ok": true }`
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có cảnh báo với ID đó
+- `422 Unprocessable Entity` — `text` rỗng
+- `403 Forbidden` — người gọi thấp hơn `analyst`, hoặc tiêu đề CSRF bị thiếu/không hợp lệ
 
 #### `GET /api/alerts/config`
 

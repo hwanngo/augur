@@ -126,6 +126,21 @@ def test_build_handover_assembles_full_payload():
     assert "triage" not in out
 
 
+def test_build_handover_host_escalated_deescalated_populate_and_count():
+    # Hosts on the board in BOTH windows whose score moves -> escalated / deescalated buckets,
+    # surfaced end-to-end through build_handover (not just diff_hosts in isolation).
+    dets = [_det("A", 0.50)]
+    prior_hosts = [_hostrow("UP", 2.0, "WATCH"), _hostrow("DOWN", 6.0, "HIGH")]
+    current_hosts = [_hostrow("UP", 7.0, "HIGH"), _hostrow("DOWN", 2.0, "WATCH")]
+    out = build_handover(dets, dets, prior_hosts, current_hosts,
+                         from_iso="2026-01-01T09:00:00+00:00",
+                         to_iso="2026-01-01T18:00:00+00:00", min_proximity=0.30)
+    assert [h["hostname"] for h in out["host_risk"]["escalated"]] == ["UP"]
+    assert [h["hostname"] for h in out["host_risk"]["deescalated"]] == ["DOWN"]
+    assert out["summary"]["counts"]["hosts_escalated"] == 1
+    assert out["summary"]["counts"]["hosts_deescalated"] == 1
+
+
 def test_build_handover_identical_states_all_unchanged():
     dets = [_det("A", 0.50)]
     hosts = [_hostrow("H1", 2.0, "WATCH")]

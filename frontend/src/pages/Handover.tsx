@@ -68,7 +68,8 @@ export default function Handover() {
   const c = data?.summary.counts ?? {};
   const totalChanges =
     (c.new ?? 0) + (c.escalated ?? 0) + (c.decayed ?? 0) + (c.gone ?? 0) +
-    (c.hosts_entered ?? 0) + (c.hosts_left ?? 0);
+    (c.hosts_entered ?? 0) + (c.hosts_left ?? 0) +
+    (c.hosts_escalated ?? 0) + (c.hosts_deescalated ?? 0);
 
   function DetSection({ titleKey, list, tone, Icon }: { titleKey: string; list: DetectionDelta[]; tone: string; Icon: typeof Plus }) {
     if (list.length === 0) return null;
@@ -139,27 +140,28 @@ export default function Handover() {
             <DetSection titleKey="handover.sections.gone" list={data.detections.gone} tone="#8b949e" Icon={X} />
           </div>
 
-          {(data.host_risk.entered.length > 0 || data.host_risk.left.length > 0) && (
+          {(data.host_risk.entered.length > 0 || data.host_risk.left.length > 0 ||
+            data.host_risk.escalated.length > 0 || data.host_risk.deescalated.length > 0) && (
             <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
               <div className="px-3 py-2 text-xs font-semibold" style={{ background: 'var(--panel)', color: 'var(--fg)' }}>
-                {t('handover.sections.hostsEntered')} / {t('handover.sections.hostsLeft')}
+                {t('handover.sections.hostMovement')}
               </div>
               <table className="w-full text-sm">
                 <tbody>
-                  {data.host_risk.entered.map((h) => (
-                    <tr key={`in-${h.hostname}`} style={{ borderTop: '1px solid var(--border)' }}>
-                      <td className="px-3 py-2 text-xs" style={{ color: '#7ee787' }}>＋</td>
-                      <td className="px-3 py-2 font-mono text-xs" style={{ color: 'var(--fg)' }}>{h.hostname}</td>
-                      <td className="px-3 py-2 text-xs tabular-nums text-right" style={{ color: 'var(--muted)' }}>{h.score_prior} → {h.score_current}</td>
-                    </tr>
-                  ))}
-                  {data.host_risk.left.map((h) => (
-                    <tr key={`out-${h.hostname}`} style={{ borderTop: '1px solid var(--border)' }}>
-                      <td className="px-3 py-2 text-xs" style={{ color: '#8b949e' }}>－</td>
-                      <td className="px-3 py-2 font-mono text-xs" style={{ color: 'var(--fg)' }}>{h.hostname}</td>
-                      <td className="px-3 py-2 text-xs tabular-nums text-right" style={{ color: 'var(--muted)' }}>{h.score_prior} → {h.score_current}</td>
-                    </tr>
-                  ))}
+                  {[
+                    { list: data.host_risk.entered, prefix: 'in', mark: '＋', tone: '#7ee787' },
+                    { list: data.host_risk.left, prefix: 'out', mark: '－', tone: '#8b949e' },
+                    { list: data.host_risk.escalated, prefix: 'up', mark: '↑', tone: '#ffd28a' },
+                    { list: data.host_risk.deescalated, prefix: 'down', mark: '↓', tone: '#9fc7ef' },
+                  ].flatMap(({ list, prefix, mark, tone }) =>
+                    list.map((h) => (
+                      <tr key={`${prefix}-${h.hostname}`} style={{ borderTop: '1px solid var(--border)' }}>
+                        <td className="px-3 py-2 text-xs" style={{ color: tone }}>{mark}</td>
+                        <td className="px-3 py-2 font-mono text-xs" style={{ color: 'var(--fg)' }}>{h.hostname}</td>
+                        <td className="px-3 py-2 text-xs tabular-nums text-right" style={{ color: 'var(--muted)' }}>{h.score_prior} → {h.score_current}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

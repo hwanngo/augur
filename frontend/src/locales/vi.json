@@ -538,7 +538,8 @@
       "decayed": "Suy giảm",
       "gone": "Biến mất",
       "hostsEntered": "Máy vào bảng rủi ro",
-      "hostsLeft": "Máy rời bảng rủi ro"
+      "hostsLeft": "Máy rời bảng rủi ro",
+      "hostMovement": "Biến động rủi ro máy"
     },
     "col": { "scenario": "Kịch bản", "prior": "Trước", "current": "Hiện tại", "delta": "Δ", "host": "Máy", "score": "Điểm" },
     "none": "—"

@@ -538,7 +538,8 @@
       "decayed": "Decayed",
       "gone": "Gone",
       "hostsEntered": "Hosts entered the board",
-      "hostsLeft": "Hosts left the board"
+      "hostsLeft": "Hosts left the board",
+      "hostMovement": "Host risk movement"
     },
     "col": { "scenario": "Scenario", "prior": "Prior", "current": "Now", "delta": "Δ", "host": "Host", "score": "Score" },
     "none": "—"

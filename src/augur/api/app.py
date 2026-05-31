@@ -15,6 +15,7 @@ from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
 from augur.api.momentum import corpus_time_span, build_time_grid, momentum_series
 from augur.api.host_risk import compute_host_risk
+from augur.api.handover import build_handover
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
@@ -186,6 +187,36 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         series = momentum_series(windowed_at, bounds, scenario_ids, steps=steps)
         return {"from": frm.isoformat(), "to": t.isoformat(),
                 "bounds": [b.isoformat() for b in bounds], "series": series}
+
+    @app.get("/api/handover")
+    def handover(min_proximity: float = 0.30,
+                 from_: str | None = Query(None, alias="from"),
+                 to: str | None = Query(None, alias="to"),
+                 _=Depends(require_role("viewer"))):
+        # Default window (deterministic, no now()): 'to' = corpus max, 'from' = corpus midpoint.
+        # Empty feed -> empty diff.
+        if _corpus_min_ts is None or _corpus_max_ts is None:
+            # Route the empty payload through build_handover with empty inputs so the shape is
+            # structurally identical to the populated path (no hand-maintained drift risk).
+            frm, t = _parse_bounds(from_, to)
+            return build_handover([], [], [], [], from_iso=frm.isoformat(),
+                                  to_iso=t.isoformat(), min_proximity=min_proximity)
+        if from_ is None:
+            from_ = (_corpus_min_ts + (_corpus_max_ts - _corpus_min_ts) / 2).isoformat()
+        if to is None:
+            to = _corpus_max_ts.isoformat()
+        frm, t = _parse_bounds(from_, to)              # 422 on bad/inverted bounds
+        # Cumulative engine windows from _EPOCH_MIN (prefix matching needs full pre-boundary history);
+        # the two BOUNDARIES are the shift edges. Both passes are LRU-cached (shared w/ detections).
+        prior_dets = list(_windowed_cached(_EPOCH_MIN.isoformat(), frm.isoformat()))
+        current_dets = list(_windowed_cached(_EPOCH_MIN.isoformat(), t.isoformat()))
+        prior_f = [d for d in prior_dets if d["proximity"] >= min_proximity]
+        current_f = [d for d in current_dets if d["proximity"] >= min_proximity]
+        prior_hosts = compute_host_risk(prior_f, topology)
+        current_hosts = compute_host_risk(current_f, topology)
+        return build_handover(prior_dets, current_dets, prior_hosts, current_hosts,
+                              from_iso=frm.isoformat(), to_iso=t.isoformat(),
+                              min_proximity=min_proximity)
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

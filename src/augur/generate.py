@@ -1,8 +1,8 @@
 """CLI entry point: generate candidate scenarios via the gauntlet pipeline.
 
 Usage:
-    uv run python -m augur.generate --seed SCEN-2026-001 --n 5
-    AUGUR_AI_GENERATOR=fake AUGUR_DB=/tmp/g.db uv run python -m augur.generate --seed SCEN-2026-001 --n 5
+    uv run python -m augur.generate --seed SCEN-WIN-001 --n 5
+    AUGUR_AI_GENERATOR=fake AUGUR_DB=/tmp/g.db uv run python -m augur.generate --seed SCEN-WIN-001 --n 5
 """
 import argparse
 import os

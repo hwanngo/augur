@@ -40,7 +40,7 @@ def _get_exemplar_scenarios(n: int = 3) -> list[str]:
     try:
         scenarios = load_scenarios(_SCENARIOS_DIR)
         # Pick one from credential_access, one from execution, one from lateral_movement if possible
-        preferred = ["SCEN-2026-001", "SCEN-2026-120"]
+        preferred = ["SCEN-WIN-001", "SCEN-LNX-001"]
         by_id = {s.scenario_id: s for s in scenarios}
         picked = [by_id[sid] for sid in preferred if sid in by_id]
         # fill from the rest

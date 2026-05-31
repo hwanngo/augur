@@ -15,6 +15,7 @@ from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
 from augur.api.host_risk import compute_host_risk
 from augur.metrics.coverage import coverage_gap_matrix
+from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role
 
@@ -147,6 +148,24 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def coverage_gaps(_=Depends(require_role("viewer"))):
         # Read-only: reuses the closure-loaded scenarios + topology; no engine run, no persistence.
         return coverage_gap_matrix(scenarios, topology)
+
+    @app.get("/api/navigator_layer")
+    def navigator_layer(type: str = "coverage", min_proximity: float = 0.30,
+                        from_: str | None = Query(None, alias="from"),
+                        to: str | None = Query(None, alias="to"),
+                        _=Depends(require_role("viewer"))):
+        if type not in ("coverage", "detections"):
+            raise HTTPException(status_code=422, detail=f"unknown type: {type!r}")
+        if type == "coverage":
+            return build_navigator_layer(scenarios, layer_type="coverage")
+        # type == "detections": reuse the /api/detections source-selection branch verbatim.
+        if from_ is None and to is None:
+            dets = all_detections                      # fast path: unchanged precompute
+        else:
+            frm, t = _parse_bounds(from_, to)          # 422 on bad/inverted bounds
+            dets = _windowed_cached(frm.isoformat(), t.isoformat())
+        filtered = [d for d in dets if d["proximity"] >= min_proximity]
+        return build_navigator_layer(scenarios, layer_type="detections", detections=filtered)
 
     from augur.api.metrics_endpoint import platform_metrics
 

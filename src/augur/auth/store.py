@@ -1,5 +1,6 @@
 import secrets
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -41,14 +42,50 @@ class Session:
     expires_at: str
 
 
-def connect(db_path: str) -> sqlite3.Connection:
-    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+def _new_real_conn(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     init_db(conn)
     return conn
+
+
+class _ThreadLocalConnection:
+    """Proxy presenting a stable object whose DB ops bind to a per-thread sqlite3.Connection on
+    the same WAL file. Lets FastAPI's threadpool workers each use their own connection while every
+    store keeps `self.conn = <proxy>` unchanged. Fixes concurrent-use-of-one-connection errors."""
+
+    def __init__(self, db_path: str) -> None:
+        object.__setattr__(self, "_db_path", db_path)
+        object.__setattr__(self, "_local", threading.local())
+
+    def _conn(self) -> sqlite3.Connection:
+        local = object.__getattribute__(self, "_local")
+        c = getattr(local, "conn", None)
+        if c is None:
+            c = _new_real_conn(object.__getattribute__(self, "_db_path"))
+            local.conn = c
+        return c
+
+    def __getattr__(self, name):                 # execute, executescript, executemany, commit,
+        return getattr(self._conn(), name)        # cursor, rollback, close, interrupt, ...
+
+    def __setattr__(self, name, value):           # e.g. row_factory = sqlite3.Row
+        setattr(self._conn(), name, value)
+
+    def __enter__(self):                          # `with conn:` -> real per-thread txn
+        return self._conn().__enter__()
+
+    def __exit__(self, *exc):
+        return self._conn().__exit__(*exc)
+
+
+def connect(db_path: str) -> sqlite3.Connection:
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    proxy = _ThreadLocalConnection(db_path)
+    proxy._conn()       # eagerly materialize the main-thread connection (+ schema) before workers start
+    return proxy
 
 
 def init_db(conn: sqlite3.Connection) -> None:

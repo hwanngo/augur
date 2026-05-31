@@ -11,5 +11,5 @@ def test_run_engine_detects_full_scenario(tmp_path):
     backend = build_backend([str(f)], default_topology())
     detections = run_engine(backend, default_scenarios(), min_proximity=0.30)
     top = detections[0]
-    assert top.scenario_id == "SCEN-2026-001"
+    assert top.scenario_id == "SCEN-WIN-001"
     assert top.proximity == 1.0

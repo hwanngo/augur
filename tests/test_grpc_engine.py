@@ -23,14 +23,14 @@ def _request(path: str, min_proximity: float = 0.0) -> "pb.AnalyzeRequest":
 def test_servicer_detects_true_positive_at_full_confidence():
     resp = server.DetectorServicer().Analyze(_request("sample_data/acceptance/true_positive.jsonl"), None)
     dets = {d.scenario_id: d for d in resp.detections}
-    assert "SCEN-2026-001" in dets
-    assert abs(dets["SCEN-2026-001"].proximity - 1.0) < 1e-9
-    assert list(dets["SCEN-2026-001"].affected_hosts) == ["HR_User_PC"]
+    assert "SCEN-WIN-001" in dets
+    assert abs(dets["SCEN-WIN-001"].proximity - 1.0) < 1e-9
+    assert list(dets["SCEN-WIN-001"].affected_hosts) == ["HR_User_PC"]
 
 
 def test_servicer_filters_by_min_proximity():
     resp = server.DetectorServicer().Analyze(
         _request("sample_data/acceptance/demo.jsonl", min_proximity=0.9), None)
     ids = {d.scenario_id for d in resp.detections}
-    assert "SCEN-2026-001" in ids          # 1.0 passes
-    assert "SCEN-2026-009" not in ids       # 0.75 filtered out
+    assert "SCEN-WIN-001" in ids          # 1.0 passes
+    assert "SCEN-LNX-002" not in ids        # 0.3333 filtered out

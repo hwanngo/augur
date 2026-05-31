@@ -26,11 +26,11 @@ def _fires(events, sid):
 
 
 def test_linux_scenario_fires_when_rendered_native_on_linux_host():
-    inj = Injection(scenario_id="SCEN-LX-001", host="CORP-JENKINS01", start_offset_seconds=60)
+    inj = Injection(scenario_id="SCEN-LNX-001", host="CORP-JENKINS01", start_offset_seconds=60)
     validate_injection(inj, PROFS, SCEN, TOPO)            # ok
     events = render_injection(inj, SCEN, TOPO, BASE, os_family="linux")
     assert all(e["source_type"] == "linux_auditd" for e in events)   # NATIVE format
-    det = _fires(events, "SCEN-LX-001")
+    det = _fires(events, "SCEN-LNX-001")
     assert det is not None and det.proximity == 1.0       # cross-OS DETECTION through the Linux normalizer
 
 
@@ -45,15 +45,15 @@ def test_macos_scenario_fires_when_rendered_native_on_macos_host():
 
 def test_os_mismatch_is_rejected():
     with pytest.raises(ValueError, match="os|cannot be injected"):
-        validate_injection(Injection(scenario_id="SCEN-LX-001", host="HR_User_PC"), PROFS, SCEN, TOPO)
+        validate_injection(Injection(scenario_id="SCEN-LNX-001", host="HR_User_PC"), PROFS, SCEN, TOPO)
     with pytest.raises(ValueError, match="os|cannot be injected"):
-        validate_injection(Injection(scenario_id="SCEN-2026-001", host="CORP-JENKINS01"), PROFS, SCEN, TOPO)
+        validate_injection(Injection(scenario_id="SCEN-WIN-001", host="CORP-JENKINS01"), PROFS, SCEN, TOPO)
 
 
 def test_windows_injection_still_works_default_os():
     # regression: the existing Windows path (default os_family) still fires at 1.0
-    inj = Injection(scenario_id="SCEN-2026-001", host="HR_User_PC", start_offset_seconds=60)
+    inj = Injection(scenario_id="SCEN-WIN-001", host="HR_User_PC", start_offset_seconds=60)
     validate_injection(inj, PROFS, SCEN, TOPO)
     events = render_injection(inj, SCEN, TOPO, BASE)       # default os_family="windows"
     assert all(e["source_type"] == "windows_sysmon" for e in events)
-    assert _fires(events, "SCEN-2026-001").proximity == 1.0
+    assert _fires(events, "SCEN-WIN-001").proximity == 1.0

@@ -24,7 +24,7 @@ def test_scan_state_uses_configured_source(tmp_path, monkeypatch):
     astate = _astate(tmp_path, monkeypatch)
     counts = scan_state(astate, now=NOW)            # default source = scan_source_path
     assert counts["created"] >= 1
-    assert any(a.scenario_id == "SCEN-2026-001" for a in astate.alerts.list())
+    assert any(a.scenario_id == "SCEN-WIN-001" for a in astate.alerts.list())
 
 
 def test_scan_state_accepts_injected_source(tmp_path, monkeypatch):

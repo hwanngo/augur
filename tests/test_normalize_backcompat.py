@@ -5,13 +5,20 @@ from augur.normalize.windows_sysmon import normalize as win
 import glob
 
 
+def _is_windows(raw):
+    st = raw.get("source_type")
+    return st in (None, "windows_sysmon")
+
+
 def test_every_acceptance_fixture_normalizes_via_windows_path():
     for path in sorted(glob.glob("sample_data/acceptance/*.jsonl")):
         raws = list(read_jsonl(path))
         events = new_norm(raws)
-        # all acceptance fixtures are Windows-Sysmon with no source_type -> windows path
         assert len(events) == len(raws)
+        # for the Windows-Sysmon rows, the registry must agree with the windows path
         for raw, ev in zip(raws, events):
+            if not _is_windows(raw):
+                continue
             assert ev.kind == win(raw).kind and ev.process_name == win(raw).process_name
 
 

@@ -18,17 +18,17 @@ def test_validate_rejects_unknown_scenario():
 
 def test_validate_rejects_unknown_host():
     with pytest.raises(ValueError, match="unknown host"):
-        validate_injection(Injection(scenario_id="SCEN-2026-001", host="NOPE"), PROFS, SCEN, TOPO)
+        validate_injection(Injection(scenario_id="SCEN-WIN-001", host="NOPE"), PROFS, SCEN, TOPO)
 
 
 def test_validate_rejects_non_windows_host():
     # CORP-JENKINS01 is a linux profile; v1 scenarios are Windows-only -> fail loud
     with pytest.raises(ValueError, match="Windows-only|os_family|linux"):
-        validate_injection(Injection(scenario_id="SCEN-2026-001", host="CORP-JENKINS01"), PROFS, SCEN, TOPO)
+        validate_injection(Injection(scenario_id="SCEN-WIN-001", host="CORP-JENKINS01"), PROFS, SCEN, TOPO)
 
 
 def test_render_injection_targets_host_and_offset():
-    inj = Injection(scenario_id="SCEN-2026-001", host="HR_User_PC", start_offset_seconds=1800)
+    inj = Injection(scenario_id="SCEN-WIN-001", host="HR_User_PC", start_offset_seconds=1800)
     events = render_injection(inj, SCEN, TOPO, BASE)
     assert len(events) > 0
     assert all(e["host"] == "HR_User_PC" for e in events)
@@ -38,7 +38,7 @@ def test_render_injection_targets_host_and_offset():
 
 
 def test_injected_chain_fires_the_scenario():
-    inj = Injection(scenario_id="SCEN-2026-001", host="HR_User_PC", start_offset_seconds=60)
+    inj = Injection(scenario_id="SCEN-WIN-001", host="HR_User_PC", start_offset_seconds=60)
     events = render_injection(inj, SCEN, TOPO, BASE)
     from augur.normalize.registry import normalize_events
     from augur.graph.networkx_backend import NetworkXBackend
@@ -47,4 +47,4 @@ def test_injected_chain_fires_the_scenario():
     backend = NetworkXBackend()
     build_graph(sorted(normalize_events(events), key=lambda e: e.timestamp), TOPO, backend)
     dets = {d.scenario_id: d for d in run_engine(backend, SCEN, min_proximity=0.0)}
-    assert "SCEN-2026-001" in dets and dets["SCEN-2026-001"].proximity == 1.0
+    assert "SCEN-WIN-001" in dets and dets["SCEN-WIN-001"].proximity == 1.0

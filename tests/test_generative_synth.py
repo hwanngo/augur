@@ -26,7 +26,7 @@ def test_synthesizes_full_trace_for_fake_candidate():
 
 
 def test_synthesizes_for_a_real_library_scenario():
-    s = {x.scenario_id: x for x in load_scenarios("scenarios")}["SCEN-2026-120"]
+    s = {x.scenario_id: x for x in load_scenarios("scenarios")}["SCEN-WIN-014"]
     events = synthesize_trace(s, default_topology())
     if events is not None:                        # if synthesizable, it must fire fully
         assert _scores_full(s, events).proximity == 1.0

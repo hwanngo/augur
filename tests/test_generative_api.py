@@ -31,7 +31,7 @@ def _auth(c, user):
 
 
 def _gen(c, h, **body):
-    body.setdefault("seed", "SCEN-2026-001")
+    body.setdefault("seed", "SCEN-WIN-001")
     body.setdefault("category", "credential_access")
     body.setdefault("n", 3)
     return c.post("/api/generate", json=body, headers=h)
@@ -68,7 +68,7 @@ def test_generate_requires_csrf(client):
     c, _ = client
     c.post("/api/auth/login", data={"username": "admin1", "password": "password1234"})
     # logged in (cookie set) but NO X-CSRF-Token header
-    assert c.post("/api/generate", json={"seed": "SCEN-2026-001", "n": 1}).status_code == 403
+    assert c.post("/api/generate", json={"seed": "SCEN-WIN-001", "n": 1}).status_code == 403
 
 
 def test_n_is_capped(client):
@@ -121,6 +121,6 @@ def test_generate_rate_limited(tmp_path, monkeypatch):
                       rate_limiter=RateLimiter(max_failures=1, window_seconds=900, lockout_seconds=900))
     c = TestClient(app)
     h = _auth(c, "admin1")
-    assert c.post("/api/generate", json={"seed": "SCEN-2026-001", "category": "credential_access", "n": 1}, headers=h).status_code == 200
+    assert c.post("/api/generate", json={"seed": "SCEN-WIN-001", "category": "credential_access", "n": 1}, headers=h).status_code == 200
     # second call trips the limiter
-    assert c.post("/api/generate", json={"seed": "SCEN-2026-001", "category": "credential_access", "n": 1}, headers=h).status_code == 429
+    assert c.post("/api/generate", json={"seed": "SCEN-WIN-001", "category": "credential_access", "n": 1}, headers=h).status_code == 429

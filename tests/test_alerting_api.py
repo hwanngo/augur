@@ -16,7 +16,7 @@ def client(tmp_path, monkeypatch):
     state.users.create_user("admin1", hash_password("password1234"), "admin")
     state.users.create_user("analyst1", hash_password("password1234"), "analyst")
     state.users.create_user("viewer1", hash_password("password1234"), "viewer")
-    # scan source = the true-positive fixture (fires SCEN-2026-001 at 1.0)
+    # scan source = the true-positive fixture (fires SCEN-WIN-001 at 1.0)
     attach_alerting(app, state, scan_source_path="sample_data/acceptance/true_positive.jsonl")
     return TestClient(app)
 
@@ -31,7 +31,7 @@ def test_scan_creates_alert_then_list_and_summary(client):
     r = client.post("/api/alerts/scan", headers=h)
     assert r.status_code == 200 and r.json()["created"] >= 1
     alerts = client.get("/api/alerts").json()
-    assert len(alerts) >= 1 and any(a["scenario_id"] == "SCEN-2026-001" for a in alerts)
+    assert len(alerts) >= 1 and any(a["scenario_id"] == "SCEN-WIN-001" for a in alerts)
     summ = client.get("/api/alerts/summary").json()
     assert summ["open_count"] >= 1 and summ["max_alert_id"] >= 1
 
@@ -39,9 +39,9 @@ def test_scan_creates_alert_then_list_and_summary(client):
 def test_ack_transitions_state(client):
     h = _auth(client, "admin1")
     client.post("/api/alerts/scan", headers=h)
-    # find SCEN-2026-001 specifically
+    # find SCEN-WIN-001 specifically
     alerts = client.get("/api/alerts").json()
-    aid = next(a["id"] for a in alerts if a["scenario_id"] == "SCEN-2026-001")
+    aid = next(a["id"] for a in alerts if a["scenario_id"] == "SCEN-WIN-001")
     ha = _auth(client, "analyst1")
     r = client.post(f"/api/alerts/{aid}/ack", headers=ha)
     assert r.status_code == 200

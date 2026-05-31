@@ -48,7 +48,7 @@ def test_monitor_loop_scans_once_then_stops(tmp_path, monkeypatch):
         await monitor_loop(astate, interval=999, stop=stop)
 
     asyncio.run(drive())
-    assert any(a.scenario_id == "SCEN-2026-001" for a in astate.alerts.list())
+    assert any(a.scenario_id == "SCEN-WIN-001" for a in astate.alerts.list())
 
 
 def test_monitor_loop_survives_a_failing_scan(tmp_path, monkeypatch):

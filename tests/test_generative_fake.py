@@ -5,7 +5,7 @@ from augur.scenarios.schema import Scenario
 
 
 def test_fake_returns_n_valid_yaml():
-    out = FakeScenarioGenerator().generate(GenerationRequest(seed_id="SCEN-2026-001"), 3)
+    out = FakeScenarioGenerator().generate(GenerationRequest(seed_id="SCEN-WIN-001"), 3)
     assert len(out) == 3
     for y in out:
         Scenario(**yaml.safe_load(y))            # all parse + validate

@@ -10,7 +10,7 @@ SCN = {s.scenario_id: s for s in load_scenarios("scenarios")}
 
 
 def test_native_scenarios_loaded_with_os_family():
-    lx = SCN["SCEN-LX-001"]
+    lx = SCN["SCEN-LNX-001"]
     mac = SCN["SCEN-MAC-001"]
     assert lx.os_family == "linux" and mac.os_family == "macos"
     assert lx.step_count >= 3 and mac.step_count >= 3
@@ -23,7 +23,7 @@ def test_macos_host_in_topology():
 
 def test_native_scenarios_self_fire():
     topo = default_topology()
-    for sid in ("SCEN-LX-001", "SCEN-MAC-001"):
+    for sid in ("SCEN-LNX-001", "SCEN-MAC-001"):
         s = SCN[sid]
         tr = synthesize_trace(s, topo)
         assert tr is not None

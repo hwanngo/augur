@@ -15,14 +15,12 @@ def test_mitre_coverage_real_library():
     scenarios = default_scenarios()
     cov = mitre_coverage(scenarios)
 
-    assert cov["scenario_count"] == 106
-    assert len(cov["tactics_covered"]) == 11
-    assert "TA0009" in cov["tactics_missing"]
-    assert "TA0042" in cov["tactics_missing"]
-    assert "TA0043" in cov["tactics_missing"]
-    assert len(cov["tactics_missing"]) == 3
+    # the v2 library: 40 scenarios spanning all 14 ATT&CK tactics
+    assert cov["scenario_count"] == 40
+    assert len(cov["tactics_covered"]) == 14
+    assert cov["tactics_missing"] == []
     # coverage pct
-    assert abs(cov["tactic_coverage_pct"] - 11 / 14) < 1e-6
+    assert abs(cov["tactic_coverage_pct"] - 1.0) < 1e-6
     # sorted lists
     assert cov["tactics_covered"] == sorted(cov["tactics_covered"])
     assert cov["tactics_missing"] == sorted(cov["tactics_missing"])

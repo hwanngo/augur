@@ -1,7 +1,7 @@
 """
 TDD: trailing-time-window option for run_scan / scan_state.
 
-Events in true_positive.jsonl are timestamped 2026-05-01T10:00:xx+00:00.
+Events in true_positive.jsonl are timestamped 2026-01-01T09:00:xx+00:00.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -15,8 +15,8 @@ from augur.auth.router import attach_auth
 from augur.auth.store import connect
 from augur.ingest.jsonl import read_jsonl
 
-# events end at ~2026-05-01T10:02:xx
-_EVENT_END = datetime(2026, 5, 1, 10, 3, 0, tzinfo=timezone.utc)
+# events end at ~2026-01-01T09:00:10
+_EVENT_END = datetime(2026, 1, 1, 9, 3, 0, tzinfo=timezone.utc)
 # far future: events are clearly "old"
 _FAR_FUTURE = datetime(2026, 5, 5, 0, 0, 0, tzinfo=timezone.utc)
 
@@ -59,7 +59,7 @@ def test_window_generous_events_inside(tmp_path):
         window_seconds=3600,
     )
     assert counts["created"] >= 1, f"expected >= 1 created (events in window), got {counts}"
-    assert any(a.scenario_id == "SCEN-2026-001" for a in store.list()), "SCEN-2026-001 must be created"
+    assert any(a.scenario_id == "SCEN-WIN-001" for a in store.list()), "SCEN-WIN-001 must be created"
 
 
 def test_window_short_events_outside(tmp_path):
@@ -91,7 +91,7 @@ def test_window_none_default_off(tmp_path):
         now=_FAR_FUTURE,
     )
     assert counts["created"] >= 1, f"expected >= 1 created (no window), got {counts}"
-    assert any(a.scenario_id == "SCEN-2026-001" for a in store.list()), "SCEN-2026-001 must be created"
+    assert any(a.scenario_id == "SCEN-WIN-001" for a in store.list()), "SCEN-WIN-001 must be created"
 
 
 def test_window_zero_is_default_off(tmp_path):
@@ -107,7 +107,7 @@ def test_window_zero_is_default_off(tmp_path):
         window_seconds=0,
     )
     assert counts["created"] >= 1, f"expected >= 1 created (window=0 → disabled), got {counts}"
-    assert any(a.scenario_id == "SCEN-2026-001" for a in store.list()), "SCEN-2026-001 must be created"
+    assert any(a.scenario_id == "SCEN-WIN-001" for a in store.list()), "SCEN-WIN-001 must be created"
 
 
 # ---------------------------------------------------------------------------

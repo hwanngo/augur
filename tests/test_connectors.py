@@ -136,9 +136,9 @@ def test_run_hunt_delivers_true_positive_to_recording_sink():
     rec = Rec()
     dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [rec], min_proximity=0.3)
     ids = {d.scenario_id for d in rec.got}
-    assert "SCEN-2026-001" in ids
+    assert "SCEN-WIN-001" in ids
     assert {d.scenario_id for d in dets} == ids
-    assert next(d for d in rec.got if d.scenario_id == "SCEN-2026-001").proximity == 1.0
+    assert next(d for d in rec.got if d.scenario_id == "SCEN-WIN-001").proximity == 1.0
 
 
 def test_run_hunt_isolates_failing_sink():

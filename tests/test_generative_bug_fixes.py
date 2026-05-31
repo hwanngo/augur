@@ -55,10 +55,10 @@ def _proximity(scenario, events):
 # C1 — File-step Path / FileName criteria ignored by synthesizer
 # ─────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("sid", ["SCEN-2026-145", "SCEN-2026-164", "SCEN-2026-183"])
+@pytest.mark.parametrize("sid", ["SCEN-WIN-003", "SCEN-WIN-011", "SCEN-WIN-012", "SCEN-WIN-015"])
 def test_c1_file_path_filename_no_partial_trace(sid):
     """synthesize_trace must return None OR a fully-matching trace (proximity == 1.0).
-    NEVER a partial-firing trace for a File step that uses Path/FileName criteria.
+    NEVER a partial-firing trace for a scenario that has a File step.
     """
     s, trace = _run_synth(sid)
     if trace is None:
@@ -106,7 +106,7 @@ def test_c2_batch_of_3_has_distinct_ids():
         def generate(self, request, n):
             return yamls[:n]
 
-    req = GenerationRequest(seed_id="SCEN-2026-001", n=3)
+    req = GenerationRequest(seed_id="SCEN-WIN-001", n=3)
     results = generate_candidates(req, BatchFakeGen(), EXISTING)
     passers = [r for r in results if r.passed]
     ids = [r.scenario_id for r in passers]
@@ -130,7 +130,7 @@ def test_i1_identical_siblings_deduplicated():
             # All 4 are byte-for-byte identical (same fingerprint, same values)
             return [SAMPLE_VALID_YAML] * n
 
-    req = GenerationRequest(seed_id="SCEN-2026-001", n=4)
+    req = GenerationRequest(seed_id="SCEN-WIN-001", n=4)
     results = generate_candidates(req, AllSameGen(), EXISTING)
     passers = [r for r in results if r.passed]
     dedup_rejections = [r for r in results if r.reject_stage == "dedup"]
@@ -171,8 +171,8 @@ def test_n1_exact_duplicate_same_fingerprint():
 
 
 def test_n1_existing_dup_still_rejected():
-    """A byte-for-byte re-dump of SCEN-2026-001 must still be rejected at 'dedup' stage."""
-    s = _BY_ID["SCEN-2026-001"]
+    """A byte-for-byte re-dump of SCEN-WIN-001 must still be rejected at 'dedup' stage."""
+    s = _BY_ID["SCEN-WIN-001"]
     dup_yaml = yaml.safe_dump(s.model_dump(mode="json"), sort_keys=False)
     r = run_gauntlet(dup_yaml, EXISTING)
     assert r.passed is False and r.reject_stage == "dedup", (

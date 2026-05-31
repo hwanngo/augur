@@ -14,22 +14,22 @@ class _ListSource:
 
 
 def _tp_source():
-    # the acceptance true-positive fixture fires SCEN-2026-001 at proximity 1.0
+    # the acceptance true-positive fixture fires SCEN-WIN-001 at proximity 1.0
     return _ListSource(list(read_jsonl("sample_data/acceptance/true_positive.jsonl")))
 
 
 def test_scan_creates_alert_from_detections(tmp_path):
     store = AlertStore(connect(str(tmp_path / "a.db")))
-    cfg = AlertConfig(min_proximity=0.9, auto_resolve_cycles=0)   # 0.9 isolates SCEN-2026-001 at 1.0
+    cfg = AlertConfig(min_proximity=0.9, auto_resolve_cycles=0)   # 0.9 isolates SCEN-WIN-001 at 1.0
     counts = run_scan(store, _tp_source(), cfg, rules=[], sink_factory=dict().get, now=NOW)
     assert counts["created"] == 1 and counts["notified"] == 0     # no sinks configured
     a = store.list()[0]
-    assert a.scenario_id == "SCEN-2026-001" and a.proximity == 1.0 and a.band == "CONFIRMED"
+    assert a.scenario_id == "SCEN-WIN-001" and a.proximity == 1.0 and a.band == "CONFIRMED"
 
 
 def test_scan_notifies_via_sink(tmp_path):
     store = AlertStore(connect(str(tmp_path / "a.db")))
-    cfg = AlertConfig(min_proximity=0.9, auto_resolve_cycles=0)   # 0.9 isolates SCEN-2026-001 at 1.0
+    cfg = AlertConfig(min_proximity=0.9, auto_resolve_cycles=0)   # 0.9 isolates SCEN-WIN-001 at 1.0
     emitted = []
 
     class FakeSink:

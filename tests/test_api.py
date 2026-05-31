@@ -22,7 +22,7 @@ def test_detections_ranked(client):
     r = client.get("/api/detections")
     assert r.status_code == 200
     data = r.json()
-    assert data[0]["scenario_id"] == "SCEN-2026-001"
+    assert data[0]["scenario_id"] == "SCEN-WIN-001"
     assert data[0]["proximity"] == 1.0
     assert "hunting_queries" in data[0]
 
@@ -30,9 +30,9 @@ def test_detections_ranked(client):
 def test_detections_min_proximity_param(client):
     r = client.get("/api/detections?min_proximity=0.9")
     ids = [d["scenario_id"] for d in r.json()]
-    assert "SCEN-2026-009" not in ids  # 0.75 filtered out
+    assert "SCEN-LNX-002" not in ids  # 0.3333 filtered out
 
 
 def test_scenarios_and_topology_endpoints(client):
-    assert len(client.get("/api/scenarios").json()) >= 100   # library grows over time
+    assert len(client.get("/api/scenarios").json()) == 40   # the v2 library
     assert "assets" in client.get("/api/topology").json()

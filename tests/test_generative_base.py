@@ -3,8 +3,8 @@ from augur.generative.config import load_ai_config
 
 
 def test_generation_request_defaults():
-    r = GenerationRequest(seed_id="SCEN-2026-001")
-    assert r.seed_id == "SCEN-2026-001" and r.n == 5 and r.axes == []
+    r = GenerationRequest(seed_id="SCEN-WIN-001")
+    assert r.seed_id == "SCEN-WIN-001" and r.n == 5 and r.axes == []
 
 
 def test_config_defaults(monkeypatch):

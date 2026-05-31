@@ -20,7 +20,7 @@ def test_duplicate_of_existing_rejected():
     # serialize an existing scenario back to yaml and feed it.
     # mode="json" is REQUIRED — plain model_dump() leaves Severity/LinkScope as enum
     # OBJECTS, which yaml.safe_dump cannot represent (raises RepresenterError).
-    s = {x.scenario_id: x for x in EXISTING}["SCEN-2026-001"]
+    s = {x.scenario_id: x for x in EXISTING}["SCEN-WIN-001"]
     dup = s.model_dump(mode="json")
     r = run_gauntlet(yaml.safe_dump(dup), EXISTING)
     assert r.passed is False and r.reject_stage == "dedup"

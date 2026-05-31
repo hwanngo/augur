@@ -43,7 +43,7 @@ def _auth(c, user):
 
 
 def _gen(c, h, **body):
-    body.setdefault("seed", "SCEN-2026-001")
+    body.setdefault("seed", "SCEN-WIN-001")
     body.setdefault("category", "credential_access")
     body.setdefault("n", 3)
     return c.post("/api/generate", json=body, headers=h)
@@ -71,7 +71,7 @@ def test_generate_rejects_traversal_category(client):
     for cat in bad_categories:
         r = c.post(
             "/api/generate",
-            json={"seed": "SCEN-2026-001", "category": cat, "n": 1},
+            json={"seed": "SCEN-WIN-001", "category": cat, "n": 1},
             headers=h,
         )
         assert r.status_code == 422, f"expected 422 for category={cat!r}, got {r.status_code}: {r.text}"

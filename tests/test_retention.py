@@ -167,7 +167,7 @@ def _candidate(status, created_at):
         scenario_id="SCEN-GEN-0001",
         category="credential_access",
         yaml="id: SCEN-GEN-0001",
-        seed_id="SCEN-2026-001",
+        seed_id="SCEN-WIN-001",
         mutation_axes="lolbin",
         plausibility=0.9,
         gauntlet_report="{}",
@@ -185,7 +185,7 @@ def _insert_candidate_at(conn, status, created_at):
         "plausibility,gauntlet_report,status,created_by,created_at,reviewed_by,reviewed_at)"
         " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (cid, "SCEN-GEN-0001", "credential_access", "yaml: here",
-         "SCEN-2026-001", "lolbin", 0.9, "{}", status, "admin", created_at, "", ""),
+         "SCEN-WIN-001", "lolbin", 0.9, "{}", status, "admin", created_at, "", ""),
     )
     conn.commit()
     return cid

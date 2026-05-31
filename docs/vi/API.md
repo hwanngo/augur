@@ -1,294 +1,593 @@
 [English](../en/API.md) | **Tiếng Việt**
 
-# Augur — Tài liệu tham khảo REST API
+# Augur — Tài Liệu Tham Khảo REST API
 
-Augur API là một ứng dụng FastAPI được định nghĩa trong `src/augur/api/app.py`. Ứng dụng lắng nghe trên cổng **8000** (mặc định) tại `http://127.0.0.1:8000` khi khởi động bằng `make demo` hoặc `uvicorn`.
-
-Dashboard tĩnh (`src/augur/web/`) được phục vụ tại `/` thông qua một mount `StaticFiles` với `html=True`.
-
-Liên quan: [ARCHITECTURE.vi.md](ARCHITECTURE.md) | [ENGINE.vi.md](ENGINE.md)
+Augur API là một ứng dụng FastAPI (`src/augur/api/app.py`). Theo mặc định nó lắng nghe trên cổng
+**8000** (`make demo` / `uvicorn augur.api.app:create_app --factory`).
 
 ---
 
-## Các endpoint
+## Mô Hình Xác Thực
 
-### `GET /api/health`
+Augur sử dụng **cookie phiên phía máy chủ** — không có bearer token hay API key.
 
-Kiểm tra trạng thái hoạt động. Trả về ngay lập tức mà không truy cập đồ thị hay engine.
+- **Cookie:** `fs_session` (HttpOnly, SameSite=Strict; Secure trong môi trường production khi
+  `AUGUR_COOKIE_SECURE=true`).
+- **Mật khẩu** được băm bằng argon2id. Một lần xác minh giả cân bằng thời gian chạy cho các người dùng
+  không xác định hoặc đã bị vô hiệu hóa để ngăn chặn việc liệt kê tên người dùng qua thời gian.
+- **Bảo vệ CSRF:** mẫu double-submit. `POST /api/auth/login` trả về `csrf_token` trong phần thân
+  JSON của nó. Tất cả các yêu cầu thay đổi trạng thái (POST/PUT/PATCH/DELETE, ngoại trừ `/login`) phải bao gồm token này
+  trong tiêu đề yêu cầu `X-CSRF-Token`. Các GET chỉ đọc không yêu cầu tiêu đề CSRF.
+- **Giới hạn tốc độ / khóa tài khoản:** bộ đếm theo tên người dùng trong tiến trình. Vượt quá ngưỡng được cấu hình
+  sẽ trả về `429 Too Many Requests` cho đến khi cửa sổ khóa hết hạn.
+- **Vai trò (RBAC):** `viewer` < `analyst` < `admin`. Vai trò cao hơn thỏa mãn bất kỳ cổng vai trò thấp hơn nào.
+  Các yêu cầu chưa xác thực đến các endpoint có cổng bảo vệ trả về `401 Unauthorized`.
 
-**Phản hồi** `200 OK`
+### Luồng Đăng Nhập
 
+```
+POST /api/auth/login          (form data: username, password)
+← 200  { "user": "alice", "role": "admin", "csrf_token": "<token>" }
+        Set-Cookie: fs_session=<sid>; HttpOnly; SameSite=Strict
+
+# Tất cả các yêu cầu thay đổi trạng thái tiếp theo:
+X-CSRF-Token: <token>
+Cookie: fs_session=<sid>
+```
+
+---
+
+## SPA và Tệp Tĩnh
+
+Khi `frontend/dist/` tồn tại (đầu ra build React), ứng dụng phục vụ nó tại `/`. Bất kỳ GET nào không
+khớp với route `/api/*` đều trả về `index.html` (phương án dự phòng SPA cho React Router deep-link). Khi chỉ
+thư mục `src/augur/web/` cũ tồn tại, nó được phục vụ qua FastAPI `StaticFiles` với
+`html=True`.
+
+---
+
+## Tham Chiếu Endpoint
+
+Các route được nhóm bên dưới theo khu vực chức năng. Các vai trò bắt buộc là **tối thiểu** cần thiết; admin
+luôn thỏa mãn các cổng analyst và viewer.
+
+### Kiểm Tra Sức Khỏe
+
+#### `GET /api/health`
+
+Không yêu cầu xác thực.
+
+**Phản hồi `200`:**
 ```json
-{"status": "ok"}
-```
-
-**Ví dụ curl**
-
-```bash
-curl http://127.0.0.1:8000/api/health
+{ "status": "ok" }
 ```
 
 ---
 
-### `GET /api/detections`
+### Dữ Liệu Phát Hiện
 
-Chạy engine so khớp và tính điểm trên đồ thị trong bộ nhớ, sau đó trả về danh sách các phát hiện đã được xếp hạng. Đồ thị được xây dựng một lần khi ứng dụng khởi động; endpoint này chạy lại engine mỗi lần được gọi với ngưỡng được yêu cầu.
+Tất cả các endpoint dữ liệu yêu cầu ít nhất vai trò `viewer`.
 
-**Tham số truy vấn**
+#### `GET /api/detections`
+
+Trả về các phát hiện được xếp hạng từ nguồn log hiện tại. Danh sách phát hiện được tính toán một lần khi khởi động
+và được lọc theo từng yêu cầu.
+
+**Tham số truy vấn:**
 
 | Tham số | Kiểu | Mặc định | Mô tả |
-|---------|------|----------|-------|
-| `min_proximity` | float | `0.30` | Tỷ lệ proximity tối thiểu (0.0–1.0). Chỉ trả về các phát hiện có `proximity >= min_proximity`. |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Điểm proximity tối thiểu (0.0–1.0); lọc danh sách được tính toán trước |
 
-**Phản hồi** `200 OK` — Mảng JSON gồm các đối tượng Detection, được xếp hạng theo proximity giảm dần → severity giảm dần → sự kiện khớp gần đây nhất trước.
+**Vai trò yêu cầu:** `viewer`
 
-**Các trường của đối tượng Detection** (các trường riêng tư bắt đầu bằng `_` được loại bỏ trước khi tuần tự hóa):
-
-| Trường | Kiểu | Mô tả |
-|--------|------|-------|
-| `scenario_id` | string | ví dụ: `"SCEN-2026-001"` |
-| `name` | string | Tên kịch bản |
-| `severity` | string | `"LOW"`, `"MEDIUM"`, `"HIGH"`, hoặc `"CRITICAL"` |
-| `proximity` | float | Tiền tố đã khớp / tổng số bước, làm tròn đến 4 chữ số thập phân. ví dụ: `1.0`, `0.75`, `0.6` |
-| `matched_steps` | mảng MatchedStep | Các bước đã được thỏa mãn, theo thứ tự |
-| `missing_steps` | mảng MissingStep | Các bước chưa được thỏa mãn |
-| `affected_hosts` | mảng string | Tên máy chủ duy nhất đã được sắp xếp của các phần tử khớp |
-| `affected_zones` | mảng string | Các giá trị zone duy nhất đã được sắp xếp của các phần tử khớp |
-| `hunting_queries` | mảng HuntingQuery | Các truy vấn KQL và/hoặc Sigma từ kịch bản |
-
-**Đối tượng MatchedStep**
+**Phản hồi `200`** — mảng các đối tượng phát hiện:
 
 | Trường | Kiểu | Mô tả |
-|--------|------|-------|
-| `step_id` | int | Số thứ tự bước (bắt đầu từ 1) |
-| `name` | string | Tên bước từ tệp YAML kịch bản |
-| `element_id` | string | ID node đồ thị hoặc ID hành vi tổng hợp |
-| `host` | string hoặc null | Tên máy chủ của phần tử khớp |
-| `timestamp` | string hoặc null | Dấu thời gian ISO-8601 của phần tử khớp |
+|---|---|---|
+| `scenario_id` | `str` | ví dụ: `"SCEN-WIN-001"` |
+| `scenario_name` | `str` | Tên dễ đọc |
+| `severity` | `str` | `"LOW"` / `"MEDIUM"` / `"HIGH"` / `"CRITICAL"` |
+| `proximity` | `float` | `round(matched / total, 4)` |
+| `matched_steps` | `int` | Các bước tiền tố liên tiếp đã khớp |
+| `total_steps` | `int` | Tổng số bước trong kịch bản |
+| `affected_hosts` | `list[str]` | Các tên máy chủ trong chuỗi đã khớp |
+| `chain` | `list` | Các nút đồ thị đã khớp có thứ tự |
 
-**Đối tượng MissingStep**
+Các trường phát hiện riêng tư (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) bị loại bỏ
+bởi `_public()` và không bao giờ xuất hiện trong phản hồi.
+
+#### `GET /api/scenarios`
+
+Liệt kê tất cả các kịch bản đã nạp.
+
+**Vai trò yêu cầu:** `viewer`
+
+**Phản hồi `200`** — mảng:
 
 | Trường | Kiểu | Mô tả |
-|--------|------|-------|
-| `step_id` | int | Số thứ tự bước |
-| `name` | string | Tên bước |
+|---|---|---|
+| `scenario_id` | `str` | ví dụ: `"SCEN-WIN-001"` |
+| `name` | `str` | Tên kịch bản |
+| `severity` | `str` | Giá trị severity |
+| `steps` | `int` | Tổng số bước |
+| `mitre` | `list` | Mảng các đối tượng `{tactic, technique}` |
 
-**Đối tượng HuntingQuery**
+#### `GET /api/topology`
+
+Trả về thông tin zone và asset từ tầng topology.
+
+**Vai trò yêu cầu:** `viewer`
+
+**Phản hồi `200`:**
 
 | Trường | Kiểu | Mô tả |
-|--------|------|-------|
-| `engine` | string | `"KQL"` hoặc `"Sigma"` |
-| `query` | string hoặc null | Nội dung truy vấn nội tuyến |
-| `query_path` | string hoặc null | Đường dẫn đến tệp truy vấn (thay thế cho nội dung nội tuyến) |
+|---|---|---|
+| `zones` | `list[str]` | Tất cả các giá trị enum Zone có trong topology |
+| `assets` | `list` | Các đối tượng asset được tuần tự hóa từ `topology.assets` |
 
-**Ví dụ phản hồi** (từ `sample_data/acceptance/demo_multi_os.jsonl` với ngưỡng mặc định):
+#### `GET /api/metrics`
 
+Trả về các chỉ số đánh giá nền tảng (độ phủ MITRE, tỷ lệ FP, khả năng phát hiện theo kịch bản).
+
+**Vai trò yêu cầu:** `admin`
+
+**Phản hồi `200`:** đối tượng metrics (hình dạng phụ thuộc vào `augur.api.metrics_endpoint.platform_metrics`).
+
+---
+
+### Xác Thực — `/api/auth`
+
+#### `POST /api/auth/login`
+
+Xác thực người dùng và tạo phiên.
+
+**CSRF:** không yêu cầu (thiết lập phiên phát hành token).
+
+**Yêu cầu:** `application/x-www-form-urlencoded`
+
+| Trường | Mô tả |
+|---|---|
+| `username` | Tên tài khoản |
+| `password` | Mật khẩu tài khoản |
+
+**Phản hồi `200`:**
 ```json
-[
-  {
-    "scenario_id": "SCEN-2026-001",
-    "name": "Credential Theft via Malicious DLL Injection and LSASS Access",
-    "severity": "CRITICAL",
-    "proximity": 1.0,
-    "matched_steps": [
-      {
-        "step_id": 1,
-        "name": "Suspicious_Process_Spawn",
-        "element_id": "p1",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:00+00:00"
-      },
-      {
-        "step_id": 2,
-        "name": "Child_Process_From_Dropper",
-        "element_id": "p2",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:10+00:00"
-      },
-      {
-        "step_id": 3,
-        "name": "Malicious_DLL_Load",
-        "element_id": "p2|C:\\Users\\alice\\AppData\\Local\\Temp\\evil.dll|0",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:30+00:00"
-      },
-      {
-        "step_id": 4,
-        "name": "API_Hooking",
-        "element_id": "p2|C:\\Users\\alice\\AppData\\Local\\Temp\\evil2.dll|1",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:01:00+00:00"
-      },
-      {
-        "step_id": 5,
-        "name": "LSASS_Memory_Access",
-        "element_id": "p2|EXH|0",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:02:00+00:00"
-      }
-    ],
-    "missing_steps": [],
-    "affected_hosts": ["HR_User_PC"],
-    "affected_zones": ["User_Endpoint"],
-    "hunting_queries": [
-      {
-        "engine": "KQL",
-        "query": "DeviceProcessEvents | where FileName in~ ('rundll32.exe','regsvr32.exe') ...",
-        "query_path": null
-      },
-      {
-        "engine": "Sigma",
-        "query": "title: LSASS Access via Injected DLL\ndetection:\n  ...",
-        "query_path": null
-      }
-    ]
-  },
-  {
-    "scenario_id": "SCEN-2026-009",
-    "name": "Ransomware Staging via Shadow Copy Deletion and Mass File Rename",
-    "severity": "CRITICAL",
-    "proximity": 0.75,
-    "matched_steps": [
-      {"step_id": 1, "name": "Shadow_Copy_Delete_Command", "element_id": "r1", "host": "File_Server_01", "timestamp": "2026-05-01T11:00:00+00:00"},
-      {"step_id": 2, "name": "Shadow_Copy_Delete_Behavior", "element_id": "r1|EXH|0", "host": "File_Server_01", "timestamp": "2026-05-01T11:00:20+00:00"},
-      {"step_id": 3, "name": "Mass_File_Rename", "element_id": "r1|EXH|1", "host": "File_Server_01", "timestamp": "2026-05-01T11:02:00+00:00"}
-    ],
-    "missing_steps": [
-      {"step_id": 4, "name": "Ransom_Note_Drop"}
-    ],
-    "affected_hosts": ["File_Server_01"],
-    "affected_zones": ["Internal_Server"],
-    "hunting_queries": [
-      {
-        "engine": "KQL",
-        "query": "DeviceProcessEvents | where FileName == 'vssadmin.exe' ...",
-        "query_path": null
-      }
-    ]
-  }
-]
+{ "user": "alice", "role": "analyst", "csrf_token": "<token>" }
+```
+Đặt cookie `fs_session`.
+
+**Phản hồi lỗi:**
+- `401 Unauthorized` — thông tin xác thực không hợp lệ
+- `429 Too Many Requests` — khóa giới hạn tốc độ đang hoạt động cho tên người dùng này
+
+#### `POST /api/auth/logout`
+
+Kết thúc phiên hiện tại và xóa cookie phiên.
+
+**CSRF:** bắt buộc (tiêu đề `X-CSRF-Token`).
+**Vai trò yêu cầu:** bất kỳ người dùng đã xác thực nào.
+
+**Phản hồi `200`:** `{ "ok": true }`
+
+#### `GET /api/auth/me`
+
+Trả về danh tính của người dùng đã xác thực.
+
+**Vai trò yêu cầu:** bất kỳ người dùng đã xác thực nào.
+
+**Phản hồi `200`:**
+```json
+{ "id": 1, "username": "alice", "role": "analyst" }
 ```
 
-**Ví dụ curl**
+#### `POST /api/auth/change-password`
 
-```bash
-# Ngưỡng mặc định (0.30)
-curl "http://127.0.0.1:8000/api/detections"
+Thay đổi mật khẩu của người dùng đã xác thực. Thu hồi tất cả các phiên khác của người dùng đó khi thành công.
 
-# Hạ ngưỡng để xem các tín hiệu yếu
-curl "http://127.0.0.1:8000/api/detections?min_proximity=0.10"
+**CSRF:** bắt buộc.
+**Vai trò yêu cầu:** bất kỳ người dùng đã xác thực nào.
 
-# Chỉ các kết quả khớp có độ tin cậy cao
-curl "http://127.0.0.1:8000/api/detections?min_proximity=0.80"
-```
-
----
-
-### `GET /api/scenarios`
-
-Trả về metadata của thư viện kịch bản đã nạp. Không chạy engine.
-
-**Phản hồi** `200 OK` — Mảng JSON gồm các đối tượng tóm tắt kịch bản.
+**Phần thân yêu cầu (JSON):**
 
 | Trường | Kiểu | Mô tả |
-|--------|------|-------|
-| `scenario_id` | string | ví dụ: `"SCEN-2026-001"` |
-| `name` | string | Tên kịch bản |
-| `severity` | string | `"LOW"`, `"MEDIUM"`, `"HIGH"`, hoặc `"CRITICAL"` |
-| `steps` | int | Tổng số bước |
-| `mitre` | mảng | Danh sách các đối tượng `{"tactic": "...", "technique": "..."}` |
+|---|---|---|
+| `current_password` | `str` | Phải khớp với mật khẩu hiện tại |
+| `new_password` | `str` | Mật khẩu mới (phải qua kiểm tra chính sách) |
 
-**Ví dụ phản hồi** (một phần):
+**Phản hồi `200`:** `{ "ok": true }`
 
+**Phản hồi lỗi:**
+- `401 Unauthorized` — `current_password` không chính xác
+
+#### `GET /api/auth/sessions`
+
+Liệt kê tất cả các phiên đang hoạt động của người dùng đã xác thực.
+
+**Vai trò yêu cầu:** bất kỳ người dùng đã xác thực nào.
+
+**Phản hồi `200`** — mảng:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `str` | ID phiên |
+| `created_at` | `str` | Timestamp ISO |
+| `last_seen` | `str` | Timestamp ISO |
+| `expires_at` | `str` | Timestamp ISO |
+| `current` | `bool` | Liệu đây có phải là phiên đang hoạt động của người gọi không |
+
+#### `DELETE /api/auth/sessions/{sid}`
+
+Thu hồi một phiên cụ thể thuộc về người dùng đã xác thực.
+
+**CSRF:** bắt buộc.
+**Vai trò yêu cầu:** bất kỳ người dùng đã xác thực nào (chỉ có thể thu hồi phiên của chính họ).
+
+**Phản hồi `200`:** `{ "ok": true }`
+
+**Phản hồi lỗi:**
+- `404 Not Found` — phiên không tồn tại hoặc thuộc về người dùng khác
+
+---
+
+### Quản Lý Người Dùng — `/api/users`
+
+Tất cả các endpoint quản lý người dùng yêu cầu vai trò `admin` và CSRF cho các thao tác thay đổi trạng thái.
+
+#### `GET /api/users`
+
+Liệt kê tất cả các tài khoản người dùng.
+
+**Vai trò yêu cầu:** `admin`
+
+**Phản hồi `200`** — mảng các đối tượng người dùng:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `int` | ID người dùng nội bộ |
+| `username` | `str` | Tên đăng nhập |
+| `role` | `str` | `"viewer"` / `"analyst"` / `"admin"` |
+| `disabled` | `bool` | Liệu tài khoản có bị vô hiệu hóa không |
+| `created_at` | `str` | Timestamp ISO |
+| `updated_at` | `str` | Timestamp ISO |
+
+#### `POST /api/users`
+
+Tạo tài khoản người dùng mới.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `username` | `str` | Ít nhất 1 ký tự |
+| `password` | `str` | Phải qua chính sách mật khẩu |
+| `role` | `str` | `"viewer"` / `"analyst"` / `"admin"` |
+
+**Phản hồi `201`:** đối tượng người dùng đã được tạo (cùng hình dạng như mục danh sách ở trên).
+
+**Phản hồi lỗi:**
+- `409 Conflict` — tên người dùng đã tồn tại
+- `422 Unprocessable Entity` — vai trò không hợp lệ hoặc vi phạm chính sách mật khẩu
+
+#### `PATCH /api/users/{uid}`
+
+Cập nhật vai trò hoặc trạng thái vô hiệu hóa của người dùng.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phần thân yêu cầu (JSON, tất cả trường đều tùy chọn):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `role` | `str \| null` | Vai trò mới cần gán |
+| `disabled` | `bool \| null` | `true` để vô hiệu hóa (thu hồi ngay lập tức tất cả các phiên) |
+
+**Phản hồi `200`:** đối tượng người dùng đã được cập nhật.
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có người dùng với ID đó
+- `409 Conflict` — thao tác sẽ xóa admin cuối cùng
+
+#### `POST /api/users/{uid}/reset-password`
+
+Đặt lại mật khẩu phía admin cho bất kỳ người dùng nào. Thu hồi tất cả các phiên của người dùng đó khi thành công.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `password` | `str` | Mật khẩu mới (phải qua kiểm tra chính sách) |
+
+**Phản hồi `200`:** `{ "ok": true }`
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có người dùng với ID đó
+
+#### `DELETE /api/users/{uid}`
+
+Xóa vĩnh viễn tài khoản người dùng.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phản hồi `200`:** `{ "ok": true }`
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có người dùng với ID đó
+- `409 Conflict` — không thể xóa admin cuối cùng
+
+#### `POST /api/users/{uid}/revoke-sessions`
+
+Thu hồi tất cả các phiên của người dùng được chỉ định (ví dụ: sau khi nghi ngờ bị xâm phạm).
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phản hồi `200`:** `{ "ok": true }`
+
+---
+
+### Nhật Ký Kiểm Toán — `/api/audit`
+
+#### `GET /api/audit`
+
+Trả về các sự kiện kiểm toán xác thực và quản trị gần đây.
+
+**Vai trò yêu cầu:** `admin`
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Ràng buộc |
+|---|---|---|---|
+| `limit` | `int` | `100` | 1–1000 |
+
+**Phản hồi `200`:** mảng các bản ghi sự kiện kiểm toán (hình dạng từ `AuthState.events.recent()`).
+
+---
+
+### Kịch Bản Tạo Sinh — `/api/generate`, `/api/candidates`
+
+Module tạo sinh là tính năng tùy chọn (`[ai]` extra; yêu cầu `AUGUR_ANTHROPIC_API_KEY`).
+LLM (`claude-opus-4-8`) đề xuất các kịch bản ứng viên; một bộ kiểm tra bảo vệ tất định
+(xác thực schema → loại trùng → kiểm tra FP → kiểm tra khả năng phát hiện) và cổng phê duyệt
+bắt buộc của con người kiểm soát những gì vào thư viện. Không có gì được thăng cấp tự động.
+
+#### `POST /api/generate`
+
+Yêu cầu LLM tạo ra các kịch bản ứng viên. Phụ thuộc vào giới hạn tốc độ theo admin.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `seed` | `str \| null` | `null` | ID kịch bản gốc để biến đổi từ đó |
+| `category` | `str \| null` | `null` | Tên thư mục tactic (chữ thường alphanum + `_`) |
+| `technique` | `str \| null` | `null` | Gợi ý chuỗi kỹ thuật MITRE |
+| `n` | `int` | `5` | Số ứng viên được yêu cầu (bị giới hạn bởi `AUGUR_AI_MAX_N`) |
+| `axes` | `list[str]` | `[]` | Các trục biến đổi để hướng dẫn tạo sinh |
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `requested` | `int` | Số ứng viên được yêu cầu |
+| `passed` | `int` | Ứng viên đã qua bộ kiểm tra bảo vệ |
+| `candidates` | `list` | Kết quả theo ứng viên: `scenario_id`, `passed`, `reject_stage`, `reason`, `plausibility`, `notes` |
+
+**Phản hồi lỗi:**
+- `429 Too Many Requests` — đạt giới hạn tốc độ tạo sinh theo admin
+
+#### `GET /api/candidates`
+
+Liệt kê tất cả các kịch bản ứng viên.
+
+**Vai trò yêu cầu:** `analyst`
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `status` | `str \| null` | Lọc theo trạng thái: `pending` / `approved` / `rejected` |
+
+**Phản hồi `200`** — mảng các đối tượng ứng viên:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `str` | UUID ứng viên |
+| `scenario_id` | `str` | ID kịch bản được đề xuất |
+| `category` | `str` | Thư mục tactic |
+| `status` | `str` | `"pending"` / `"approved"` / `"rejected"` |
+| `plausibility` | `float \| null` | Điểm plausibility do LLM đánh giá |
+| `seed_id` | `str \| null` | ID kịch bản nguồn nếu được biến đổi |
+| `mutation_axes` | `list` | Các trục được sử dụng trong quá trình tạo sinh |
+| `created_by` | `str` | Tên người dùng đã kích hoạt tạo sinh |
+| `created_at` | `str` | Timestamp ISO |
+| `reviewed_by` | `str \| null` | Tên người dùng đã phê duyệt/từ chối |
+| `reviewed_at` | `str \| null` | Timestamp ISO của lần xem xét |
+| `yaml` | `str` | Văn bản YAML kịch bản đầy đủ |
+| `gauntlet_report` | `dict \| null` | Kết quả đánh giá bộ kiểm tra bảo vệ |
+
+#### `POST /api/candidates/{cid}/approve`
+
+Thăng cấp một ứng viên `pending` vào thư viện kịch bản trực tiếp. YAML ứng viên được xác thực lại
+trước khi được ghi vào `scenarios/<category>/<scenario_id>.yaml`. Thất bại đóng nếu tệp đã
+tồn tại trên đĩa.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phản hồi `200`:**
 ```json
-[
-  {
-    "scenario_id": "SCEN-2026-001",
-    "name": "Credential Theft via Malicious DLL Injection and LSASS Access",
-    "severity": "CRITICAL",
-    "steps": 5,
-    "mitre": [
-      {"tactic": "TA0003", "technique": "T1574"},
-      {"tactic": "TA0006", "technique": "T1003"}
-    ]
-  },
-  {
-    "scenario_id": "SCEN-2026-009",
-    "name": "Ransomware Staging via Shadow Copy Deletion and Mass File Rename",
-    "severity": "CRITICAL",
-    "steps": 4,
-    "mitre": [
-      {"tactic": "TA0040", "technique": "T1490"}
-    ]
-  }
-]
+{ "status": "approved", "scenario_id": "SCEN-WIN-042", "path": "scenarios/..." }
 ```
 
-**Ví dụ curl**
+**Phản hồi lỗi:**
+- `404 Not Found` — không tìm thấy ứng viên
+- `409 Conflict` — ứng viên không phải `pending`, hoặc tệp với ID đó đã tồn tại trên đĩa
+- `422 Unprocessable Entity` — YAML không còn qua xác thực schema
 
-```bash
-curl http://127.0.0.1:8000/api/scenarios
-```
+#### `POST /api/candidates/{cid}/reject`
 
----
+Đánh dấu một ứng viên `pending` là bị từ chối.
 
-### `GET /api/topology`
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
 
-Trả về topology tiêu chuẩn (các zone và tài sản). Không chạy engine.
+**Phần thân yêu cầu (JSON):**
 
-**Phản hồi** `200 OK`
+| Trường | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `reason` | `str` | `""` | Lý do từ chối dạng văn bản tự do |
 
+**Phản hồi `200`:**
 ```json
-{
-  "zones": ["DMZ", "Internal_Server", "User_Endpoint", "Cloud_SaaS", "Active_Directory"],
-  "assets": [
-    {
-      "hostname": "Web_Server_01",
-      "zone": "DMZ",
-      "criticality": "HIGH",
-      "os": "Windows Server 2022",
-      "ip": "10.0.1.10",
-      "role": "public web server"
-    }
-  ]
-}
+{ "status": "rejected", "scenario_id": "SCEN-WIN-042" }
 ```
 
-**Ví dụ curl**
-
-```bash
-curl http://127.0.0.1:8000/api/topology
-```
+**Phản hồi lỗi:**
+- `404 Not Found` — không tìm thấy ứng viên
 
 ---
 
-## Dashboard tĩnh
+### Cảnh Báo — `/api/alerts`
 
-Dashboard vanilla-JS được phục vụ từ `src/augur/web/` thông qua mount `StaticFiles(html=True)` của FastAPI tại `/`. Khi truy cập `http://127.0.0.1:8000`, tệp `index.html` sẽ được nạp, tiếp đó nạp `app.js`.
+Cảnh báo là các đối tượng trạng thái theo dõi các phát hiện kịch bản qua các chu kỳ quét. Các dải proximity:
+`WATCH` (≥ 0.6), `HIGH` (≥ 0.8), `CONFIRMED` (= 1.0). Mỗi lần vượt dải kích hoạt một
+thông báo gửi-một-lần qua các sink được cấu hình. Một monitor nền tự trị chạy các chu kỳ quét
+tự động khi `AUGUR_MONITOR_ENABLED=true`.
 
-`app.js` gọi `/api/detections?min_proximity=<slider_value>` khi tải trang và mỗi khi thanh trượt min-proximity thay đổi. Mỗi phát hiện được hiển thị dạng thẻ bao gồm:
+#### `GET /api/alerts`
 
-- Huy hiệu severity và tên kịch bản
-- Thanh proximity (dạng phần trăm)
-- Danh sách bước có thể mở rộng (dấu kiểm xanh = đã khớp, vòng tròn xám = còn thiếu) kèm tên máy chủ và dấu thời gian cho từng bước
-- Nút sao chép các truy vấn hunting KQL/Sigma
+Liệt kê cảnh báo với các bộ lọc tùy chọn.
 
-Không cần bước build, không cần bundler, không cần node_modules.
+**Vai trò yêu cầu:** `analyst`
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `state` | `str \| null` | Lọc theo trạng thái: `open` / `acknowledged` |
+| `severity` | `str \| null` | Lọc theo severity: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+
+**Phản hồi `200`** — mảng các đối tượng cảnh báo:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `str` | UUID cảnh báo |
+| `scenario_id` | `str` | ID kịch bản đã khớp |
+| `scenario_name` | `str` | Tên kịch bản |
+| `severity` | `str` | Severity của kịch bản đã khớp |
+| `affected_hosts` | `list[str]` | Các máy chủ trong chuỗi phát hiện |
+| `proximity` | `float` | Điểm proximity mới nhất |
+| `band` | `str` | Dải proximity hiện tại: `WATCH` / `HIGH` / `CONFIRMED` |
+| `state` | `str` | `"open"` / `"acknowledged"` |
+| `first_seen` | `str` | Timestamp ISO của lần phát hiện đầu tiên |
+| `last_seen` | `str` | Timestamp ISO của lần quét gần nhất |
+| `count` | `int` | Số chu kỳ quét mà cảnh báo này được kích hoạt |
+| `notified_band` | `str \| null` | Dải cao nhất mà thông báo đã được gửi |
+| `created_at` | `str` | Timestamp ISO |
+| `detection` | `dict` | Snapshot phát hiện gần nhất |
+
+#### `GET /api/alerts/summary`
+
+Trả về số lượng cảnh báo tổng hợp theo dải và trạng thái.
+
+**Vai trò yêu cầu:** `analyst`
+
+**Phản hồi `200`:** đối tượng tóm tắt (hình dạng từ `AlertStore.summary()`).
+
+#### `GET /api/alerts/{aid}`
+
+Trả về một cảnh báo duy nhất cùng với lịch sử sự kiện đầy đủ của nó.
+
+**Vai trò yêu cầu:** `analyst`
+
+**Phản hồi `200`:** đối tượng cảnh báo (cùng trường như mục danh sách) cộng thêm:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `events` | `list` | Nhật ký sự kiện theo thứ tự thời gian: `{ts, actor, event, detail}` |
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có cảnh báo với ID đó
+
+#### `POST /api/alerts/{aid}/ack`
+
+Xác nhận một cảnh báo đang mở.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `analyst`.
+
+**Phản hồi `200`:**
+```json
+{ "status": "acknowledged", "id": "<aid>" }
+```
+
+**Phản hồi lỗi:**
+- `404 Not Found` — không có cảnh báo với ID đó
+
+#### `GET /api/alerts/config`
+
+Trả về cấu hình cảnh báo hiện tại.
+
+**Vai trò yêu cầu:** `admin`
+
+**Phản hồi `200`:** đối tượng cấu hình khớp với schema `_ConfigBody` (xem PUT bên dưới).
+
+#### `PUT /api/alerts/config`
+
+Thay thế cấu hình cảnh báo.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phần thân yêu cầu (JSON):**
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `min_proximity` | `float` | có | — | Proximity tối thiểu để tạo cảnh báo (0.0–1.0) |
+| `auto_resolve_cycles` | `int` | không | `0` | Số chu kỳ quét vắng mặt trước khi tự đóng; `0` vô hiệu hóa |
+| `rules` | `list` | không | `[]` | Các quy tắc lọc: mỗi quy tắc có `{min_severity?, min_proximity?, sinks?}` |
+| `sinks` | `dict` | không | `{}` | Cấu hình sink (Slack, Webhook, Jira, CortexXsoar) |
+
+Xác thực quy tắc: mỗi `min_severity` phải là một trong `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` hoặc null;
+`min_proximity` phải trong `[0.0, 1.0]` hoặc null; `sinks` phải là một danh sách.
+
+**Phản hồi `200`:** `{ "status": "ok" }`
+
+#### `POST /api/alerts/scan`
+
+Kích hoạt thủ công một chu kỳ quét đối với nguồn log được cấu hình. Kết quả tương đương với những gì
+monitor tự trị sẽ tính toán trong chu kỳ tiếp theo theo lịch trình.
+
+**CSRF:** bắt buộc. **Vai trò yêu cầu:** `admin`.
+
+**Phản hồi `200`:** số lượng kết quả quét (hình dạng từ `run_scan`): bao gồm `created`, `notified`, và
+các số liệu thống kê chu kỳ khác.
 
 ---
 
-## Khởi động ứng dụng và đường dẫn log
+## Biến Môi Trường
 
-`create_app(log_paths=None)` trong `api/app.py`:
+Các biến môi trường chính ảnh hưởng đến hành vi API:
 
-- Nếu `log_paths` không được cung cấp, hàm đọc biến môi trường `AUGUR_LOGS`, mặc định là `"sample_data/acceptance/demo_multi_os.jsonl"`.
-- Đồ thị được xây dựng một lần khi khởi động (`build_backend(log_paths, topology)`). Các lần gọi `/api/detections` tiếp theo sẽ chạy lại engine trên cùng đồ thị đó.
-- Để nạp các tệp log khác, khởi động lại server với `--logs` trên CLI hoặc đặt `AUGUR_LOGS`.
+| Biến | Mô tả |
+|---|---|
+| `AUGUR_LOGS` | Đường dẫn đến nguồn log JSONL được nạp khi khởi động (mặc định: `sample_data/corpus/enterprise_day.jsonl`) |
+| `AUGUR_SECRET_KEY` | Khóa ký phiên; phải được đặt trong môi trường production (thất bại đóng nếu vắng mặt) |
+| `AUGUR_ADMIN_USER` / `AUGUR_ADMIN_PASSWORD` | Khởi tạo tài khoản admin ban đầu |
+| `AUGUR_COOKIE_SECURE` | Đặt thành `true` để bật cờ `Secure` trên cookie phiên (production) |
+| `AUGUR_BACKEND` | Đặt thành `neo4j` để sử dụng backend đồ thị Neo4j thay vì NetworkX |
+| `AUGUR_MONITOR_ENABLED` | Đặt thành `true` để bật monitor cảnh báo nền tự trị |
+| `AUGUR_SCAN_WINDOW_SECONDS` | Cửa sổ trượt cho quét cảnh báo (giây; `0` hoặc không đặt = toàn bộ nguồn) |
+| `AUGUR_ANTHROPIC_API_KEY` | Bắt buộc cho module tạo sinh (`[ai]` extra) |
+| `AUGUR_AI_MAX_N` | Số ứng viên tối đa mỗi yêu cầu tạo sinh |
 
-**Ví dụ: nạp tệp log tùy chỉnh**
+---
 
-```bash
-uv run python -m augur.demo --logs /path/to/my_logs.jsonl
-# hoặc chế độ không có giao diện:
-uv run python -m augur.demo --logs /path/to/my_logs.jsonl --no-serve
-```
+## Xem Thêm
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — tổng quan hệ thống đầy đủ bao gồm các module auth và alerting
+- [DATA_MODEL.md](DATA_MODEL.md) — các trường đối tượng phát hiện và mô hình dữ liệu đồ thị
+- [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) — tài liệu tham khảo soạn thảo YAML kịch bản
+- [THREAT_MODEL.md](../en/THREAT_MODEL.md) — các thuộc tính bảo mật và ranh giới tin cậy

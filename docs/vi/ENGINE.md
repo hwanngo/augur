@@ -1,188 +1,237 @@
-[English](../en/ENGINE.md) | **Tiếng Việt**
+[Tiếng Anh](../en/ENGINE.md) | **Tiếng Việt**
 
-# Augur — Engine Khớp và Chấm Điểm
+# Augur — Tìm Hiểu Sâu về Detection Engine
 
-Tài liệu này đi sâu vào `engine/criteria.py`, `engine/matcher.py`, và `engine/scoring.py`. Nội dung bao gồm khái niệm phần tử được khớp, tất cả các toán tử tiêu chí, thuật toán tiền tố hợp lệ dài nhất từng bước, các bảo đảm tính xác định, công thức proximity kèm ví dụ minh họa, quy tắc xếp hạng, và dấu vết khớp true-positive của SCEN-2026-001.
-
-Liên quan: [ARCHITECTURE.vi.md](ARCHITECTURE.md) | [SCENARIO_FORMAT.vi.md](SCENARIO_FORMAT.md) | [DATA_MODEL.vi.md](DATA_MODEL.md)
+Tài liệu liên quan: [ARCHITECTURE.md](ARCHITECTURE.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [DATA_MODEL.md](DATA_MODEL.md)
 
 ---
 
-## Phần Tử Được Khớp
+## Tổng Quan
 
-Mỗi bước trong một scenario khớp đúng một *phần tử* đồ thị. Một phần tử là hoặc một node hoặc một cạnh, tùy thuộc vào loại bước. Cả hai đều hiển thị hai thuộc tính dẫn xuất được engine sử dụng: một `timestamp` và một `host` được phân giải.
+Detection engine của Augur trả lời một câu hỏi cho mỗi kịch bản: *"với đồ thị tri thức hiện tại, bao nhiêu phần của chuỗi tấn công này đã hiện diện?"* Nó thực hiện điều này bằng cách tìm tiền tố liên tiếp dài nhất của các bước kịch bản có thể được thỏa mãn bởi các phần tử trong đồ thị — tuân theo các ràng buộc không gian, thời gian và quan hệ host — rồi biểu thị kết quả dưới dạng điểm `proximity` từ 0.0 đến 1.0.
 
-| Loại bước | Cái gì khớp | Nguồn `timestamp` | Nguồn `host` |
-|-----------|------------|-------------------|--------------|
-| Bước Process | `ProcessNode` | `ProcessNode.timestamp` (timestamp sự kiện của bản ghi EID 1) | `backend.host_of(node.id)` qua cạnh `RUNS_ON` |
-| Bước File | `FileNode` | `FileNode.timestamp` (timestamp sự kiện của bản ghi EID 7) | `backend.host_of(node.id)` qua cạnh `LOADED` đến → tiến trình → `RUNS_ON` |
-| Bước Behavior | Cạnh `EXHIBITED` | `Edge.timestamp` | host của tiến trình nguồn của cạnh |
+Ba module triển khai engine:
 
-Một bước được coi là **behavior step** khi `matching_criteria` của nó chứa bất kỳ khóa behavior nào: `TargetProcess`, `GrantedAccess`, hoặc `Behavior_Markers`. Trong trường hợp này engine:
+| Module | Trách nhiệm |
+|--------|-------------|
+| `engine/criteria.py` | Các toán tử tiêu chí và các hàm vị từ node/edge |
+| `engine/matcher.py` | DFS tiền tố hợp lệ dài nhất (`match_scenario`) |
+| `engine/scoring.py` | Xây dựng phát hiện và xếp hạng (`build_detection`, `rank`) |
 
-1. Tìm các `ProcessNode` ứng viên có các thuộc tính node không phải behavior thỏa mãn các tiêu chí.
-2. Với mỗi tiến trình như vậy, duyệt qua các cạnh `EXHIBITED` và kiểm tra `attrs` của cạnh với các khóa behavior.
-3. Mỗi cặp `(process, EXHIBITED_edge)` khớp trở thành một `Candidate` với ID tổng hợp `{proc_id}|EXH|{i}`.
+`engine/runner.py::run_engine(backend, scenarios, min_proximity)` điều khiển vòng lặp ngoài: một lời gọi `match_scenario` cho mỗi kịch bản, một lời gọi `build_detection` cho bất kỳ kết quả khớp nào khác không, rồi `rank`.
 
 ---
 
-## Các Toán Tử Tiêu Chí (`engine/criteria.py`)
+## Các Toán Tử Tiêu Chí — `engine/criteria.py`
 
 ### `match_value(criterion, actual)`
 
-| Dạng tiêu chí | Ngữ nghĩa |
-|---------------|-----------|
-| Vô hướng theo nghĩa đen (`"lsass.exe"`, `false`, `42`) | `actual == criterion` |
-| `{"regex": "<pattern>"}` | `re.search(pattern, str(actual)) is not None` — regex được kiểm tra hợp lệ khi tải scenario |
-| `{"equals": value}` | `actual == value` |
+Mọi kiểm tra trường trong engine đều kết thúc tại `match_value`. Hàm này xử lý năm dạng:
+
+| Dạng tiêu chí | Quy tắc khớp |
+|---------------|-------------|
+| Scalar đơn thuần — `"lsass.exe"`, `false`, `42` | `actual == criterion` |
+| `{"regex": "<pattern>"}` | `re.search(pattern, str(actual)) is not None` — pattern được biên dịch và kiểm tra khi tải kịch bản |
+| `{"equals": value}` | `actual == value` — hữu ích khi giá trị là một dict literal |
 | `{"in": [v1, v2, ...]}` | `actual in [v1, v2, ...]` |
-| `{"exists": true/false}` | `(actual is not None) == bool(exists)` |
+| `{"exists": true/false}` | `(actual is not None) == bool(exists)` — kiểm tra sự có mặt/vắng mặt |
 
-### `PROCESS_KEY_MAP` — khóa tiêu chí → thuộc tính `ProcessNode`
+Một khóa dict tiêu chí không rõ (bất cứ thứ gì khác `regex`, `equals`, `in`, `exists`) ném ra `ValueError` khi đánh giá.
 
-| Khóa tiêu chí | Thuộc tính node | Mô tả |
-|---------------|----------------|-------|
-| `ProcessName` | `name` | Tên tệp của image tiến trình |
+### Bảng Ánh Xạ Khóa Tiêu Chí
+
+Các tiêu chí bước kịch bản sử dụng tên khóa thân thiện với miền mà engine ánh xạ sang các thuộc tính dataclass được lưu trong đồ thị.
+
+**Process nodes** (`PROCESS_KEY_MAP`):
+
+| Khóa tiêu chí | Thuộc tính `ProcessNode` | Nội dung điển hình |
+|---------------|------------------------|-------------------|
+| `ProcessName` | `name` | Tên tệp ảnh, ví dụ `"rundll32.exe"` |
 | `ProcessPath` | `path` | Đường dẫn thực thi đầy đủ |
-| `CommandLine` | `command_line` | Chuỗi command line đầy đủ |
-| `ParentProcessName` | `parent_process_name` | Tên tệp image của tiến trình cha |
-| `IntegrityLevel` | `integrity_level` | Ví dụ `High`, `System` |
-| `ProcessGuid` | `id` | ID node đồ thị nội bộ (= `process_guid` từ log) |
+| `CommandLine` | `command_line` | Chuỗi dòng lệnh đầy đủ |
+| `ParentProcessName` | `parent_process_name` | Tên tệp ảnh tiến trình cha |
+| `IntegrityLevel` | `integrity_level` | Ví dụ `"High"`, `"System"` |
+| `ProcessGuid` | `id` | ID node đồ thị nội bộ (= `process_guid` từ nhật ký) |
 
-### `FILE_KEY_MAP` — khóa tiêu chí → thuộc tính `FileNode`
+**File nodes** (`FILE_KEY_MAP`):
 
-| Khóa tiêu chí | Thuộc tính node | Mô tả |
-|---------------|----------------|-------|
-| `Extension` | `extension` | Viết thường, có dấu chấm đầu (ví dụ `.dll`) |
+| Khóa tiêu chí | Thuộc tính `FileNode` | Nội dung điển hình |
+|---------------|---------------------|-------------------|
+| `FileName` | `name` | Tên tệp không có đường dẫn |
+| `Path` | `path` | Đường dẫn tệp đầy đủ |
+| `Extension` | `extension` | Chữ thường, có dấu chấm, ví dụ `".dll"` |
 | `IsSigned` | `is_signed` | Boolean |
 | `IsInjected` | `is_injected` | Boolean |
 | `ApiHookingDetected` | `api_hooking_detected` | Boolean |
-| `FileName` | `name` | Tên tệp không kèm đường dẫn |
-| `Path` | `path` | Đường dẫn tệp đầy đủ |
-| `SignatureVendor` | `signature_vendor` | Ví dụ `Microsoft Windows` |
+| `SignatureVendor` | `signature_vendor` | Ví dụ `"Microsoft Windows"` |
 
-### `BEHAVIOR_KEYS` — khóa tiêu chí → thuộc tính cạnh `EXHIBITED`
+**Behavior edges** (`BEHAVIOR_KEYS`):
 
-| Khóa tiêu chí | Thuộc tính cạnh | Logic khớp |
-|---------------|----------------|-----------|
-| `TargetProcess` | `target` | `match_value(criterion, edge.attrs["target"])` |
-| `GrantedAccess` | `granted_access` | `match_value(criterion, edge.attrs["granted_access"])` |
-| `Behavior_Markers` | `behavior` | `edge.attrs["behavior"] in criterion` (kiểm tra thành viên danh sách) |
+Các khóa `TargetProcess`, `GrantedAccess`, và `Behavior_Markers` được xử lý đặc biệt. Sự hiện diện của chúng trong `matching_criteria` đánh dấu bước là một **bước behavior** (xem bên dưới).
 
-`is_behavior_step(criteria)` trả về `True` nếu có bất kỳ khóa `BEHAVIOR_KEYS` nào trong dict tiêu chí.
+| Khóa tiêu chí | Thuộc tính cạnh `EXHIBITED` | Quy tắc khớp |
+|---------------|--------------------------|-------------|
+| `TargetProcess` | `attrs["target"]` | `match_value(criterion, attrs["target"])` |
+| `GrantedAccess` | `attrs["granted_access"]` | `match_value(criterion, attrs["granted_access"])` |
+| `Behavior_Markers` | `attrs["behavior"]` | `attrs["behavior"] in criterion` — criterion phải là một list |
 
 ### `node_matches(node, criteria)`
 
-Duyệt qua tất cả các khóa tiêu chí trừ `Node_Type` và các khóa behavior. Với mỗi khóa, tra cứu trong key map thích hợp, đọc thuộc tính node, và gọi `match_value`. Trả về `False` khi thất bại đầu tiên; `True` nếu tất cả đều vượt qua. Các khóa không tìm thấy trong key map khiến node thất bại (trả về `False`).
+Lặp qua tất cả các khóa trong dict criteria, bỏ qua `Node_Type` và ba khóa behavior. Với mỗi khóa còn lại:
+
+1. Tra cứu khóa trong bảng ánh xạ phù hợp (`PROCESS_KEY_MAP` hoặc `FILE_KEY_MAP`).
+2. Nếu khóa không có trong bảng, trả về `False` ngay lập tức.
+3. Đọc `getattr(node, attr, None)` và gọi `match_value(criterion, actual)`.
+4. Trả về `False` khi tiêu chí đầu tiên thất bại; `True` nếu tất cả đều vượt qua.
+
+`node_matches_nonbehavior` là một alias của `node_matches` được dùng trong đường bước behavior để làm rõ ý định: chỉ phần tiêu chí không phải behavior được kiểm tra so với process node; các khóa behavior được kiểm tra riêng so với cạnh EXHIBITED.
 
 ---
 
-## Thuật Toán Tiền Tố Hợp Lệ Dài Nhất
+## Các Phần Tử Được Khớp và Loại Bước
 
-Được triển khai trong `engine/matcher.py::match_scenario(scenario, backend)`.
+Mỗi bước kịch bản xác định chính xác một *phần tử* đồ thị — là một node hoặc một cạnh. Engine phân biệt hai loại bước:
 
-### Các cổng áp dụng tại mỗi bước
+**Bước không phải behavior** (`is_behavior_step(criteria) == False`):
 
-Đối với bước 1 (bước neo):
-- **Cổng loại node:** `find_nodes(node_type, predicate)` — chỉ các node thuộc loại đúng.
-- **Cổng tiêu chí:** `node_matches(node, criteria)` — tất cả tiêu chí không phải behavior phải vượt qua.
-- **Cổng không gian:** `_spatial_ok(host, spatial_constraints)`:
-  - `host` không được là `None` và `host.zone` không được là `Zone.Unknown`.
-  - `host.zone.value` phải nằm trong `spatial_constraints.applicable_zones`.
-  - Nếu `critical_assets_only=True`, `host.criticality` phải bằng `Criticality.CRITICAL`.
+- Khớp một `ProcessNode` (khi `Node_Type = "Process"`) hoặc một `FileNode` (`Node_Type = "File"`).
+- Timestamp ứng viên: trường `timestamp` của node (được đặt tại thời điểm xây dựng đồ thị từ timestamp sự kiện).
+- Host ứng viên: `backend.host_of(node.id)`.
 
-Đối với các bước 2..N (mở rộng chuỗi):
-- Cả ba cổng trên đều áp dụng cho phần tử ứng viên.
-- **Cổng thời gian:** `_temporal_ok(prev_ts, cand_ts, step)`:
-  - `cand_ts >= prev_ts` (thứ tự tiến nghiêm ngặt).
-  - `prev_ts + min_delta <= cand_ts <= prev_ts + max_delta`.
-- **Cổng phạm vi liên kết:** `_link_ok(prev_candidate, cand, scope)`:
-  - `same_host`: `prev.host.hostname.lower() == cand.host.hostname.lower()`.
-  - `cross_host`: hostname khác nhau.
-  - `any`: không có ràng buộc.
+**Bước behavior** (`is_behavior_step(criteria) == True`):
 
-### Thuật toán từng bước
-
-```
-1. Pre-compute candidate sets:
-   cands[step_id] = _find_candidates(scenario, step, backend)
-   for each step in scenario.
-
-   _find_candidates applies the spatial gate and returns candidates
-   sorted by (timestamp, element_id).
-
-2. If cands[step 1] is empty → return (0, []).
-
-3. For each anchor in cands[step 1]:
-   Call extend(idx=1, prev=anchor, chain=[anchor])
-
-4. extend(idx, prev, chain):
-   a. If len(chain) > best[0]: best = (len(chain), copy(chain))
-   b. If idx >= len(steps): return
-   c. For each cand in cands[steps[idx].step_id]:
-      - if not _temporal_ok(prev.timestamp, cand.timestamp, steps[idx]): skip
-      - if not _link_ok(prev, cand, steps[idx].temporal_link.link_scope): skip
-      - chain.append(cand)
-      - extend(idx+1, cand, chain)   # recurse
-      - chain.pop()
-
-5. Return best = (matched_len, chain).
-```
-
-**Thuộc tính chính:** `best` được cập nhật bên trong đệ quy ở mỗi độ sâu, không chỉ ở các lá. Điều này có nghĩa là nếu bước 3 khớp nhưng bước 4 không khớp (với bất kỳ ứng viên nào), hàm báo cáo đúng độ dài 3 thay vì 0.
-
-**Các sự kiện không liên quan ở giữa được cho phép.** Thuật toán là tìm kiếm chuỗi con, không phải tìm kiếm cửa sổ liên tục. Các sự kiện trên cùng host giữa hai bước được khớp không phá vỡ chuỗi.
+- Khớp một cạnh tự vòng `EXHIBITED` trên một process node.
+- Engine trước tiên tìm các `ProcessNode` có thuộc tính không phải behavior thỏa mãn criteria, sau đó với mỗi tiến trình như vậy, lặp qua các cạnh `EXHIBITED` của nó và kiểm tra các thuộc tính behavior.
+- Mỗi cặp `(process, EXHIBITED_edge)` khớp trở thành một `Candidate` với ID tổng hợp `{proc_id}|EXH|{i}` (chỉ số sequence trong các cạnh EXHIBITED của tiến trình).
+- Timestamp ứng viên: `Edge.timestamp`.
+- Host ứng viên: host của process node nguồn.
 
 ---
 
-## Bảo Đảm Tính Xác Định
+## Thuật Toán Tiền Tố Hợp Lệ Dài Nhất — `engine/matcher.py`
 
-1. `_find_candidates()` trả về các ứng viên được sắp xếp theo `(timestamp, element_id)`. Cả `NetworkXBackend.find_nodes()` và `NetworkXBackend.edges_from()` đều sắp xếp kết quả đầu ra.
-2. `extend()` duyệt qua các danh sách ứng viên đã sắp xếp theo thứ tự cố định (không có lặp set/dict trên các thứ tự không xác định).
-3. `best` được cập nhật với `>` (lớn hơn nghiêm ngặt), do đó khi hòa ở cùng độ sâu, ứng viên được gặp đầu tiên trong thứ tự đã sắp xếp sẽ thắng.
-4. Không có đọc thời gian thực, không có tính ngẫu nhiên, không có thứ tự lặp phụ thuộc hash trong đường dẫn hot path.
-5. `rank()` sử dụng khóa sắp xếp ổn định `(-proximity, -severity_rank, -latest_ts_epoch)` — tất cả là số thực, không so sánh chuỗi.
+### Giai Đoạn Tính Trước
 
-Với cùng tệp đầu vào và cùng `scenarios/*.yaml`, đầu ra có thể tái tạo từng byte.
+Trước khi DFS bắt đầu, `match_scenario` gọi `_find_candidates(scenario, step, backend)` cho mỗi bước. Hàm này:
+
+1. Gọi `backend.find_nodes(node_type, predicate)` (không phải behavior) hoặc `backend.find_nodes("Process", predicate)` + `backend.edges_from(proc.id, "EXHIBITED")` (behavior).
+2. Áp dụng **cổng không gian** cho mỗi ứng viên thô.
+3. Trả về các ứng viên còn lại được sắp xếp theo `(timestamp, element_id)`.
+
+Nếu tập ứng viên cho bước 1 rỗng, `match_scenario` trả về `(0, [])` ngay lập tức.
+
+### Cổng Không Gian — `_spatial_ok(host, spatial_constraints)`
+
+Một ứng viên thất bại cổng không gian — và bị loại khỏi tập ứng viên trước khi DFS bắt đầu — nếu bất kỳ điều kiện nào sau đây đúng:
+
+- `host` là `None` (node không có host được phân giải).
+- `host.zone == Zone.Unknown` (host không được tìm thấy trong tệp topology).
+- `host.zone.value` không có trong `spatial_constraints.applicable_zones`.
+- `spatial_constraints.critical_assets_only == True` và `host.criticality != Criticality.CRITICAL`.
+
+Các host không rõ luôn thất bại cổng này vì `topology.enrich()` gán cho chúng `Zone.Unknown`.
+
+### Giai Đoạn DFS — `extend(idx, prev, chain)`
+
+Sau giai đoạn tính trước, DFS tiến hành:
+
+```
+best = (0, [])
+
+for each anchor in cands[step 1]:
+    call extend(idx=1, prev=anchor, chain=[anchor])
+
+def extend(idx, prev, chain):
+    if len(chain) > best[0]:
+        best = (len(chain), copy(chain))   # update best at every depth
+    if idx >= len(steps):
+        return                             # all steps matched — chain is complete
+    step = steps[idx]
+    for cand in cands[step.step_id]:       # pre-sorted by (timestamp, element_id)
+        if not _temporal_ok(prev.timestamp, cand.timestamp, step):
+            continue                       # fails time-window gate
+        if not _link_ok(prev, cand, step.temporal_link.link_scope):
+            continue                       # fails host-relationship gate
+        chain.append(cand)
+        extend(idx + 1, cand, chain)       # recurse
+        chain.pop()                        # backtrack
+```
+
+`best` được cập nhật bên trong đệ quy, không chỉ tại các lá. Điều này có nghĩa là nếu bước *k* khớp nhưng không có ứng viên nào cho bước *k+1* vượt qua các cổng, `best` đã giữ chuỗi độ dài *k* khi đệ quy mở ra.
+
+Các sự kiện không liên quan xảy ra giữa hai bước đã khớp không làm gián đoạn chuỗi; thuật toán là tìm kiếm dãy con trên danh sách ứng viên đã được sắp xếp, không phải quét cửa sổ trượt.
+
+### Cổng Thời Gian — `_temporal_ok(prev_ts, cand_ts, step)`
+
+```python
+link = step.temporal_link
+if cand_ts < prev_ts:
+    return False                           # must be non-decreasing
+lo = prev_ts + timedelta(seconds=link.min_time_delta_seconds)
+hi = prev_ts + timedelta(seconds=link.max_time_delta_seconds)
+return lo <= cand_ts <= hi
+```
+
+Cả `min_time_delta_seconds` (mặc định 0) và `max_time_delta_seconds` đều được đặt theo từng bước trong YAML kịch bản. Một bước bị loại nếu timestamp của phần tử khớp nằm ngoài `[prev + min, prev + max]`.
+
+### Cổng Quan Hệ Host — `_link_ok(prev, cand, scope)`
+
+```python
+same = prev.host.hostname.lower() == cand.host.hostname.lower()
+if scope == LinkScope.same_host:   return same
+if scope == LinkScope.cross_host:  return not same
+if scope == LinkScope.any:         return True
+```
+
+`link_scope` được đặt theo từng bước trong khối `temporal_link` của YAML. Mặc định là `same_host`.
+
+---
+
+## Đảm Bảo Tính Tất Định
+
+Engine được thiết kế để tạo ra **đầu ra byte-identical cho đầu vào giống nhau**. Các đảm bảo là:
+
+1. **Sắp xếp ứng viên.** `_find_candidates` trả về các ứng viên được sắp xếp theo `(timestamp, element_id)`. Cả `NetworkXBackend.find_nodes()` và `NetworkXBackend.edges_from()` đều sắp xếp đầu ra trước khi trả về. Backend Neo4j áp dụng cùng thứ tự qua `ORDER BY` trong các truy vấn Cypher.
+
+2. **Thứ tự lặp DFS.** `extend()` lặp qua các danh sách ứng viên đã được sắp xếp theo thứ tự cố định, tất định. Không có lặp dict hoặc set trên các đối tượng Python mà thứ tự phụ thuộc vào hash.
+
+3. **Phá vỡ ràng buộc.** `best` được cập nhật với so sánh `>` nghiêm ngặt trên độ dài chuỗi. Khi hai chuỗi có độ dài bằng nhau được tìm thấy, chuỗi được khám phá trước (timestamp sớm hơn và/hoặc element_id thấp hơn) sẽ thắng.
+
+4. **Không có trạng thái bên ngoài trong đường nóng.** Không đọc đồng hồ thực (`datetime.now()`), không tạo số ngẫu nhiên (`random`, `uuid4`), không đọc môi trường bên trong `match_scenario` hoặc `_find_candidates`.
+
+5. **Xếp hạng ổn định.** `rank()` sắp xếp theo một tuple float `(-proximity, -severity_rank, -latest_ts_epoch)`. So sánh float hoàn toàn tất định.
+
+6. **Sắp xếp sự kiện tại đầu vào pipeline.** `pipeline.build_backend` sắp xếp danh sách sự kiện theo `timestamp` trước khi truyền cho `build_graph`, vì vậy đồ thị luôn được xây dựng theo cùng một thứ tự bất kể thứ tự nối tệp.
+
+Với đầu vào JSONL giống nhau và `scenarios/*.yaml` giống nhau, một lần chạy phát hiện sẽ tạo ra cùng một danh sách xếp hạng — bao gồm các giá trị proximity giống nhau, chuỗi bước khớp giống nhau, và các host bị ảnh hưởng giống nhau — trên các máy khác nhau, các lần gọi Python khác nhau, và theo thời gian.
 
 ---
 
 ## Công Thức Proximity
 
 ```
-proximity = round(matched_prefix_length / total_steps, 4)
+proximity = round(matched_prefix_length / scenario.step_count, 4)
 ```
 
-- `matched_prefix_length` là độ dài của tiền tố hợp lệ liên tục dài nhất của các bước bắt đầu từ bước 1.
-- `total_steps` là `len(scenario.attack_sequence_flow.steps)`.
-- Tiền tố phải liên tục: nếu bước k thất bại, các bước k+1..N không thể đóng góp ngay cả khi có sự kiện khớp.
+Trong đó:
+- `matched_prefix_length` = `len(chain)` được trả về bởi `match_scenario` — số bước được khớp, bắt đầu từ bước 1.
+- `scenario.step_count` = `len(scenario.attack_sequence_flow.steps)`.
+- Kết quả được làm tròn đến 4 chữ số thập phân.
 
-### Ví dụ minh họa: 3/5 bước được khớp
+**Tiền tố phải liên tiếp.** Nếu bước *k* không thể được khớp (không có ứng viên nào vượt qua tất cả các cổng), các bước *k+1* đến *N* không thể đóng góp, ngay cả khi các sự kiện khớp tồn tại trong đồ thị. Điều này được thực thi bởi cấu trúc DFS: một khi `extend` hết ứng viên hợp lệ ở độ sâu *k*, chuỗi dừng lại và `best` không được cập nhật thêm từ nhánh đó.
 
-Scenario SCEN-2026-001 có 5 bước. Giả sử `sample_data/acceptance/partial_detection.jsonl` cung cấp bước 1, 2, 3 nhưng không có bước 4 hoặc 5.
+### Ngưỡng Báo Cáo Mặc Định
 
-```
-Step 1: Suspicious_Process_Spawn — Candidate found on HR_User_PC (User_Endpoint, spatial OK)
-Step 2: Child_Process_From_Dropper — Candidate found within 30s on HR_User_PC (same_host, temporal OK)
-Step 3: Malicious_DLL_Load — File candidate found within 60s on HR_User_PC (same_host, temporal OK)
-Step 4: API_Hooking — No FileNode with api_hooking_detected=True in window → extend() finds nothing
-        best stays at (3, [cand1, cand2, cand3])
-Step 5: not reached (idx out of bounds already)
+`run_engine` và `rank` chấp nhận tham số `min_proximity` (mặc định `0.30`). Chỉ các phát hiện với `proximity >= min_proximity` và `proximity > 0` được đưa vào đầu ra.
 
-matched_len = 3
-proximity = round(3/5, 4) = 0.6
-```
+Ví dụ theo số bước:
 
-Điều này được xác nhận bởi acceptance test: `test_partial_scenario_proximity` khẳng định `proximity == 0.6`.
-
-### Ngưỡng báo cáo mặc định
-
-`min_proximity = 0.30` (có thể cấu hình). Một phát hiện chỉ được đưa vào kết quả xếp hạng nếu `proximity >= 0.30 and proximity > 0`.
-
-Ví dụ với số bước khác nhau:
-- Scenario 5 bước: cần ≥ 2 bước được khớp (2/5 = 0.40 vượt qua; 1/5 = 0.20 không vượt qua)
-- Scenario 4 bước: cần ≥ 2 bước được khớp (2/4 = 0.50 vượt qua; 1/4 = 0.25 không vượt qua)
-- Scenario 3 bước: cần ≥ 1 bước được khớp (1/3 ≈ 0.33 vượt qua)
+| Số bước | Số bước khớp tối thiểu để xuất hiện | Proximity tối thiểu |
+|---------|-------------------------------------|---------------------|
+| 3 | 1 | 0.3333 |
+| 4 | 2 | 0.50 |
+| 5 | 2 | 0.40 |
+| 10 | 3 | 0.30 |
 
 ---
 
@@ -192,70 +241,219 @@ Ví dụ với số bước khác nhau:
 sorted(kept, key=lambda d: (-d.proximity, -d._severity_rank, -d._latest_ts_epoch))
 ```
 
-1. **Proximity giảm dần** — phần trăm khớp cao nhất trước.
-2. **Severity giảm dần** — CRITICAL (hạng 3) > HIGH (2) > MEDIUM (1) > LOW (0). Được định nghĩa trong `enums.SEVERITY_RANK`.
-3. **Sự kiện được khớp gần đây nhất trước** — `_latest_ts_epoch` là Unix timestamp của `timestamp` của phần tử được khớp gần nhất.
+Ba khóa sắp xếp theo thứ tự ưu tiên:
 
-Các trường riêng tư của `Detection` (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) bị loại bỏ bởi `api/app.py::_public()` trước khi phản hồi được tuần tự hóa thành JSON.
+1. **Proximity giảm dần** — tỷ lệ phần trăm chuỗi tấn công khớp cao nhất đứng trước.
+2. **Severity giảm dần** — `SEVERITY_RANK = {LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3}`. Hạng số nguyên được tính một lần trong `build_detection` và lưu trong trường private `_severity_rank`.
+3. **Sự kiện khớp gần đây nhất đứng trước** — `_latest_ts_epoch` là float Unix epoch của timestamp mới nhất trong tất cả các ứng viên bước được khớp. Hoạt động gần đây hơn hiện ra trước các kết quả khớp cũ hơn ở cùng proximity và severity.
+
+Ba trường sắp xếp private (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) bị loại bỏ bởi `api/app.py::_public()` trước khi `Detection` được tuần tự hóa vào phản hồi HTTP.
 
 ---
 
-## Dấu Vết Khớp True-Positive SCEN-2026-001
+## Dataclass Detection — `engine/scoring.py`
 
-Đầu vào: `sample_data/acceptance/demo_multi_os.jsonl` (các sự kiện LSASS-dump trên `HR_User_PC`).
+```python
+@dataclass
+class Detection:
+    scenario_id:    str          # e.g. "SCEN-WIN-001"
+    name:           str          # scenario human name
+    severity:       str          # "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+    proximity:      float        # round(matched_len / step_count, 4)
+    matched_steps:  list[dict]   # [{step_id, name, element_id, host, timestamp}, ...]
+    missing_steps:  list[dict]   # [{step_id, name}, ...] for unmatched suffix
+    affected_hosts: list[str]    # sorted unique hostnames in the matched chain
+    affected_zones: list[str]    # sorted unique zone values in the matched chain
+    hunting_queries: list[dict]  # [{engine, query, query_path}, ...]
+    _latest_ts:      str         # ISO timestamp of latest matched element (sort only)
+    _latest_ts_epoch: float      # Unix epoch float of latest matched element (sort only)
+    _severity_rank:  int         # integer rank of severity (sort only)
+```
+
+`build_detection(scenario, matched_len, chain)` xây dựng `Detection` từ chuỗi đã khớp: `affected_hosts` và `affected_zones` được suy ra bằng cách lặp qua các trường `Candidate.host` của chuỗi và loại trùng lặp. `hunting_queries` đến từ `scenario.actionable_hunting_outputs.validation_queries`.
+
+---
+
+## Ví Dụ Minh Họa: Chuỗi LSASS comsvcs của SCEN-WIN-001
+
+**Kịch bản:** LSASS Credential Dump via comsvcs.dll MiniDump (`SCEN-WIN-001`), 3 bước, CRITICAL.
+
+```yaml
+# scenarios/credential_access/win_lsass_comsvcs.yaml (abridged)
+scenario_metadata:
+  scenario_id: "SCEN-WIN-001"
+  severity: "CRITICAL"
+  os_family: "windows"
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Rundll32_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: {in: ["rundll32.exe"]}
+        CommandLine: {regex: ".*comsvcs.*"}
+    - step_id: 2
+      name: "MiniDump_CommandLine"
+      temporal_link: {previous_step: 1, link_scope: same_host,
+                      min_time_delta_seconds: 0, max_time_delta_seconds: 60}
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: {in: ["rundll32.exe"]}
+        CommandLine: {regex: ".*MiniDump.*"}
+    - step_id: 3
+      name: "LSASS_Access_Behavior"
+      temporal_link: {previous_step: 2, link_scope: same_host,
+                      min_time_delta_seconds: 0, max_time_delta_seconds: 120}
+      matching_criteria:
+        Node_Type: "Process"
+        TargetProcess: "lsass.exe"
+        GrantedAccess: "0x1410"
+```
+
+**Trạng thái đồ thị** sau khi xử lý `full_detection.jsonl` trên host `CORP-WS-01`
+(zone = `User_Endpoint`, criticality = `MEDIUM`):
 
 ```
-Graph after build_graph():
-  HostNode  id="hr_user_pc"    zone=User_Endpoint  criticality=MEDIUM
-  ProcessNode id="p1"  name="dropper.exe"  path="C:\Users\alice\AppData\Local\Temp\dropper.exe"
-                        command_line="powershell -nop -w hidden -enc AAAA"  timestamp=10:00:00
-  ProcessNode id="p2"  name="rundll32.exe"  path="C:\Windows\System32\rundll32.exe"  timestamp=10:00:10
-  FileNode    id="p2|...|0"  extension=".dll"  is_signed=False  is_injected=True  timestamp=10:00:30
-  FileNode    id="p2|...|1"  extension=".dll"  is_signed=False  is_injected=True
-                              api_hooking_detected=True  timestamp=10:01:00
-  EXHIBITED edge  src=p2  behavior="lsass_access"  target="lsass.exe"
-                          granted_access="0x1410"  timestamp=10:02:00
+HostNode    id="corp-ws-01"  zone=User_Endpoint  criticality=MEDIUM
 
-Step 1: Node_Type=Process, ProcessPath={regex:...Temp...exe}, CommandLine={regex:-nop -w hidden}
+ProcessNode id="proc-a"  name="rundll32.exe"
+            command_line="rundll32.exe C:\windows\system32\comsvcs.dll, MiniDump ..."
+            timestamp=T+00:00
+
+ProcessNode id="proc-b"  name="rundll32.exe"
+            command_line="rundll32.exe comsvcs.dll MiniDump 636 C:\temp\lsass.dmp full"
+            timestamp=T+00:15
+
+EXHIBITED edge  src=proc-b  dst=proc-b
+    attrs={behavior="lsass_memory_read", target="lsass.exe", granted_access="0x1410"}
+    timestamp=T+00:45
+```
+
+**Giai đoạn tính trước:**
+
+```
+Step 1 candidates:
   find_nodes("Process", predicate):
-    p1 matches ProcessPath regex + CommandLine regex
-    p1 host = hr_user_pc → zone=User_Endpoint ∈ applicable_zones → spatial OK
-  cands[1] = [Candidate(id="p1", ts=10:00:00, host=hr_user_pc)]
+    proc-a → ProcessName in ["rundll32.exe"] ✓
+              CommandLine matches .*comsvcs.* ✓
+    host corp-ws-01 → zone=User_Endpoint ∈ ["User_Endpoint","Internal_Server"] ✓
+    proc-b → CommandLine "...MiniDump..." does NOT match .*comsvcs.* ✗
+  cands[1] = [Candidate(element_id="proc-a", ts=T+00:00, host=corp-ws-01)]
 
-Step 2: Node_Type=Process, ProcessName={in:["rundll32.exe","regsvr32.exe"]}
-        temporal_link: same_host, max=30s
-  cands[2] = [Candidate(id="p2", ts=10:00:10, host=hr_user_pc)]
-  extend from p1 (ts=10:00:00):
-    p2: temporal_ok? 10:00:10 - 10:00:00 = 10s ≤ 30s ✓
-    p2: link_ok? same_host hr_user_pc == hr_user_pc ✓
-    chain = [p1, p2]  best=(2,[p1,p2])
+Step 2 candidates:
+  find_nodes("Process", predicate):
+    proc-a → CommandLine "comsvcs.dll, MiniDump..." matches .*MiniDump.* ✓
+    proc-b → CommandLine "comsvcs.dll MiniDump..." matches .*MiniDump.* ✓
+  both pass spatial gate
+  cands[2] = [Candidate("proc-a", T+00:00), Candidate("proc-b", T+00:15)]
+              (sorted by timestamp then element_id)
 
-Step 3: Node_Type=File, Extension=".dll", IsSigned=false, IsInjected=true
-        temporal_link: same_host, max=60s
-  cands[3] = [Candidate(id="p2|...|0", ts=10:00:30, host=hr_user_pc)]
-  extend from p2 (ts=10:00:10):
-    file|0: temporal_ok? 10:00:30 - 10:00:10 = 20s ≤ 60s ✓
-    file|0: link_ok? hr_user_pc == hr_user_pc ✓
-    chain = [p1, p2, file|0]  best=(3,[...])
-
-Step 4: Node_Type=File, ApiHookingDetected=true
-        temporal_link: same_host, max=120s
-  cands[4] = [Candidate(id="p2|...|1", ts=10:01:00, host=hr_user_pc)]
-  extend from file|0 (ts=10:00:30):
-    file|1: temporal_ok? 10:01:00 - 10:00:30 = 30s ≤ 120s ✓
-    file|1: link_ok? same_host ✓
-    chain = [p1, p2, file|0, file|1]  best=(4,[...])
-
-Step 5: Node_Type=Process, TargetProcess="lsass.exe", GrantedAccess="0x1410"
-        (behavior step) temporal_link: same_host, max=300s
-  EXHIBITED edge on p2: behavior="lsass_access", target="lsass.exe", granted_access="0x1410"
-  cands[5] = [Candidate(id="p2|EXH|0", ts=10:02:00, host=hr_user_pc)]
-  extend from file|1 (ts=10:01:00):
-    exh|0: temporal_ok? 10:02:00 - 10:01:00 = 60s ≤ 300s ✓
-    exh|0: link_ok? same_host ✓
-    chain = [p1, p2, file|0, file|1, exh|0]  best=(5,[...])
-
-Result: matched_len=5, proximity = 5/5 = 1.0 (CRITICAL)
-        affected_hosts = ["HR_User_PC"]
-        affected_zones = ["User_Endpoint"]
+Step 3 candidates:  (behavior step — TargetProcess in criteria)
+  find_nodes("Process", all):
+    proc-b has EXHIBITED edge with target="lsass.exe" and granted_access="0x1410" ✓
+  cands[3] = [Candidate("proc-b|EXH|0", T+00:45, host=corp-ws-01)]
 ```
+
+**Giai đoạn DFS:**
+
+```
+Anchor = proc-a (T+00:00)  →  extend(idx=1, prev=proc-a, chain=[proc-a])
+  best = (1, [proc-a])
+
+  Try cand proc-a for step 2:
+    temporal_ok? T+00:00 - T+00:00 = 0s, 0 ≤ 0s ≤ 60s ✓
+    link_ok? corp-ws-01 == corp-ws-01 (same_host) ✓
+    chain = [proc-a, proc-a]  →  extend(idx=2, prev=proc-a, chain=[proc-a, proc-a])
+      best = (2, [proc-a, proc-a])
+      Try cand proc-b|EXH|0 for step 3:
+        temporal_ok? T+00:45 - T+00:00 = 45s ≤ 120s ✓
+        link_ok? same_host ✓
+        chain = [proc-a, proc-a, proc-b|EXH|0]  →  extend(idx=3, ...)
+          best = (3, [proc-a, proc-a, proc-b|EXH|0])
+          idx >= len(steps)=3 → return
+        chain.pop()
+      (no more step-3 cands)
+    chain.pop()  → chain=[proc-a]
+
+  Try cand proc-b for step 2:
+    temporal_ok? T+00:15 - T+00:00 = 15s ≤ 60s ✓
+    link_ok? same_host ✓
+    chain = [proc-a, proc-b]  →  extend(idx=2, prev=proc-b, chain=[proc-a, proc-b])
+      best stays (3, ...) — 2 < 3
+      Try cand proc-b|EXH|0 for step 3:
+        temporal_ok? T+00:45 - T+00:15 = 30s ≤ 120s ✓
+        link_ok? same_host ✓
+        chain = [proc-a, proc-b, proc-b|EXH|0]  →  extend(idx=3, ...)
+          best still (3, ...) — 3 not > 3, no update (tie goes to first-found)
+          return
+        chain.pop()
+    chain.pop()
+```
+
+**Kết quả:**
+
+```
+match_scenario returns: matched_len=3, chain=[proc-a, proc-a, proc-b|EXH|0]
+
+build_detection:
+  proximity = round(3 / 3, 4) = 1.0
+  severity  = "CRITICAL"
+  matched_steps = [
+    {step_id: 1, name: "Rundll32_Launch",       element_id: "proc-a",       host: "CORP-WS-01", timestamp: "T+00:00"},
+    {step_id: 2, name: "MiniDump_CommandLine",   element_id: "proc-a",       host: "CORP-WS-01", timestamp: "T+00:00"},
+    {step_id: 3, name: "LSASS_Access_Behavior",  element_id: "proc-b|EXH|0", host: "CORP-WS-01", timestamp: "T+00:45"},
+  ]
+  missing_steps  = []
+  affected_hosts = ["CORP-WS-01"]
+  affected_zones = ["User_Endpoint"]
+  _latest_ts_epoch = T+00:45 as Unix float
+  _severity_rank   = 3  (CRITICAL)
+
+rank output: Detection(scenario_id="SCEN-WIN-001", proximity=1.0, ...)
+  → top of the ranked list
+```
+
+### Biến Thể Khớp Một Phần
+
+Nếu chỉ có sự kiện bước 1 và bước 2 (hành vi truy cập LSASS của bước 3 vắng mặt):
+
+```
+cands[3] = []
+extend from proc-a → extend from proc-a for step 2 → step 3 has no cands → returns
+best = (2, [proc-a, proc-a])
+
+proximity = round(2 / 3, 4) = 0.6667
+→ appears in results at min_proximity ≤ 0.6667
+missing_steps = [{step_id: 3, name: "LSASS_Access_Behavior"}]
+```
+
+### Biến Thể Vi Phạm Thời Gian
+
+Nếu timestamp của cạnh EXHIBITED truy cập LSASS là T+03:00 (180 giây sau bước 2 tại T+00:00):
+
+```
+Step 3 temporal gate (max=120s):
+  T+03:00 - T+00:00 = 180s > 120s → _temporal_ok returns False → cand dropped
+
+best = (2, [proc-a, proc-a])  →  proximity = 0.6667
+Step 3 is suppressed and appears in missing_steps.
+```
+
+---
+
+## Phạm Vi Bao Phủ Bài Kiểm Tra Chấp Nhận
+
+Hành vi của engine được cố định bởi các bài kiểm tra chấp nhận trong `tests/test_acceptance.py`:
+
+| Tệp fixture | Kết quả mong đợi |
+|---|---|
+| `acceptance/full_detection.jsonl` | Kịch bản được khớp tại `proximity == 1.0` |
+| `acceptance/partial_detection.jsonl` | Cùng kịch bản tại `proximity == 0.6` (hoặc giá trị riêng của kịch bản) |
+| `acceptance/no_detection_temporal_gap.jsonl` | Không phát hiện (cổng thời gian kích hoạt) |
+| `acceptance/no_detection_wrong_zone.jsonl` | Không phát hiện (cổng không gian kích hoạt) |
+| `acceptance/no_detection_benign.jsonl` | Không phát hiện nào trên `min_proximity=0.30` |
+| `acceptance/demo_multi_os.jsonl` | Nhiều kịch bản với điểm đúng, sự kiện đa hệ điều hành |
+
+Bộ bài kiểm tra chạy 427 bài kiểm tra (3 bỏ qua cho Neo4j / AI extras). Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách thêm kịch bản mới và fixture chấp nhận của nó.

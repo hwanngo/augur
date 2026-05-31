@@ -2,293 +2,592 @@
 
 # Augur — REST API Reference
 
-The Augur API is a FastAPI application defined in `src/augur/api/app.py`. It listens on port **8000** (default) at `http://127.0.0.1:8000` when started by `make demo` or `uvicorn`.
-
-The static dashboard (`src/augur/web/`) is served at `/` by a `StaticFiles` mount with `html=True`.
-
-Related: [ARCHITECTURE.md](ARCHITECTURE.md) | [ENGINE.md](ENGINE.md)
+The Augur API is a FastAPI application (`src/augur/api/app.py`). By default it listens on port
+**8000** (`make demo` / `uvicorn augur.api.app:create_app --factory`).
 
 ---
 
-## Endpoints
+## Authentication Model
 
-### `GET /api/health`
+Augur uses **server-side session cookies** — there are no bearer tokens or API keys.
 
-Health check. Returns immediately without touching the graph or engine.
+- **Cookie:** `fs_session` (HttpOnly, SameSite=Strict; Secure in production when
+  `AUGUR_COOKIE_SECURE=true`).
+- **Passwords** are hashed with argon2id. A timing-equalization dummy verify runs for unknown or
+  disabled users to prevent timing-based username enumeration.
+- **CSRF protection:** double-submit pattern. `POST /api/auth/login` returns a `csrf_token` in its
+  JSON body. All mutating requests (POST/PUT/PATCH/DELETE, except `/login`) must include this token
+  in the `X-CSRF-Token` request header. Read-only GETs do not require the CSRF header.
+- **Rate limiting / lockout:** in-process per-username counter. Exceeding the configured threshold
+  returns `429 Too Many Requests` until the lockout window expires.
+- **Roles (RBAC):** `viewer` < `analyst` < `admin`. A higher role satisfies any lower-role gate.
+  Unauthenticated requests to gated endpoints return `401 Unauthorized`.
 
-**Response** `200 OK`
+### Login Flow
 
+```
+POST /api/auth/login          (form data: username, password)
+← 200  { "user": "alice", "role": "admin", "csrf_token": "<token>" }
+        Set-Cookie: fs_session=<sid>; HttpOnly; SameSite=Strict
+
+# All subsequent mutating requests:
+X-CSRF-Token: <token>
+Cookie: fs_session=<sid>
+```
+
+---
+
+## SPA and Static Files
+
+When `frontend/dist/` exists (React build output), the app serves it at `/`. Any GET that does not
+match an `/api/*` route returns `index.html` (SPA fallback for React Router deep-links). When only
+the legacy `src/augur/web/` directory exists, it is served via FastAPI `StaticFiles` with
+`html=True`.
+
+---
+
+## Endpoint Reference
+
+Routes are grouped below by functional area. Required roles are the **minimum** needed; admins
+always satisfy analyst and viewer gates.
+
+### Health
+
+#### `GET /api/health`
+
+No authentication required.
+
+**Response `200`:**
 ```json
-{"status": "ok"}
-```
-
-**curl example**
-
-```bash
-curl http://127.0.0.1:8000/api/health
+{ "status": "ok" }
 ```
 
 ---
 
-### `GET /api/detections`
+### Detection Data
 
-Run the matching and scoring engine against the in-memory graph and return ranked detections. The graph is built once at app startup; this endpoint re-runs the engine on each call with the requested threshold.
+All data endpoints require at least `viewer` role.
 
-**Query parameters**
+#### `GET /api/detections`
+
+Returns ranked detections from the current log feed. The detection list is computed once at startup
+and filtered per request.
+
+**Query parameters:**
 
 | Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `min_proximity` | float | `0.30` | Minimum proximity ratio (0.0–1.0). Only detections with `proximity >= min_proximity` are returned. |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Minimum proximity score (0.0–1.0); filters the pre-computed list |
 
-**Response** `200 OK` — JSON array of Detection objects, ranked by proximity descending → severity descending → most-recent matched event first.
+**Role required:** `viewer`
 
-**Detection object fields** (private fields starting with `_` are stripped before serialisation):
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `scenario_id` | string | e.g. `"SCEN-2026-001"` |
-| `name` | string | Scenario name |
-| `severity` | string | `"LOW"`, `"MEDIUM"`, `"HIGH"`, or `"CRITICAL"` |
-| `proximity` | float | Matched prefix / total steps, rounded to 4 decimal places. e.g. `1.0`, `0.75`, `0.6` |
-| `matched_steps` | array of MatchedStep | Steps that were satisfied, in order |
-| `missing_steps` | array of MissingStep | Steps that were not satisfied |
-| `affected_hosts` | array of string | Sorted unique hostnames of matched elements |
-| `affected_zones` | array of string | Sorted unique zone values of matched elements |
-| `hunting_queries` | array of HuntingQuery | KQL and/or Sigma queries from the scenario |
-
-**MatchedStep object**
+**Response `200`** — array of detection objects:
 
 | Field | Type | Description |
-|-------|------|-------------|
-| `step_id` | int | Step number (1-based) |
-| `name` | string | Step name from the scenario YAML |
-| `element_id` | string | Graph node id or synthetic behavior id |
-| `host` | string or null | Hostname of the matched element |
-| `timestamp` | string or null | ISO-8601 timestamp of the matched element |
+|---|---|---|
+| `scenario_id` | `str` | e.g. `"SCEN-WIN-001"` |
+| `scenario_name` | `str` | Human-readable name |
+| `severity` | `str` | `"LOW"` / `"MEDIUM"` / `"HIGH"` / `"CRITICAL"` |
+| `proximity` | `float` | `round(matched / total, 4)` |
+| `matched_steps` | `int` | Contiguous prefix steps matched |
+| `total_steps` | `int` | Total steps in the scenario |
+| `affected_hosts` | `list[str]` | Hostnames in the matched chain |
+| `chain` | `list` | Ordered matched graph nodes |
 
-**MissingStep object**
+Private detection fields (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) are stripped
+by `_public()` and never appear in responses.
+
+#### `GET /api/scenarios`
+
+Lists all loaded scenarios.
+
+**Role required:** `viewer`
+
+**Response `200`** — array:
 
 | Field | Type | Description |
-|-------|------|-------------|
-| `step_id` | int | Step number |
-| `name` | string | Step name |
+|---|---|---|
+| `scenario_id` | `str` | e.g. `"SCEN-WIN-001"` |
+| `name` | `str` | Scenario name |
+| `severity` | `str` | Severity value |
+| `steps` | `int` | Total step count |
+| `mitre` | `list` | Array of `{tactic, technique}` objects |
 
-**HuntingQuery object**
+#### `GET /api/topology`
+
+Returns zone and asset information from the topology layer.
+
+**Role required:** `viewer`
+
+**Response `200`:**
 
 | Field | Type | Description |
-|-------|------|-------------|
-| `engine` | string | `"KQL"` or `"Sigma"` |
-| `query` | string or null | Inline query text |
-| `query_path` | string or null | Path to query file (alternative to inline text) |
+|---|---|---|
+| `zones` | `list[str]` | All Zone enum values present in the topology |
+| `assets` | `list` | Asset objects as serialised from `topology.assets` |
 
-**Example response** (from `sample_data/acceptance/demo_multi_os.jsonl` at default threshold):
+#### `GET /api/metrics`
 
+Returns platform evaluation metrics (MITRE coverage, FP rate, per-scenario detectability).
+
+**Role required:** `admin`
+
+**Response `200`:** metrics object (shape depends on `augur.api.metrics_endpoint.platform_metrics`).
+
+---
+
+### Authentication — `/api/auth`
+
+#### `POST /api/auth/login`
+
+Authenticates a user and creates a session.
+
+**CSRF:** not required (establishes the session that issues the token).
+
+**Request:** `application/x-www-form-urlencoded`
+
+| Field | Description |
+|---|---|
+| `username` | Account username |
+| `password` | Account password |
+
+**Response `200`:**
 ```json
-[
-  {
-    "scenario_id": "SCEN-2026-001",
-    "name": "Credential Theft via Malicious DLL Injection and LSASS Access",
-    "severity": "CRITICAL",
-    "proximity": 1.0,
-    "matched_steps": [
-      {
-        "step_id": 1,
-        "name": "Suspicious_Process_Spawn",
-        "element_id": "p1",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:00+00:00"
-      },
-      {
-        "step_id": 2,
-        "name": "Child_Process_From_Dropper",
-        "element_id": "p2",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:10+00:00"
-      },
-      {
-        "step_id": 3,
-        "name": "Malicious_DLL_Load",
-        "element_id": "p2|C:\\Users\\alice\\AppData\\Local\\Temp\\evil.dll|0",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:00:30+00:00"
-      },
-      {
-        "step_id": 4,
-        "name": "API_Hooking",
-        "element_id": "p2|C:\\Users\\alice\\AppData\\Local\\Temp\\evil2.dll|1",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:01:00+00:00"
-      },
-      {
-        "step_id": 5,
-        "name": "LSASS_Memory_Access",
-        "element_id": "p2|EXH|0",
-        "host": "HR_User_PC",
-        "timestamp": "2026-05-01T10:02:00+00:00"
-      }
-    ],
-    "missing_steps": [],
-    "affected_hosts": ["HR_User_PC"],
-    "affected_zones": ["User_Endpoint"],
-    "hunting_queries": [
-      {
-        "engine": "KQL",
-        "query": "DeviceProcessEvents | where FileName in~ ('rundll32.exe','regsvr32.exe') ...",
-        "query_path": null
-      },
-      {
-        "engine": "Sigma",
-        "query": "title: LSASS Access via Injected DLL\ndetection:\n  ...",
-        "query_path": null
-      }
-    ]
-  },
-  {
-    "scenario_id": "SCEN-2026-009",
-    "name": "Ransomware Staging via Shadow Copy Deletion and Mass File Rename",
-    "severity": "CRITICAL",
-    "proximity": 0.75,
-    "matched_steps": [
-      {"step_id": 1, "name": "Shadow_Copy_Delete_Command", "element_id": "r1", "host": "File_Server_01", "timestamp": "2026-05-01T11:00:00+00:00"},
-      {"step_id": 2, "name": "Shadow_Copy_Delete_Behavior", "element_id": "r1|EXH|0", "host": "File_Server_01", "timestamp": "2026-05-01T11:00:20+00:00"},
-      {"step_id": 3, "name": "Mass_File_Rename", "element_id": "r1|EXH|1", "host": "File_Server_01", "timestamp": "2026-05-01T11:02:00+00:00"}
-    ],
-    "missing_steps": [
-      {"step_id": 4, "name": "Ransom_Note_Drop"}
-    ],
-    "affected_hosts": ["File_Server_01"],
-    "affected_zones": ["Internal_Server"],
-    "hunting_queries": [
-      {
-        "engine": "KQL",
-        "query": "DeviceProcessEvents | where FileName == 'vssadmin.exe' ...",
-        "query_path": null
-      }
-    ]
-  }
-]
+{ "user": "alice", "role": "analyst", "csrf_token": "<token>" }
+```
+Sets `fs_session` cookie.
+
+**Error responses:**
+- `401 Unauthorized` — invalid credentials
+- `429 Too Many Requests` — rate-limit lockout active for this username
+
+#### `POST /api/auth/logout`
+
+Ends the current session and deletes the session cookie.
+
+**CSRF:** required (`X-CSRF-Token` header).
+**Role required:** any authenticated user.
+
+**Response `200`:** `{ "ok": true }`
+
+#### `GET /api/auth/me`
+
+Returns the identity of the authenticated user.
+
+**Role required:** any authenticated user.
+
+**Response `200`:**
+```json
+{ "id": 1, "username": "alice", "role": "analyst" }
 ```
 
-**curl example**
+#### `POST /api/auth/change-password`
 
-```bash
-# Default threshold (0.30)
-curl "http://127.0.0.1:8000/api/detections"
+Changes the authenticated user's own password. Revokes all other sessions for that user on success.
 
-# Lower threshold to see weak signals
-curl "http://127.0.0.1:8000/api/detections?min_proximity=0.10"
+**CSRF:** required.
+**Role required:** any authenticated user.
 
-# Only high-confidence matches
-curl "http://127.0.0.1:8000/api/detections?min_proximity=0.80"
-```
-
----
-
-### `GET /api/scenarios`
-
-Return the loaded scenario library metadata. Does not run the engine.
-
-**Response** `200 OK` — JSON array of scenario summary objects.
+**Request body (JSON):**
 
 | Field | Type | Description |
-|-------|------|-------------|
-| `scenario_id` | string | e.g. `"SCEN-2026-001"` |
-| `name` | string | Scenario name |
-| `severity` | string | `"LOW"`, `"MEDIUM"`, `"HIGH"`, or `"CRITICAL"` |
-| `steps` | int | Total number of steps |
-| `mitre` | array | List of `{"tactic": "...", "technique": "..."}` objects |
+|---|---|---|
+| `current_password` | `str` | Must match the current password |
+| `new_password` | `str` | New password (subject to policy check) |
 
-**Example response** (partial):
+**Response `200`:** `{ "ok": true }`
 
+**Error responses:**
+- `401 Unauthorized` — `current_password` is incorrect
+
+#### `GET /api/auth/sessions`
+
+Lists all active sessions for the authenticated user.
+
+**Role required:** any authenticated user.
+
+**Response `200`** — array:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `str` | Session ID |
+| `created_at` | `str` | ISO timestamp |
+| `last_seen` | `str` | ISO timestamp |
+| `expires_at` | `str` | ISO timestamp |
+| `current` | `bool` | Whether this is the caller's own active session |
+
+#### `DELETE /api/auth/sessions/{sid}`
+
+Revokes a specific session belonging to the authenticated user.
+
+**CSRF:** required.
+**Role required:** any authenticated user (can only revoke their own sessions).
+
+**Response `200`:** `{ "ok": true }`
+
+**Error responses:**
+- `404 Not Found` — session does not exist or belongs to a different user
+
+---
+
+### User Management — `/api/users`
+
+All user management endpoints require `admin` role and CSRF for mutations.
+
+#### `GET /api/users`
+
+Lists all user accounts.
+
+**Role required:** `admin`
+
+**Response `200`** — array of user objects:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `int` | Internal user ID |
+| `username` | `str` | Login name |
+| `role` | `str` | `"viewer"` / `"analyst"` / `"admin"` |
+| `disabled` | `bool` | Whether the account is disabled |
+| `created_at` | `str` | ISO timestamp |
+| `updated_at` | `str` | ISO timestamp |
+
+#### `POST /api/users`
+
+Creates a new user account.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Request body (JSON):**
+
+| Field | Type | Description |
+|---|---|---|
+| `username` | `str` | At least 1 character |
+| `password` | `str` | Subject to password policy |
+| `role` | `str` | `"viewer"` / `"analyst"` / `"admin"` |
+
+**Response `201`:** the created user object (same shape as list item above).
+
+**Error responses:**
+- `409 Conflict` — username already exists
+- `422 Unprocessable Entity` — invalid role or password policy violation
+
+#### `PATCH /api/users/{uid}`
+
+Updates a user's role or disabled status.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Request body (JSON, all fields optional):**
+
+| Field | Type | Description |
+|---|---|---|
+| `role` | `str \| null` | New role to assign |
+| `disabled` | `bool \| null` | `true` to disable (immediately revokes all sessions) |
+
+**Response `200`:** updated user object.
+
+**Error responses:**
+- `404 Not Found` — no user with that ID
+- `409 Conflict` — operation would remove the last admin
+
+#### `POST /api/users/{uid}/reset-password`
+
+Admin-side password reset for any user. Revokes all sessions for that user on success.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Request body (JSON):**
+
+| Field | Type | Description |
+|---|---|---|
+| `password` | `str` | New password (subject to policy check) |
+
+**Response `200`:** `{ "ok": true }`
+
+**Error responses:**
+- `404 Not Found` — no user with that ID
+
+#### `DELETE /api/users/{uid}`
+
+Permanently deletes a user account.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Response `200`:** `{ "ok": true }`
+
+**Error responses:**
+- `404 Not Found` — no user with that ID
+- `409 Conflict` — cannot delete the last admin
+
+#### `POST /api/users/{uid}/revoke-sessions`
+
+Revokes all sessions for the specified user (e.g. after a suspected compromise).
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Response `200`:** `{ "ok": true }`
+
+---
+
+### Audit Log — `/api/audit`
+
+#### `GET /api/audit`
+
+Returns recent authentication and administrative audit events.
+
+**Role required:** `admin`
+
+**Query parameters:**
+
+| Parameter | Type | Default | Constraints |
+|---|---|---|---|
+| `limit` | `int` | `100` | 1–1000 |
+
+**Response `200`:** array of audit event records (shape from `AuthState.events.recent()`).
+
+---
+
+### Generative Scenarios — `/api/generate`, `/api/candidates`
+
+The generative module is an opt-in feature (`[ai]` extra; requires `AUGUR_ANTHROPIC_API_KEY`).
+The LLM (`claude-opus-4-8`) proposes candidate scenarios; a deterministic guardrail gauntlet
+(schema validation → dedup → FP-guard → detectability check) and a mandatory human approval gate
+control what enters the library. Nothing is auto-promoted.
+
+#### `POST /api/generate`
+
+Requests the LLM to generate candidate scenarios. Subject to a per-admin rate limit.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Request body (JSON):**
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `seed` | `str \| null` | `null` | Seed scenario ID to mutate from |
+| `category` | `str \| null` | `null` | Tactic folder name (lowercase alphanum + `_`) |
+| `technique` | `str \| null` | `null` | MITRE technique string hint |
+| `n` | `int` | `5` | Number of candidates requested (capped by `AUGUR_AI_MAX_N`) |
+| `axes` | `list[str]` | `[]` | Mutation axes to guide generation |
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `requested` | `int` | Number of candidates requested |
+| `passed` | `int` | Candidates that passed the guardrail gauntlet |
+| `candidates` | `list` | Per-candidate result: `scenario_id`, `passed`, `reject_stage`, `reason`, `plausibility`, `notes` |
+
+**Error responses:**
+- `429 Too Many Requests` — per-admin generation rate limit reached
+
+#### `GET /api/candidates`
+
+Lists all candidate scenarios.
+
+**Role required:** `analyst`
+
+**Query parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `status` | `str \| null` | Filter by status: `pending` / `approved` / `rejected` |
+
+**Response `200`** — array of candidate objects:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `str` | Candidate UUID |
+| `scenario_id` | `str` | Proposed scenario ID |
+| `category` | `str` | Tactic folder |
+| `status` | `str` | `"pending"` / `"approved"` / `"rejected"` |
+| `plausibility` | `float \| null` | LLM-assessed plausibility score |
+| `seed_id` | `str \| null` | Source scenario ID if mutated |
+| `mutation_axes` | `list` | Axes used during generation |
+| `created_by` | `str` | Username who triggered generation |
+| `created_at` | `str` | ISO timestamp |
+| `reviewed_by` | `str \| null` | Username who approved/rejected |
+| `reviewed_at` | `str \| null` | ISO timestamp of review |
+| `yaml` | `str` | Full scenario YAML text |
+| `gauntlet_report` | `dict \| null` | Guardrail evaluation result |
+
+#### `POST /api/candidates/{cid}/approve`
+
+Promotes a `pending` candidate into the live scenario library. The candidate YAML is re-validated
+before being written to `scenarios/<category>/<scenario_id>.yaml`. Fails-closed if the file already
+exists on disk.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Response `200`:**
 ```json
-[
-  {
-    "scenario_id": "SCEN-2026-001",
-    "name": "Credential Theft via Malicious DLL Injection and LSASS Access",
-    "severity": "CRITICAL",
-    "steps": 5,
-    "mitre": [
-      {"tactic": "TA0003", "technique": "T1574"},
-      {"tactic": "TA0006", "technique": "T1003"}
-    ]
-  },
-  {
-    "scenario_id": "SCEN-2026-009",
-    "name": "Ransomware Staging via Shadow Copy Deletion and Mass File Rename",
-    "severity": "CRITICAL",
-    "steps": 4,
-    "mitre": [
-      {"tactic": "TA0040", "technique": "T1490"}
-    ]
-  }
-]
+{ "status": "approved", "scenario_id": "SCEN-WIN-042", "path": "scenarios/..." }
 ```
 
-**curl example**
+**Error responses:**
+- `404 Not Found` — candidate not found
+- `409 Conflict` — candidate is not `pending`, or a file with that ID already exists on disk
+- `422 Unprocessable Entity` — YAML no longer passes schema validation
 
-```bash
-curl http://127.0.0.1:8000/api/scenarios
-```
+#### `POST /api/candidates/{cid}/reject`
 
----
+Marks a `pending` candidate as rejected.
 
-### `GET /api/topology`
+**CSRF:** required. **Role required:** `admin`.
 
-Return the standard topology (zones and assets). Does not run the engine.
+**Request body (JSON):**
 
-**Response** `200 OK`
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `reason` | `str` | `""` | Free-text rejection rationale |
 
+**Response `200`:**
 ```json
-{
-  "zones": ["DMZ", "Internal_Server", "User_Endpoint", "Cloud_SaaS", "Active_Directory"],
-  "assets": [
-    {
-      "hostname": "Web_Server_01",
-      "zone": "DMZ",
-      "criticality": "HIGH",
-      "os": "Windows Server 2022",
-      "ip": "10.0.1.10",
-      "role": "public web server"
-    }
-  ]
-}
+{ "status": "rejected", "scenario_id": "SCEN-WIN-042" }
 ```
 
-**curl example**
-
-```bash
-curl http://127.0.0.1:8000/api/topology
-```
+**Error responses:**
+- `404 Not Found` — candidate not found
 
 ---
 
-## Static Dashboard
+### Alerting — `/api/alerts`
 
-The vanilla-JS dashboard is served from `src/augur/web/` via FastAPI's `StaticFiles(html=True)` mount at `/`. Navigating to `http://127.0.0.1:8000` loads `index.html`, which loads `app.js`.
+Alerts are stateful objects tracking scenario detections across scan cycles. Proximity bands:
+`WATCH` (≥ 0.6), `HIGH` (≥ 0.8), `CONFIRMED` (= 1.0). Each band crossing triggers a
+notify-once notification via configured sinks. An autonomous background monitor runs scan cycles
+automatically when `AUGUR_MONITOR_ENABLED=true`.
 
-`app.js` fetches `/api/detections?min_proximity=<slider_value>` on load and whenever the min-proximity slider changes. Each detection is rendered as a card with:
+#### `GET /api/alerts`
 
-- Severity badge and scenario name
-- Proximity bar (percentage)
-- Expandable step list (green checkmark = matched, grey circle = missing) with host and timestamp per step
-- Copy-button KQL/Sigma hunting queries
+Lists alerts with optional filters.
 
-No build step, no bundler, no node_modules required.
+**Role required:** `analyst`
+
+**Query parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `state` | `str \| null` | Filter by state: `open` / `acknowledged` |
+| `severity` | `str \| null` | Filter by severity: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+
+**Response `200`** — array of alert objects:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `str` | Alert UUID |
+| `scenario_id` | `str` | Matched scenario ID |
+| `scenario_name` | `str` | Scenario name |
+| `severity` | `str` | Severity of the matched scenario |
+| `affected_hosts` | `list[str]` | Hosts in the detection chain |
+| `proximity` | `float` | Latest proximity score |
+| `band` | `str` | Current proximity band: `WATCH` / `HIGH` / `CONFIRMED` |
+| `state` | `str` | `"open"` / `"acknowledged"` |
+| `first_seen` | `str` | ISO timestamp of first detection |
+| `last_seen` | `str` | ISO timestamp of most recent scan |
+| `count` | `int` | Number of scan cycles where this alert fired |
+| `notified_band` | `str \| null` | Highest band for which a notification was sent |
+| `created_at` | `str` | ISO timestamp |
+| `detection` | `dict` | The most recent detection snapshot |
+
+#### `GET /api/alerts/summary`
+
+Returns aggregate alert counts by band and state.
+
+**Role required:** `analyst`
+
+**Response `200`:** summary object (shape from `AlertStore.summary()`).
+
+#### `GET /api/alerts/{aid}`
+
+Returns a single alert with its full event history.
+
+**Role required:** `analyst`
+
+**Response `200`:** alert object (same fields as list item) plus:
+
+| Field | Type | Description |
+|---|---|---|
+| `events` | `list` | Chronological event log: `{ts, actor, event, detail}` |
+
+**Error responses:**
+- `404 Not Found` — no alert with that ID
+
+#### `POST /api/alerts/{aid}/ack`
+
+Acknowledges an open alert.
+
+**CSRF:** required. **Role required:** `analyst`.
+
+**Response `200`:**
+```json
+{ "status": "acknowledged", "id": "<aid>" }
+```
+
+**Error responses:**
+- `404 Not Found` — no alert with that ID
+
+#### `GET /api/alerts/config`
+
+Returns the current alerting configuration.
+
+**Role required:** `admin`
+
+**Response `200`:** config object matching the `_ConfigBody` schema (see PUT below).
+
+#### `PUT /api/alerts/config`
+
+Replaces the alerting configuration.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Request body (JSON):**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `min_proximity` | `float` | yes | — | Minimum proximity for an alert to be created (0.0–1.0) |
+| `auto_resolve_cycles` | `int` | no | `0` | Scan cycles of absence before auto-close; `0` disables |
+| `rules` | `list` | no | `[]` | Filter rules: each `{min_severity?, min_proximity?, sinks?}` |
+| `sinks` | `dict` | no | `{}` | Sink configurations (Slack, Webhook, Jira, CortexXsoar) |
+
+Rule validation: each `min_severity` must be one of `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` or null;
+`min_proximity` must be in `[0.0, 1.0]` or null; `sinks` must be a list.
+
+**Response `200`:** `{ "status": "ok" }`
+
+#### `POST /api/alerts/scan`
+
+Manually triggers one scan cycle against the configured log source. Results are equivalent to what
+the autonomous monitor would compute on the next scheduled cycle.
+
+**CSRF:** required. **Role required:** `admin`.
+
+**Response `200`:** scan result counts (shape from `run_scan`): includes `created`, `notified`, and
+other cycle statistics.
 
 ---
 
-## App Startup and Log Paths
+## Environment Variables
 
-`create_app(log_paths=None)` in `api/app.py`:
+Key environment variables that affect API behaviour:
 
-- If `log_paths` is not supplied, it reads the `AUGUR_LOGS` environment variable, falling back to `"sample_data/acceptance/demo_multi_os.jsonl"`.
-- The graph is built once at startup (`build_backend(log_paths, topology)`). Subsequent `/api/detections` calls re-run the engine against the same graph.
-- To load different log files, restart the server with `--logs` on the CLI or set `AUGUR_LOGS`.
+| Variable | Description |
+|---|---|
+| `AUGUR_LOGS` | Path to the JSONL log feed loaded at startup (default: `sample_data/corpus/enterprise_day.jsonl`) |
+| `AUGUR_SECRET_KEY` | Session signing key; must be set in production (fail-closed if absent) |
+| `AUGUR_ADMIN_USER` / `AUGUR_ADMIN_PASSWORD` | Bootstrap the initial admin account |
+| `AUGUR_COOKIE_SECURE` | Set to `true` to enable `Secure` flag on the session cookie (production) |
+| `AUGUR_BACKEND` | Set to `neo4j` to use the Neo4j graph backend instead of NetworkX |
+| `AUGUR_MONITOR_ENABLED` | Set to `true` to enable the autonomous background alerting monitor |
+| `AUGUR_SCAN_WINDOW_SECONDS` | Sliding window for alert scan (seconds; `0` or unset = full feed) |
+| `AUGUR_ANTHROPIC_API_KEY` | Required for the generative module (`[ai]` extra) |
+| `AUGUR_AI_MAX_N` | Maximum candidates per generation request |
 
-**Example: load a custom log file**
+---
 
-```bash
-uv run python -m augur.demo --logs /path/to/my_logs.jsonl
-# or headless:
-uv run python -m augur.demo --logs /path/to/my_logs.jsonl --no-serve
-```
+## See Also
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — full system overview including the auth and alerting modules
+- [DATA_MODEL.md](DATA_MODEL.md) — detection object fields and graph data model
+- [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) — scenario YAML authoring reference
+- [THREAT_MODEL.md](THREAT_MODEL.md) — security properties and trust boundaries

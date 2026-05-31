@@ -1,8 +1,12 @@
+**English** | [Tiếng Việt](../vi/THREAT_MODEL.md)
+
 # Augur — Platform Threat Model
 
 > Threat model for the **Augur platform itself** (not the threats it detects). Scope: the self-hosted
 > service — engine, ingestion, web API/UI, auth, the generative (Phase 2) layer, the alerting subsystem,
 > and the log simulator. Written against the actual code; residual risks and recommendations are explicit.
+
+Related docs: [ARCHITECTURE.md](ARCHITECTURE.md) | [API.md](API.md) | [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## System assumptions / deployment posture
 - **Single-tenant, self-hosted**, run by a trusted operator. No multi-tenant isolation is claimed.
@@ -82,6 +86,8 @@ physical access; a malicious `admin` (admins are trusted by assumption); DoS at 
 3. **Shared rate-limit/lockout store** for multi-instance auth (T1).
 4. **An "AI hard-off" switch + prompt-context audit hash** (T5) for regulated/air-gapped deployments.
 5. **A route-guard coverage test** (T2) so no future endpoint ships unauthenticated.
+
+**Open items as of this writing:** recommendations 1 (sink SSRF guard + secret-at-rest), 2 (ingest resource budgets + regex-safety lint), and 4 (ingest-DoS budget) above remain unimplemented and are tracked on the roadmap.
 
 *This document reflects the code as of the eval/hardening branch. Re-review when the egress (sinks/LLM)
 or ingestion surfaces change.*

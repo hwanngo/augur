@@ -1,291 +1,368 @@
 **English** | [Tiếng Việt](../vi/ARCHITECTURE.md)
 
-# Augur — Architecture
+# Augur — System Architecture
 
-This document describes the full pipeline architecture, the `GraphBackend` abstraction, the temporal knowledge graph data model, design decisions, and the Phase 2 seam.
-
-Related documents: [ENGINE.md](ENGINE.md) | [DATA_MODEL.md](DATA_MODEL.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [API.md](API.md)
+Related documents: [ENGINE.md](ENGINE.md) | [DATA_MODEL.md](DATA_MODEL.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [API.md](API.md) | [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
 
-## Pipeline Overview
+## What Augur Does
 
-Augur is a single-direction pipeline. Each stage is a focused module behind a clear interface; no stage calls back into a previous one.
+Augur is a **deterministic, AI-free threat-hunting engine**. It ingests JSONL security logs from Windows,
+Linux, and macOS endpoints, projects them onto a temporal knowledge graph, and evaluates how much of each
+pre-authored attack scenario is already visible in the data. The answer is a ranked list of *detections*,
+each carrying a `proximity` score — the fraction of the attack chain that has been observed — plus
+ready-to-run KQL/Sigma queries for immediate follow-up hunting.
+
+The defining constraint: **no LLM, no randomness, no wall-clock reads in the scoring path.** Identical
+inputs always produce identical outputs, making detections auditable and reproducible.
+
+---
+
+## High-Level Data Flow
 
 ```
-sample_data/*.jsonl          (or any JSONL log path)
+JSONL log files (one or more paths)
         │
-        │  ingest/jsonl.py
-        │  read_jsonl(path) → list[dict]
-        │  Reads lines, skips blanks, raises IngestError(line=N) on bad JSON.
+        │  augur.ingest  ──  read_jsonl(path) → list[dict]
+        │  Line-by-line reader; raises IngestError(line=N) on malformed JSON.
         ▼
-list[dict]  (raw events)
+list[dict]  (raw events, OS-specific fields intact)
         │
-        │  normalize/ecs.py
-        │  normalize_events(raws) → list[NormalizedEvent]
-        │  Maps each raw dict to a stable internal dataclass (ECS-style field names).
-        │  Pure function, no I/O, fully deterministic.
+        │  augur.normalize  ──  normalize_events(raws) → list[NormalizedEvent]
+        │  source_type registry dispatches to the right OS normalizer.
+        │  Absent source_type → legacy Windows path (back-compat).
         ▼
-list[NormalizedEvent]
+list[NormalizedEvent]  (single canonical dataclass, kind ∈ {process_create, image_load, behavior})
         │
-        │  graph/builder.py  +  topology/network.py
-        │  build_graph(events, topology, backend) → None  (mutates backend)
-        │  Iterates events sorted by timestamp.
-        │  HostNode enriched from topology.enrich(hostname) — authoritative zone/criticality.
-        │  Unknown hosts → zone=Unknown, criticality=UNKNOWN.
+        │  augur.topology  ──  Topology.enrich(hostname) → (Zone, Criticality)
+        │  augur.graph.builder  ──  build_graph(events, topology, backend)
+        │  Iterates events sorted by timestamp. Creates nodes + edges; host zone/criticality
+        │  comes exclusively from topology (event-supplied values are ignored).
         ▼
 GraphBackend  (temporal knowledge graph)
-        │                    ┌─ NetworkXBackend  (default, in-memory, zero infra)
-        │  graph/interface.py └─ Neo4jBackend    (opt-in, docker-compose)
+        │                    ┌─ NetworkXBackend  (default — in-memory, zero infra)
+        │  [ABC]             └─ Neo4jBackend     (opt-in — AUGUR_BACKEND=neo4j)
         │
-        │  engine/matcher.py
-        │  match_scenario(scenario, backend) → (matched_len, list[Candidate])
-        │  Longest-valid-prefix DFS; spatial + temporal + link_scope gates.
+        │  augur.engine.runner  ──  run_engine(backend, scenarios, min_proximity)
+        │    For each scenario → match_scenario() → longest-valid-prefix DFS
+        │    → build_detection() → rank()
         ▼
-(matched_len, chain)  per scenario
+list[Detection]  (ranked by proximity desc, severity desc, recency desc)
         │
-        │  engine/scoring.py
-        │  build_detection(scenario, matched_len, chain) → Detection
-        │  rank(detections, min_proximity) → list[Detection]
+        │  augur.api  ──  FastAPI application
+        │  GET /api/detections  →  JSON array (private sort fields stripped)
+        │  React SPA served from frontend/dist (SPA fallback)
         ▼
-list[Detection]  (ranked, filtered by min_proximity)
-        │
-        │  api/app.py  (FastAPI)
-        │  GET /api/detections  →  JSON list
-        │  Static files mounted at /  (src/augur/web/)
-        ▼
-Web dashboard  (index.html + app.js, vanilla JS, no build step)
+Browser dashboard (dark SOC console)
 ```
 
 ---
 
-## Pipeline Stages — Module Responsibilities
+## Pipeline Stages
 
-### `ingest/jsonl.py`
+### 1. Ingest — `augur/ingest/jsonl.py`
 
-- `read_jsonl(path)` reads a file line by line. Blank lines are skipped. Any malformed JSON raises `IngestError` with the line number. Returns `list[dict]`.
-- No validation of event fields — that happens in `normalize/`.
+`read_jsonl(path)` opens a file and iterates it line by line. Blank lines are silently skipped. Any line
+that is not valid JSON raises `IngestError` carrying the line number, so the caller knows exactly where the
+problem is. The function returns `list[dict]` — raw dicts with no field validation. Validation is
+intentionally deferred to the normalizer.
 
-### `normalize/ecs.py`
+### 2. Normalize — `augur/normalize/`
 
-- `NormalizedEvent` is a `@dataclass` with ECS-style field names (`process_name`, `command_line`, `image_loaded`, `is_injected`, `behavior`, etc.).
-- `normalize_event(raw)` dispatches on `event_id`: `1` → `process_create`, `7` → `image_load`, `"edr"` → `behavior`. Unknown event IDs raise `ValueError`.
-- `_ext(path)` extracts the lower-cased dot-prefixed extension from a Windows or POSIX path.
-- The function is pure (no I/O, no globals mutated); the same input always produces the same output.
+The normalizer layer converts raw OS-specific dicts to a single `NormalizedEvent` dataclass. It uses a
+**source_type registry** (`normalize/registry.py`) to dispatch each raw event to the correct OS normalizer:
 
-### `topology/network.py`
+| `source_type` value | Normalizer module | OS | Key event types handled |
+|---------------------|-------------------|----|-------------------------|
+| `windows_sysmon` | `normalize/windows_sysmon.py` | Windows | event_id 1 (process_create), 7 (image_load), `"edr"` (behavior) |
+| `linux_auditd` | `normalize/linux_auditd.py` | Linux | type EXECVE (process_create), SYSCALL (image_load), EDR (behavior) |
+| `macos_esf` | `normalize/macos_esf.py` | macOS | ES_EVENT_TYPE_NOTIFY_EXEC (process_create), ES_EVENT_TYPE_NOTIFY_MMAP (image_load) |
+| absent / `None` | `windows_sysmon.normalize` | Windows | Legacy fallback — preserves back-compatibility |
 
-- `load_topology(path)` reads `standard_topology.yaml` and validates it against the `Topology` pydantic model (`extra=forbid`).
-- `Topology.enrich(hostname)` does a case-insensitive lookup and returns `(Zone, Criticality)`. Unknown hostname → `(Zone.Unknown, Criticality.UNKNOWN)`.
-- Event-supplied `zone` fields are **ignored** at match time — topology is the only authoritative source.
+If `source_type` is present but not in the registry, `normalize_event()` raises `ValueError` immediately.
 
-### `graph/builder.py`
+All three normalizers map their inputs to the same `NormalizedEvent` dataclass (defined in
+`normalize/model.py`). Key fields:
 
-- `build_graph(events, topology, backend)` calls `backend.reset()` first, then iterates events in the order supplied (callers sort by `timestamp` in `pipeline.py`).
-- For `process_create`: creates `ProcessNode`, adds `RUNS_ON` edge to host, and (if `parent_process_guid` present) adds `SPAWNED` edge from parent to child.
-- For `image_load`: creates `FileNode` with a unique ID `{process_guid}|{image_loaded}|{seq}` (sequence number handles repeated loads of the same DLL by the same process), adds `LOADED` edge from process to file.
-- For `behavior`: adds a self-referential `EXHIBITED` edge on the process node (src == dst == `process_guid`) carrying `behavior`, `target`, `granted_access`, `reason` in `attrs`.
+- **Provenance:** `source_type`, `os_family`, `raw_event_type` — carried through for traceability; the
+  engine never reads these fields.
+- **Event kind:** `kind` — one of `process_create`, `image_load`, `behavior`. The graph builder branches
+  on this.
+- **Process fields:** `process_guid`, `process_name`, `process_path`, `command_line`,
+  `parent_process_guid`, `parent_process_name`, `integrity_level`, `user_sid`, `hashes`.
+- **Image-load fields:** `image_loaded`, `extension`, `signed`, `signature_vendor`, `is_injected`,
+  `api_hooking_detected`, `hooked_functions`.
+- **Behavior fields:** `behavior`, `target`, `granted_access`, `reason`.
 
-### `engine/matcher.py` + `engine/criteria.py`
+`ecs.py` is a thin back-compat shim that re-exports `normalize_events` from the registry.
 
-See [ENGINE.md](ENGINE.md) for the full algorithm. In brief:
+### 3. Topology — `augur/topology/network.py`
 
-- `_find_candidates(scenario, step, backend)` builds the candidate set for a step: runs `find_nodes` or `edges_from("EXHIBITED")` depending on whether it is a behavior step, filters by spatial constraints.
-- `match_scenario(scenario, backend)` performs a deterministic DFS over sorted candidates to find the longest valid prefix. Returns `(matched_len, chain)`.
+`load_topology(path)` reads `standard_topology.yaml` (bundled inside the package) into a validated pydantic
+model. `Topology.enrich(hostname)` does a case-insensitive lookup and returns `(Zone, Criticality)`.
 
-### `engine/scoring.py`
+**Topology is the sole source of truth for zone and criticality.** Any `zone` field present in a raw log
+event is ignored when evaluating spatial constraints. This makes the engine robust to misconfigured or
+attacker-manipulated telemetry. Hosts not in the topology file receive `(Zone.Unknown,
+Criticality.UNKNOWN)` — which causes them to fail every spatial gate automatically.
 
-- `Detection` is a `@dataclass` with public fields (`scenario_id`, `name`, `severity`, `proximity`, `matched_steps`, `missing_steps`, `affected_hosts`, `affected_zones`, `hunting_queries`) and three private fields (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) used only for sorting.
-- `build_detection()` constructs a `Detection` from a scenario and matched chain.
-- `rank(detections, min_proximity=0.30)` filters `proximity >= min_proximity` and sorts by `(-proximity, -_severity_rank, -_latest_ts_epoch)`.
+### 4. Graph Construction — `augur/graph/builder.py`
 
-### `engine/runner.py`
+`build_graph(events, topology, backend)` populates the `GraphBackend` from a sorted list of
+`NormalizedEvent` objects. It calls `backend.reset()` first, then for each event:
 
-- `run_engine(backend, scenarios, min_proximity=0.30)` iterates all scenarios, calls `match_scenario`, calls `build_detection` for any non-zero match, then calls `rank`. One function call drives the full detection loop.
+- **process_create** → creates a `ProcessNode`; adds a `RUNS_ON` edge to the host; if
+  `parent_process_guid` is present, adds a `SPAWNED` edge from parent to child.
+- **image_load** → creates a `FileNode` with a unique ID `{process_guid}|{image_loaded}|{seq}` (sequence
+  counter handles repeated loads of the same DLL by the same process); adds a `LOADED` edge from process to
+  file.
+- **behavior** → adds a self-referential `EXHIBITED` edge on the process node (src == dst ==
+  `process_guid`) carrying `behavior`, `target`, `granted_access`, and `reason` as edge attributes.
 
-### `pipeline.py`
+Hosts are created lazily: on the first event referencing a given hostname, `ensure_host()` calls
+`topology.enrich()` and creates a `HostNode`. Subsequent events for the same host reuse the cached node.
 
-- `_select_backend()` checks `AUGUR_BACKEND` env var; returns `Neo4jBackend` if set to `"neo4j"`, otherwise `NetworkXBackend`.
-- `build_backend(paths, topology, backend=None)` loads events from all paths, sorts by timestamp, calls `build_graph`.
-- `default_topology()` / `default_scenarios()` load from the package's bundled `standard_topology.yaml` and the repo-level `scenarios/` directory.
+### 5. GraphBackend — `augur/graph/interface.py`
 
-### `api/app.py`
-
-- `create_app(log_paths=None)` builds the graph once at startup and returns a FastAPI application. The graph is not rebuilt on each request.
-- `_public(d)` strips any key starting with `_` from the `asdict(Detection)` output before returning JSON.
-- Static files are mounted at `/` from `src/augur/web/` using `StaticFiles(html=True)`.
-
-### `demo.py`
-
-- `run_headless(log_paths, min_proximity)` prints the detection summary box to stdout.
-- `main(argv)` parses CLI args (`--logs`, `--min-proximity`, `--no-serve`, `--port`), calls `run_headless`, then optionally starts `uvicorn`.
-
----
-
-## GraphBackend Abstraction
-
-### Interface (`graph/interface.py`)
+The `GraphBackend` abstract base class defines the contract that both implementations must satisfy:
 
 ```python
 class GraphBackend(ABC):
     def add_host(self, host: HostNode) -> None
     def add_process(self, proc: ProcessNode) -> None
     def add_file(self, f: FileNode) -> None
-    def add_edge(self, src_id: str, dst_id: str, edge_type: str,
-                 timestamp: datetime, **attrs) -> None
-    def find_nodes(self, node_type: str, predicate: Callable[[Node], bool]) -> list[Node]
-    def edges_from(self, node_id: str, edge_type: str | None = None) -> list[Edge]
-    def host_of(self, node_id: str) -> HostNode | None
-    def get_node(self, node_id: str) -> Node | None
+    def add_edge(self, src_id, dst_id, edge_type, timestamp, **attrs) -> None
+    def find_nodes(self, node_type, predicate) -> list[Node]
+    def edges_from(self, node_id, edge_type=None) -> list[Edge]
+    def host_of(self, node_id) -> HostNode | None
+    def get_node(self, node_id) -> Node | None
     def reset(self) -> None
 ```
 
-The engine and builder depend **only** on this ABC. Swapping backends requires no engine changes.
+**Ordering contract:** both `find_nodes` and `edges_from` must return results sorted by `(timestamp,
+element_id)`. Both current implementations satisfy this. Violating it would break determinism.
 
-**Ordering contract:** both `find_nodes` and `edges_from` must return their results sorted by `(timestamp, id)` to ensure deterministic DFS iteration. Both existing implementations satisfy this.
+**NetworkXBackend** (`graph/networkx_backend.py`) wraps a `networkx.MultiDiGraph`. It is the default for
+all tests and the demo command. Zero external dependencies beyond the `networkx` package.
 
-### `NetworkXBackend` (`graph/networkx_backend.py`)
+**Neo4jBackend** (`graph/neo4j_backend.py`) uses Cypher queries and `MERGE` for idempotent node creation.
+Activated by `AUGUR_BACKEND=neo4j`. Requires `uv sync --extra neo4j` and a running Neo4j instance
+(provided by `docker-compose.yml` on ports 7474/7687). The integration tests in
+`tests/test_neo4j_backend.py` are guarded by `AUGUR_NEO4J_TEST=1` and are always skipped in the default
+`uv run pytest` run.
 
-- Wraps a `networkx.MultiDiGraph`.
-- Nodes stored as graph nodes with `obj=<dataclass>` and `node_type=<str>` attributes.
-- Edges stored with `edge_type`, `timestamp`, and `attrs` dict.
-- `host_of(node_id)`:
-  - For a `ProcessNode`: follows `RUNS_ON` edges; falls back to hostname lookup if no edge.
-  - For a `FileNode`: follows incoming `LOADED` edges to find the loading process, then resolves that process's host.
-- Default for all tests and `make demo`.
+Because the engine depends only on the ABC, switching from NetworkX to Neo4j (or any future backend)
+requires zero changes to the matching or scoring code.
 
-### `Neo4jBackend` (`graph/neo4j_backend.py`)
+### 6. Engine — `augur/engine/`
 
-- Requires `uv sync --extra neo4j` to install the driver (`neo4j>=6.2.0`).
-- Uses `MERGE` for idempotent node creation.
-- Edges stored as named relationships (e.g. `MATCH (a)-[r:EXHIBITED {ts:$ts}]->(b)`).
-- `host_of` uses Cypher path traversal: `MATCH (p {id:$id})-[:RUNS_ON]->(h:Host)`.
-- `reset()` runs `MATCH (n) DETACH DELETE n`.
-- Connection parameters: `NEO4J_URI` (default `bolt://localhost:7687`), `NEO4J_USER` (default `neo4j`), `NEO4J_PASSWORD` (default `augur`).
-- Activated by `AUGUR_BACKEND=neo4j`. docker-compose provides Neo4j 5.26 on ports 7474/7687.
-- **Never imported by the default test suite.** The two integration tests in `tests/test_neo4j_backend.py` are guarded by `AUGUR_NEO4J_TEST=1`.
+The engine is three modules wired together by `runner.py`:
 
----
+- **`criteria.py`** — `match_value()` and two predicate functions (`node_matches`, `behavior_edge_matches`)
+  that evaluate scenario criteria against graph nodes and EXHIBITED edges. Five criterion operators:
+  literal equality, `regex`, `equals`, `in`, `exists`.
+- **`matcher.py`** — `match_scenario(scenario, backend)` performs a deterministic depth-first search over
+  pre-computed, sorted candidate sets to find the **longest contiguous prefix** of scenario steps that is
+  satisfied by the graph. Returns `(matched_len, chain)`. See [ENGINE.md](ENGINE.md) for the full
+  algorithm.
+- **`scoring.py`** — `build_detection()` constructs a `Detection` dataclass from the matched chain.
+  `rank()` filters by `min_proximity` and sorts by `(-proximity, -severity_rank, -latest_ts_epoch)`.
 
-## Temporal Knowledge Graph
+`runner.py::run_engine(backend, scenarios, min_proximity)` drives the loop: for every scenario, call
+`match_scenario`, build a detection if `matched_len > 0`, then rank.
 
-### Node Types
+### 7. API and Frontend — `augur/api/app.py`
 
-| Type | Key fields | Created from |
-|------|-----------|--------------|
-| `HostNode` | `id` (hostname.lower()), `hostname`, `ip`, `os`, `zone`, `criticality` | `topology.enrich()` at first event for that host |
-| `ProcessNode` | `id` (= `process_guid`), `name`, `path`, `command_line`, `parent_guid`, `parent_process_name`, `host`, `timestamp`, `user_sid`, `integrity_level`, `hashes` | EID 1 (process_create) |
-| `FileNode` | `id` (`{process_guid}\|{image_loaded}\|{seq}`), `name`, `path`, `extension`, `is_signed`, `is_injected`, `api_hooking_detected`, `host`, `timestamp`, `signature_vendor`, `hooked_functions` | EID 7 (image_load) |
+FastAPI application serving:
 
-### Edge Types
+- **Data routes** (RBAC-gated): `GET /api/detections`, `/api/scenarios`, `/api/topology`,
+  `/api/metrics`.
+- **Auth routes**: `/api/auth/{login,logout,me,change-password,sessions}`.
+- **Alerting routes**: `/api/alerts`, `/api/alerts/{id}`, `/api/alerts/{id}/ack`,
+  `/api/alerts/config`, `/api/alerts/scan`.
+- **Generative routes** (opt-in): `/api/generate`, `/api/candidates`.
+- **User management**: `/api/users/…`.
+- **React SPA**: built output mounted from `frontend/dist` with SPA fallback for client-side routing.
 
-| Edge type | Source → Target | Key attributes | Created from |
-|-----------|----------------|----------------|--------------|
-| `RUNS_ON` | ProcessNode → HostNode | (none beyond timestamp) | EID 1 |
-| `SPAWNED` | ProcessNode (parent) → ProcessNode (child) | (none beyond timestamp) | EID 1 with `parent_process_guid` |
-| `LOADED` | ProcessNode → FileNode | `is_injected` | EID 7 |
-| `EXHIBITED` | ProcessNode → ProcessNode (self-loop) | `behavior`, `target`, `granted_access`, `reason` | EDR behavior event |
+`_public(d)` strips any Detection field whose name starts with `_` (`_latest_ts`, `_latest_ts_epoch`,
+`_severity_rank`) before serialising to JSON. These private fields exist only for sorting.
 
-Every edge carries a `timestamp` (the event timestamp). This is the basis for all temporal window checks.
-
-### Unknown-Host Fallback
-
-If `topology.enrich(hostname)` finds no matching asset, the `HostNode` is created with `zone=Zone.Unknown` and `criticality=Criticality.UNKNOWN`. The spatial gate `_spatial_ok()` in the matcher rejects any host with `zone == Zone.Unknown` — it can never satisfy any scenario's `applicable_zones`. Events from unknown hosts are stored in the graph but can never satisfy scenario steps.
-
----
-
-## Data Flow Diagram
-
-```
-JSONL files
-    │
-    │  (line N) {"event_id": 1, "host": "HR_User_PC", "process_guid": "p1", ...}
-    ▼
-NormalizedEvent(kind="process_create", host="HR_User_PC", process_guid="p1", ...)
-    │
-    │  topology.enrich("HR_User_PC") → (Zone.User_Endpoint, Criticality.MEDIUM)
-    ▼
-HostNode(id="hr_user_pc", zone=User_Endpoint, criticality=MEDIUM)
-ProcessNode(id="p1", name="dropper.exe", path="C:\\...\\Temp\\dropper.exe", ...)
-Edge(src="p1", dst="hr_user_pc", edge_type="RUNS_ON", timestamp=...)
-    │
-    │  scenario step: Node_Type=Process, ProcessPath={regex:...}, CommandLine={regex:...}
-    │  applicable_zones: ["Internal_Server", "User_Endpoint"]
-    ▼
-Candidate(element_id="p1", timestamp=..., host=HostNode("HR_User_PC"))
-    │
-    │  DFS extends chain: step 2 candidates filtered by same_host + temporal window
-    ▼
-chain = [Candidate(p1), Candidate(p2), Candidate(file_id), ...]
-    │
-    │  proximity = len(chain) / total_steps
-    ▼
-Detection(scenario_id="SCEN-2026-001", proximity=1.0, matched_steps=[...], ...)
-```
+CSRF protection uses a double-submit pattern on mutating requests. Authentication uses server-side session
+cookies (`augur_session`, HttpOnly / SameSite=Strict, Secure in production), argon2id password hashing,
+and an SQLite-backed session/user store. RBAC has three roles: viewer < analyst < admin.
 
 ---
 
-## Design Decisions
+## Platform Subsystems
 
-### NetworkX as the default graph backend
+These subsystems sit **around** the pure detection engine. The zero-engine-change invariant means they
+never modify `engine/`, `graph/`, or `normalize/`.
 
-A persistent graph database (Neo4j, ArangoDB) would add operational overhead, require a running service for every test, and provide no benefit for the batch, single-run execution model of Phase 1. NetworkX provides a full in-memory multigraph with typed edges and is sufficient for the expected graph sizes (hundreds to low thousands of nodes per batch run). The `GraphBackend` ABC means the decision can be reversed later with zero engine changes.
+### Connectors — `augur/connectors/`
 
-### Determinism over performance
+Implements `Source` and `Sink` protocols. Sources pull log data into the pipeline; Sinks receive ranked
+detections and route them downstream.
 
-All candidate sets are sorted by `(timestamp, element_id)` before DFS iteration. This means the algorithm always produces the same chain for the same data — critical for a tool that must be auditable and reproducible. There is no randomness, no wall-clock reading, and no hash-based ordering anywhere in the engine.
+| Category | Implementations |
+|----------|----------------|
+| Sources | `JsonlSource`, `DirectorySource`, `StdinSource`, `HttpSource` |
+| Sinks | `StdoutSink`, `JsonlFileSink`, `WebhookSink`, `SlackSink`, `JiraSink`, `CortexXsoarSink` |
 
-### Longest-valid-prefix (not full subsequence)
+`run_hunt` wires a source to the engine and fans out results to all configured sinks.
 
-The prefix model captures the kill-chain intuition: an attack progresses in stages; if stage 3 fails, stages 4 and 5 have not happened regardless of whether matching events exist in the log. This makes the proximity score semantically meaningful as "how far along the kill chain the attacker has progressed", and avoids false high scores from isolated matching events.
+### Auth — `augur/auth/`
 
-### Static vanilla-JS dashboard
+Server-side session management: cookie-based sessions, argon2id password hashing, SQLite stores for users
+/ sessions / auth events, in-process rate limiting and lockout, fail-closed `AUGUR_SECRET_KEY` requirement
+in production. No default admin password — must be bootstrapped via env vars or the `augur.useradmin` CLI.
 
-No build step, no node_modules, no bundler. The dashboard is a single `index.html` + `app.js` mounted by FastAPI's `StaticFiles`. This keeps the demo runnable from a fresh `make install` with zero additional toolchain.
+### Alerting — `augur/alerting/`
 
-### Topology as authoritative ground truth
+Stateful alert lifecycle on top of the engine's ranked detections. Deduplicates on `(scenario_id, hosts)`
+tuple. Bands: WATCH (proximity ≥ 0.6), HIGH (≥ 0.8), CONFIRMED (= 1.0). Each band crossing fires a
+notify-once notification via the configured Sinks. Alerts progress open → acknowledged. An autonomous
+background monitor (enabled by `AUGUR_MONITOR_ENABLED=1`) polls for new log data and runs the engine
+continuously. A read-only SOC inbox UI surfaces the alert feed.
 
-Event-supplied `zone` fields (which could be attacker-controlled or misconfigured) are ignored. Only `standard_topology.yaml` determines a host's zone and criticality. This makes spatial constraints robust to log manipulation.
+### Generative — `augur/generative/` (opt-in `[ai]` extra)
 
-### uv for dependency management
+An LLM (`claude-opus-4-8` via the Anthropic API) proposes candidate mutation scenarios — novel variants or
+permutations of the existing library. A **deterministic guardrail gauntlet** (schema validation → dedup →
+fires-on-benign FP-guard → detectability check) vets each candidate. A human approval gate is required
+before any scenario enters the live library. Nothing is added automatically.
 
-`uv` is deterministic, fast, and handles both venv creation and package installation in one command (`uv sync`). The `pyproject.toml` defines all deps; `uv.lock` (generated by uv) pins them. This ensures reproducible environments across machines and CI.
+This is the only LLM component in Augur; it operates completely outside the detection hot path. The engine
+itself never makes a generative call.
+
+### Simulator — `augur/simulator/`
+
+A deterministic multi-OS log generator used for PoC testing and sample-data generation. Per-OS emitter
+profiles mirror the normalizer structure (Windows Sysmon / Linux auditd / macOS ESF). `realism.py`
+provides technique-accurate command lines and real binary paths. CLI: `python -m augur.simulator --batch`
+or `--stream`. The simulator is explicitly a PoC stand-in for real machine telemetry; its synthetic logs
+are not equivalent to production data.
+
+### Metrics — `augur/metrics/`
+
+Evaluation harness: MITRE ATT&CK tactic/technique coverage, false-positive rate on the simulator benign
+corpus, per-scenario detectability. CLI: `python -m augur.metrics`. Detectability is 100% by construction
+(scenarios are authored to be synth-friendly); FP rate 0.0 is measured only on the simulator-generated
+benign corpus, not on real telemetry.
 
 ---
 
-## Phase 2 Seam
+## Scenario Library
 
-**Status:** Documented only. No Phase 2 code exists in this repository.
+**40 scenarios** across all 14 ATT&CK tactics (reconnaissance through impact). OS-prefixed IDs:
 
-### What Phase 2 would add
+| Prefix | OS | Count | Canonical anchor |
+|--------|-----|-------|-----------------|
+| `SCEN-WIN-*` | Windows | 19 | `SCEN-WIN-001` — LSASS comsvcs MiniDump |
+| `SCEN-LNX-*` | Linux | 13 | `SCEN-LNX-001` — cron backdoor persistence |
+| `SCEN-MAC-*` | macOS | 8 | `SCEN-MAC-001` — osascript stager |
+| `SCEN-CLD-*` | Cloud (endpoint telemetry) | stub | `SCEN-CLD-001` — AWS key theft |
 
-A generative LLM component that reads the existing scenario library (`scenarios/*.yaml`) and the standard topology (`standard_topology.yaml`) and synthesises *mutation scenarios* — schema-valid YAML files representing novel attack variants, permutations, or zero-day adaptations of known techniques.
+Scenarios are YAML files organised by tactic folder under `scenarios/`. Each has at least one
+`mitre_mapping` and one KQL or Sigma `validation_query`. The `os_family` field in `scenario_metadata`
+(default: `"windows"`) documents the target platform. The engine does not filter scenarios by OS — every
+scenario is evaluated against every event in the graph.
 
-### Where it plugs in
+---
+
+## Topology and Zones
+
+`standard_topology.yaml` (bundled at `src/augur/topology/`) lists the known hosts with their IP addresses,
+OS, zone, and criticality. `Topology.enrich(hostname)` returns the zone and criticality for a given
+hostname. Unknown hosts always get `(Zone.Unknown, Criticality.UNKNOWN)`.
+
+Available zones: `DMZ`, `Internal_Server`, `User_Endpoint`, `Cloud_SaaS`, `Active_Directory`, `Unknown`.
+
+Severity values: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` (with integer ranks 0–3 used for sorting).
+
+---
+
+## Backend Selection and Configuration
+
+`pipeline._select_backend()` reads `AUGUR_BACKEND`:
 
 ```
-[LLM synthesis]
-        │
-        │  emits one or more schema-valid scenario YAML files
-        ▼
-scenarios/*.yaml   ←── SEAM: LLM writes here, loader reads here
-        │
-        │  scenarios/loader.py
-        │  load_scenarios(directory)
-        ▼
-[existing deterministic engine, unchanged]
+AUGUR_BACKEND not set (or any value other than "neo4j")
+    → NetworkXBackend()   [default — infra-free, used in all tests]
+
+AUGUR_BACKEND=neo4j
+    → Neo4jBackend(uri=NEO4J_URI, user=NEO4J_USER, password=NEO4J_PASSWORD)
+      [requires running Neo4j; see docker-compose.yml]
 ```
 
-The seam is at the filesystem boundary between the YAML files and `load_scenarios()`. The LLM operates offline (not in the hot path); its outputs are validated by the same pydantic schema as hand-authored scenarios before the engine ever sees them. If the LLM emits invalid YAML or a schema violation, the loader raises `ValueError` — the engine never receives it.
+`pipeline.build_backend(paths, topology, backend=None)` loads and normalizes events from all paths, sorts
+by timestamp, calls `build_graph`, and returns the populated backend.
 
-### Why zero engine changes are needed
+---
 
-- Scenarios are already declarative data, not code.
-- The engine consumes `list[Scenario]` objects, not filenames. It does not distinguish hand-authored from synthesised scenarios.
-- Schema validation (`extra=forbid`, regex compilation, step ordering) acts as a type-safe firewall between LLM outputs and the engine.
+## Data-Flow Mermaid Diagram
 
-### Design constraints for Phase 2 (not built, but intended)
+```mermaid
+flowchart TD
+    A[JSONL files] -->|read_jsonl| B[list of raw dicts]
+    B -->|normalize_events| C[list of NormalizedEvent]
+    C -->|build_graph + topology.enrich| D[GraphBackend]
+    D -->|match_scenario x40 scenarios| E[matched_len + chain per scenario]
+    E -->|build_detection + rank| F[list of Detection]
+    F -->|FastAPI /api/detections| G[React SPA / SOC dashboard]
+    D2[standard_topology.yaml] -->|Topology.enrich| D
+    D3[scenarios/*.yaml] -->|load_scenarios| E
+```
 
-- The LLM should run offline (batch mode) and write to a staging directory, not directly to `scenarios/`.
-- A review step (human or automated) should validate synthesised scenarios before they are promoted to the live library.
-- The detection results for the same logs must remain identical whether or not synthesised scenarios are present — the deterministic engine guarantees this.
+---
+
+## Generative Seam (Phase 2)
+
+The LLM generative module is **opt-in** and out-of-band. Its only interaction with the deterministic engine
+is via the filesystem: it writes schema-valid YAML files to a staging directory; a human reviewer promotes
+approved candidates to `scenarios/`; the next engine run picks them up via `load_scenarios()`. The engine
+never calls the LLM and the LLM never calls the engine.
+
+```
+[augur.generative]
+    │  proposes candidate YAML files
+    ▼
+staging/  ──(human review + guardrail gauntlet)──►  scenarios/*.yaml
+                                                          │
+                                                     load_scenarios()
+                                                          │
+                                                   [unchanged engine]
+```
+
+Schema validation (`extra=forbid`, regex compilation, step ordering, step-ID contiguity) acts as a
+type-safe firewall. Invalid LLM output raises `ValueError` in the loader and never reaches the matcher.
+
+---
+
+## Invariants
+
+1. **Determinism.** No wall-clock reads, no randomness, no hash-dependent iteration order in the engine.
+   Candidates are always sorted by `(timestamp, element_id)` before DFS.
+2. **Infra-free default tests.** `uv run pytest` requires no running services. Neo4j and AI extras are
+   opt-in (`AUGUR_NEO4J_TEST=1`, `uv sync --extra ai`).
+3. **Topology is authoritative.** Event `zone` fields are never used for constraint evaluation.
+4. **Schema strictness.** All pydantic models use `extra=forbid`. Unknown fields in scenario YAML raise
+   `ValueError` at load time.
+5. **Zero engine changes from platform subsystems.** Connectors, auth, alerting, generative, simulator,
+   and metrics never import from `engine/`, `matcher.py`, or `scoring.py` in a way that modifies their
+   behaviour. The engine is a pure function of `(backend, scenarios, min_proximity)`.
+
+---
+
+## Quick-Start Commands
+
+```bash
+uv sync                                          # install dependencies
+uv run pytest -q                                 # 427 passed, 3 skipped
+python -m augur.demo --no-serve                  # headless engine run
+python -m augur.demo                             # engine + dashboard on :8000
+python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20
+AUGUR_BACKEND=neo4j python -m augur.demo         # Neo4j backend (needs docker-compose up)
+```
+
+Make shortcuts: `make install` / `make test` / `make engine` / `make demo` / `make up` (docker-compose).

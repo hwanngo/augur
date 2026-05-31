@@ -2,251 +2,188 @@
 
 # Augur
 
-
 **Deterministic, AI-free proactive threat-hunting and risk-validation platform.**
 
-Augur answers one question, deterministically and without any LLM: *"Is this disaster scenario plausibly already unfolding inside my organisation — and if so, exactly which one?"* It ingests raw endpoint logs (JSON Lines), normalises them to an ECS-style schema, and projects them onto a temporal knowledge graph enriched with a standard network topology. A library of pre-defined attack scenarios is then matched against the graph using a longest-valid-prefix subsequence algorithm that enforces both temporal windows and spatial (host-zone) constraints. Every match produces a ranked detection with a proximity score, a per-step trace, and copy-ready KQL/Sigma hunting queries — surfaced via a FastAPI JSON endpoint and a vanilla-JS dashboard.
+Augur answers one question, deterministically and without any LLM: *"Is this attack scenario already unfolding inside my organisation — and if so, exactly which one, and how far along?"*
 
-No LLM calls, no probabilistic models, no inference black boxes. Every result is fully reproducible and explainable given the same logs and scenario files.
+It ingests raw endpoint logs (JSON Lines), normalises them through multi-OS normalizers to a canonical event schema, projects them onto a temporal knowledge graph enriched with network topology, and scores how much of each pre-defined attack scenario is present. Output is a ranked list of detections — each with a `matched/total` proximity score, a per-step evidence trace, and copy-ready KQL/Sigma hunting queries — surfaced through a FastAPI REST backend and a React SOC console.
 
----
-
-## Repo Purpose
-
-SOC teams today face two compounding problems. The first is **alert fatigue**: conventional detection tools are optimised to generate as many signals as possible, burying analysts in noise and directing their attention almost entirely to the "near past" — triaging yesterday's events rather than hunting tomorrow's threats. The second is the absence of a **kill-chain validation lens**: even when suspicious events surface, there is no mechanism to automatically ask whether those events are early steps of a *specific, named* disaster scenario already in progress.
-
-Augur is built to solve both problems simultaneously. Its core philosophy rejects the alert-maximiser model entirely. Instead of asking "does this event look suspicious?", it asks "is kill-chain pattern X already progressing inside this network, and how far along is the attacker?". Every detection is tied to a named, human-authored scenario; every proximity score is a direct measure of how many ordered kill-chain steps have been observed; every result comes with the exact steps matched, on which host, at which timestamp, and what evidence is still missing.
-
-The mission brief defines a **dual-operation goal** for Augur:
-
-- **Detection**: Given live or recent log data, surface which attack scenarios are actively unfolding, ranked by how far the kill-chain has progressed and by scenario severity.
-- **Posture Assessment**: At any point — even with no active incident — the proximity scores across all scenarios give the organisation a quantitative read of its current exposure posture. A scenario sitting at 40% proximity is a hunting priority even if no alert has fired.
-
-Phase 1 of the project delivers the fully deterministic, AI-free engine that grounds both operations. Phase 2 (documented, not yet built) adds a Generative AI layer that reads the static scenario library and topology and synthesises novel *mutation scenarios* as schema-valid YAML — feeding directly into the same engine with zero code changes. The deterministic baseline must exist and be proven accurate before the AI layer is added; that is the explicit order of the mission brief.
+No LLM calls in the scoring path. No probabilistic black boxes. Identical inputs always produce identical, fully explainable results.
 
 ---
 
-## Proof of Concept
+## Why Augur Exists
 
-### Engine output
+SOC teams face two compounding problems. The first is **alert fatigue**: conventional tools are optimised to generate as many signals as possible, burying analysts in noise and directing attention almost entirely to yesterday's events. The second is the absence of a **kill-chain validation lens**: even when suspicious events surface, there is no mechanism to automatically ask whether they form early steps of a *specific, named* attack scenario already in progress.
 
-Running `make engine` against the bundled `sample_data/acceptance/demo_multi_os.jsonl` prints:
+Augur rejects the alert-maximiser model. Instead of asking "does this event look suspicious?", it asks "is kill-chain pattern X already progressing inside this network, and how far along is the attacker?" Every detection is tied to a named, human-authored scenario; every proximity score is a direct measure of how many ordered kill-chain steps have been observed; every result shows the exact steps matched, on which hosts, at which timestamps, and what evidence is still missing.
 
-```
-========================================================================
-Augur — 2 scenario(s) matched (min_proximity=0.3)
-========================================================================
-[CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
-           SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
-[CRITICAL ] Ransomware Staging via Shadow Copy Deletion and Mass File Rename
-           SCEN-2026-009 — 3/4 steps — 75% — hosts: File_Server_01
-           missing: Ransom_Note_Drop
-========================================================================
-```
+Augur supports two complementary operations:
 
-- **SCEN-2026-001** — all 5 kill-chain steps matched within their temporal windows on `HR_User_PC` (User_Endpoint zone). proximity = 100%.
-- **SCEN-2026-009** — 3 of 4 steps matched on `File_Server_01` (Internal_Server zone); `Ransom_Note_Drop` was not observed. proximity = 75%.
-- Benign `Finance_User_PC` activity (Chrome + Notepad, signed DLLs) produces **zero detections** — no scenario reaches the 0.30 threshold. The engine does not fire on noise.
-
-### Test evidence
-
-```
-146 passed, 2 skipped
-```
-
-The 2 skipped tests are opt-in Neo4j integration tests (gated by `AUGUR_NEO4J_TEST=1`). The 146 passing tests cover the full acceptance surface: true-positive = 100% proximity, partial match = 60% (3/5 steps), benign data produces zero detections (FP guard), temporal-window violations suppress downstream steps without breaking earlier matches, and spatial-constraint mismatches (wrong host zone) correctly suppress the entire detection.
-
+- **Active hunting** — given live or recent log data, surface which attack scenarios are actively unfolding, ranked by progression and severity.
+- **Posture assessment** — even with no active incident, the proximity scores across all scenarios give a quantitative exposure read. A scenario at 40% proximity is a hunting priority before any alert fires.
 
 ---
 
-## How to Use
+## The Differentiator: Longest-Valid-Prefix Proximity Scoring
+
+The engine's core concept is simple to state and mechanically precise to compute.
+
+Each scenario is an ordered list of N steps. The engine finds the longest *contiguous prefix* of steps that all match the graph simultaneously, gated by three constraints at each step boundary:
+
+- **Spatial** — is the host in an applicable zone (e.g. `User_Endpoint`, `Active_Directory`)? Unknown hosts automatically fail all spatial gates.
+- **Temporal** — did this step occur within the specified time window after the previous step?
+- **Link scope** — is this step on the same host (`same_host`), a different host (`cross_host`), or either (`any`)?
+
+```
+proximity = round(matched_prefix_length / total_steps, 4)
+```
+
+If step 3 fails any gate, steps 4 and 5 do not contribute — the kill-chain must progress in order. Ranking: `(-proximity, -severity_rank, -latest_timestamp)`.
+
+There is no wall-clock read, no random number, and no LLM anywhere in the scoring path. The result is deterministic: run the same logs through the same scenarios and you get the same answer, every time, auditable step by step.
+
+---
+
+## Platform Map
+
+Augur is organised into focused, independently testable subsystems:
+
+| Subsystem | Path | Responsibility |
+|-----------|------|----------------|
+| **Ingest** | `ingest/` | `read_jsonl(path)` — line-by-line JSONL reader; raises `IngestError` with line number on parse failure |
+| **Normalize** | `normalize/` | Multi-OS normalizer registry keyed by `source_type`: `windows_sysmon` (event IDs 1/7/"edr"), `linux_auditd` (EXECVE/SYSCALL/EDR), `macos_esf` (ES_EVENT_NOTIFY_EXEC/MMAP). Absent `source_type` falls back to the legacy Windows path. All paths map to one canonical `NormalizedEvent` (kinds: `process_create`, `image_load`, `behavior`). `ecs.py` is a back-compat shim. |
+| **Graph** | `graph/` | `GraphBackend` ABC with two implementations: `NetworkXBackend` (default, zero infra) and `Neo4jBackend` (opt-in). Typed nodes: `HostNode`, `ProcessNode`, `FileNode`. Edge types: `SPAWNED`, `LOADED`, `EXHIBITED`, `RUNS_ON`. `build_graph(events, topology, backend)`. |
+| **Topology** | `topology/` | `load_topology()` + `Topology.enrich(host) -> (Zone, Criticality)`. Authoritative source for zone and criticality — event-supplied zone fields are ignored. Unknown host → `(Zone.Unknown, Criticality.UNKNOWN)` → fails all spatial gates. |
+| **Scenarios** | `scenarios/` | Pydantic schema (`extra=forbid`): `Scenario`, `Step`, `TemporalLink`, `SpatialConstraints`. Optional `os_family` field (default `windows`). `load_scenarios(dir)` recursively loads + validates all YAML with a duplicate-ID guard. |
+| **Engine** | `engine/` | `criteria.py` (match operators), `matcher.py` (longest-valid-prefix DFS, deterministic), `scoring.py` (`Detection`, `build_detection`, `rank`), `runner.py` (`run_engine(backend, scenarios, min_proximity)`). |
+| **Connectors** | `connectors/` | `Source`/`Sink` protocols + `run_hunt`. Sources: Jsonl, Directory, Stdin, Http. Sinks: Stdout, JsonlFile, Webhook, Slack, Jira, CortexXsoar. |
+| **Auth** | `auth/` | Server-side session cookies (`fs_session`, HttpOnly/SameSite=Strict, Secure in prod), argon2id password hashing, SQLite stores (users/sessions/auth_events), RBAC viewer < analyst < admin, CSRF double-submit, in-process rate-limit/lockout, fail-closed `AUGUR_SECRET_KEY` in prod, env/CLI admin bootstrap with no default password. |
+| **Generative** | `generative/` | Opt-in `[ai]` extra. An LLM (`claude-opus-4-8`) proposes candidate mutation scenarios; a deterministic guardrail gauntlet (schema → dedup → fires-on-benign FP-guard → detectability check) plus a human approval gate before anything enters the library. CLI: `augur.generate`. |
+| **Alerting** | `alerting/` | Stateful alert lifecycle: dedup by `(scenario_id + hosts)`, bands WATCH/HIGH/CONFIRMED (0.6/0.8/1.0), open→acknowledged lifecycle, notify-once-per-band-cross via Sinks, autonomous background monitor (env-gated `AUGUR_MONITOR_ENABLED`), API + read-only SOC inbox UI. |
+| **Simulator** | `simulator/` | Deterministic multi-OS log generator: per-OS profiles and emitters (inverse of the normalizers), seeded benign baseline, attack injection via `synth`, `--batch`/`--stream` CLI, directory drop-feed for the monitor. `realism.py` provides technique-accurate command lines and real binary paths. |
+| **Metrics** | `metrics/` | Eval harness: MITRE coverage, false-positive rate, per-scenario detectability. CLI: `augur.metrics`. |
+| **API** | `api/` | FastAPI REST backend. All data routes RBAC-gated. |
+| **Frontend** | `frontend/` | React 19 + Vite + TypeScript + Tailwind + zustand + react-router v7 + i18next (en/vi). Dark SOC console. |
+| **Pipeline** | `pipeline.py` | `build_backend()` / `_select_backend()` wiring layer. |
+
+Top-level CLIs: `augur.demo` (run engine / serve dashboard), `augur.hunt`, `augur.generate`, `augur.useradmin`, `augur.maintenance` (store retention prune).
+
+---
+
+## Scenario Library
+
+The library contains **40 scenarios** with OS-prefixed IDs:
+
+| Prefix | OS family | Count |
+|--------|-----------|-------|
+| `SCEN-WIN-*` | Windows (Sysmon) | 19 |
+| `SCEN-LNX-*` | Linux (auditd) | 13 |
+| `SCEN-MAC-*` | macOS (ESF) | 8 |
+| `SCEN-CLD-*` | Cloud-stub (tagged with host OS) | included above |
+
+All **14 ATT&CK tactics** are covered across 14 category subfolders (`reconnaissance`, `resource_development`, `initial_access`, `execution`, `persistence`, `privilege_escalation`, `defense_evasion`, `credential_access`, `discovery`, `lateral_movement`, `collection`, `command_and_control`, `exfiltration`, `impact`).
+
+Each scenario is grounded in a real MITRE technique, carries at least one `mitre_mapping` and one KQL/Sigma hunting query, and is authored to be synth-friendly — meaning the PoC simulator can exercise it end-to-end.
+
+Canonical anchors:
+
+| ID | Scenario |
+|----|---------|
+| `SCEN-WIN-001` | LSASS comsvcs MiniDump (credential theft) |
+| `SCEN-LNX-001` | cron backdoor (persistence) |
+| `SCEN-MAC-001` | osascript stager (execution) |
+| `SCEN-CLD-001` | AWS key theft (cloud-stub, credential access) |
+
+Adding a new scenario requires only a YAML file in the appropriate category folder — no code changes. The loader discovers all `*.yaml` files recursively. See [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the full schema reference.
+
+---
+
+## Sample Data
+
+All sample data is regenerable via `python -m scripts.regen_sample_data`.
+
+**Per-scenario true-positive fixtures** (`sample_data/<tactic>/<id>_tp.jsonl`): one file per scenario (40 total), native-OS positive traces that fire at 1.0 proximity with realistic values.
+
+**Acceptance fixtures** (`sample_data/acceptance/`, self-documenting names):
+
+| File | Purpose |
+|------|---------|
+| `full_detection.jsonl` | Complete attack trace → 100% proximity |
+| `partial_detection.jsonl` | First 3 of 5 steps → 60% proximity |
+| `no_detection_benign.jsonl` | Normal office activity → zero detections (FP guard) |
+| `no_detection_temporal_gap.jsonl` | Last step outside time window → chain stops at 80% |
+| `no_detection_wrong_zone.jsonl` | Same attack on wrong-zone host → suppressed entirely |
+| `demo_multi_os.jsonl` | Realistic multi-OS mix: one full attack + ransomware partial + benign noise |
+
+**Enterprise corpus** (`sample_data/corpus/enterprise_day.jsonl`): approximately 9,616 events across 6 hosts (multi-OS), with 5 planted attacks declared in `corpus/manifest.json`. Used by `make demo` to give the SOC console a realistic-looking feed.
+
+---
+
+## REST API
+
+All data routes are RBAC-gated. The full reference is in [API.md](API.md).
+
+| Category | Endpoints |
+|----------|-----------|
+| Health | `GET /api/health` |
+| Data | `GET /api/detections`, `/api/scenarios`, `/api/topology`, `/api/metrics` |
+| Auth | `POST /api/auth/login`, `logout`, `me`, `change-password`, `sessions` |
+| Users | `GET/POST/PATCH/DELETE /api/users…` |
+| Generative | `POST /api/generate`, `GET/POST/DELETE /api/candidates…` |
+| Alerting | `GET /api/alerts`, `/api/alerts/summary`, `/api/alerts/{id}`, `POST /api/alerts/{id}/ack`, `GET/PUT /api/alerts/config`, `POST /api/alerts/scan` |
+
+CSRF protection is applied to all mutating endpoints. The React SPA is served from `frontend/dist` with SPA fallback routing.
+
+---
+
+## Frontend (React SOC Console)
+
+The frontend is a dark SOC console built with React 19, Vite, TypeScript, Tailwind CSS, zustand for state management, react-router v7, and i18next with English and Vietnamese localisations.
+
+Pages:
+
+- **Dashboard** — ranked detection cards with proximity bars, per-step breakdown, and KQL/Sigma queries
+- **Scenarios** — browse the full scenario library
+- **Topology** — visualise the network zone map
+- **Generated** — review and approve/reject LLM-generated candidate scenarios
+- **Alerts** — SOC inbox with badge + toast notifications; acknowledge open alerts
+- **Users / Sessions** — admin management
+- **Account / Audit** — personal settings and auth event log
+
+The frontend build is separate from the Python package. `make demo` serves the pre-built `frontend/dist`. To develop the UI, run `pnpm dev` inside `frontend/`.
+
+---
+
+## Quickstart
 
 ### Prerequisites
 
-- **uv** — the project's environment and package manager. Install it with the official guide (macOS, Linux, or Windows — no prior setup needed):
-  👉 **https://docs.astral.sh/uv/getting-started/installation/**
+- **Python 3.14+** and **[uv](https://docs.astral.sh/uv/)** — the project's environment manager.
 
-  ```bash
-  # macOS / Linux
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  # Windows (PowerShell)
-  powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-  ```
-
-- **Python 3.14+** — the project requires `>=3.14`. You don't need to install Python yourself; `uv` fetches it for you (see the guide):
-  👉 **https://docs.astral.sh/uv/guides/install-python/**
-
-  ```bash
-  uv python install 3.14
-  ```
+```bash
+# Install uv (macOS / Linux)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# Windows (PowerShell)
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
 
 **Never use bare `pip` or `python -m venv`** — the project is managed exclusively with `uv`.
 
-### Setup
+### Install
 
 ```bash
 git clone <repo-url> augur
 cd augur
-make install     # runs: uv sync — creates venv, installs project + dev dependencies
+make install     # uv sync — creates venv, installs project + dev deps
 ```
 
-### Run the engine (headless)
+### Run
 
 ```bash
-make engine
-```
-
-Runs the full pipeline against `sample_data/acceptance/demo_multi_os.jsonl` and prints ranked detections to stdout, then exits. Useful for CI, scripting, or a quick sanity check.
-
-### Run the full demo with dashboard
-
-```bash
-make demo
-```
-
-Starts the FastAPI server at **http://127.0.0.1:8000**, serving the realistic ~2,000-event "enterprise day" corpus (`sample_data/corpus/enterprise_day.jsonl`) so the console looks like a real SOC feed — about **23 detections, 11 at 100%**. (Use `make demo-min` to serve the crisp 2-attack sample instead.)
-
-> The dashboard shows **detections** — scenarios matched against the *loaded log feed* — not the entire 104-scenario library. To hunt your own data, point `--logs` at your JSONL (see below).
-
-The dashboard renders each matched scenario as a card containing:
-
-- Scenario name, ID, severity badge, and affected host(s).
-- A proximity bar (e.g. 75%) showing how far along the kill-chain the attacker is.
-- A per-step breakdown — green for matched steps, grey for missing steps — each showing the host, timestamp, and matched evidence.
-- Expandable, copyable **KQL** and **Sigma** hunting queries ready to paste into your SIEM.
-- A min-proximity slider to lower the threshold and surface weaker signals.
-
-### Point the engine at your own logs
-
-```bash
-uv run python -m augur.demo --logs path/to/your.jsonl --min-proximity 0.3
-```
-
-Add `--no-serve` to print results and exit without starting the web server.
-
-Input logs must be **JSON Lines** (one JSON object per line). Each event should contain at minimum:
-
-```json
-{"timestamp": "2026-01-15T08:23:11Z", "hostname": "MY_HOST", "event_type": "process_create", "process_name": "cmd.exe", "process_path": "C:\\Windows\\System32\\cmd.exe", "command_line": "cmd.exe /c whoami", "parent_process_name": "explorer.exe"}
-```
-
-See [docs/DATA_MODEL.md](DATA_MODEL.md) for the full event schema, all supported `event_type` values, and the complete `NormalizedEvent` field reference.
-
-### Query the API directly
-
-```bash
-curl http://127.0.0.1:8000/api/detections
-curl "http://127.0.0.1:8000/api/detections?min_proximity=0.1"
-```
-
-See [docs/API.md](API.md) for the full REST endpoint reference and example responses.
-
-### Add your own scenario
-
-Drop a new YAML file in the appropriate `scenarios/<category>/` subfolder following the validated schema. No code changes required — the loader discovers all YAML files recursively.
-
-See [docs/SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the full schema reference, operator forms, `temporal_link` semantics, and a step-by-step checklist.
-
-### Run with Docker (full stack)
-
-Requires **Docker** with Compose v2.
-
-```bash
-make up    # build image + start the FastAPI app and Neo4j (detached)
-make down  # stop containers (named volumes persist — data survives restarts)
-make logs  # tail the app container logs
-```
-
-`make up` runs `docker compose up -d --build` and brings up two services:
-
-- **app** — FastAPI + dashboard built from `Dockerfile` (Python 3.14, uv, `neo4j` extra), published on **http://localhost:8000**. Waits for Neo4j to be healthy before starting.
-- **neo4j** — Neo4j 5.26, ports 7474 (browser) + 7687 (Bolt), named volumes `neo4j_data` and `neo4j_logs` so graph data persists across `down`/`up` cycles. Browser login: `neo4j` / `augur`.
-
-Both services are on a dedicated `augur` bridge network with `restart: unless-stopped`.
-
-`make down` runs `docker compose down` — containers stop but named volumes are retained.
-
-To run Neo4j in Docker while keeping the engine/demo local:
-
-```bash
-make neo4j-local   # starts only the neo4j service in Docker, runs the demo locally against it
-```
-
-The scenario matching, scoring, and API are identical regardless of backend — only the graph storage layer changes. See [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the full backend abstraction design.
-
-`make demo`, `make test`, and all unit tests **never require Docker or Neo4j** — they use the NetworkX in-memory backend.
-
----
-
-## Philosophy
-
-Augur is **not** an alert-maximiser. Conventional threat-detection tools ask "does this event look suspicious?". Augur asks "is the kill-chain pattern already progressing?". It maintains a known-good topology, a vetted library of attack scenarios, and a scoring rule that measures how far along each scenario the evidence has progressed. An analyst sees exactly which steps matched, on which hosts, at which timestamps, and what evidence is still missing — turning hypothesis into a structured hunting checklist rather than a raw event dump.
-
----
-
-## Features
-
-- Strict kill-chain scenario library (104 scenarios across 10 ATT&CK categories, YAML, human-readable, version-controlled)
-- Temporal knowledge graph with typed nodes and timestamped edges
-- Longest-valid-prefix matcher: enforces step ordering, temporal windows, and host-zone spatial constraints
-- Proximity score (0–100%) and missing-step inventory per detection
-- Ready-to-run KQL and Sigma hunting queries per scenario
-- FastAPI REST backend + vanilla-JS dashboard — no build step, no node_modules
-- NetworkX in-memory graph (zero infra, default) with an opt-in Neo4j backend
-- 100% deterministic: identical inputs always produce identical outputs
-- Full test suite (146 pass, 2 skipped opt-in Neo4j tests), TDD throughout
-
----
-
-## Architecture
-
-Pipeline — one direction, each stage a focused module behind a clear interface:
-
-```
-sample_data/*.jsonl
-        │
-        ▼  ingest/jsonl.py        read_jsonl → list[dict]
-        │
-        ▼  normalize/ecs.py       normalize_events → list[NormalizedEvent]
-        │
-        ▼  graph/builder.py       build_graph → GraphBackend   <── topology enrichment
-        │                                                            (zone / criticality)
-        ▼  engine/matcher.py      match_scenario → (matched_len, chain)
-        │
-        ▼  engine/scoring.py      build_detection → Detection  →  rank()
-        │
-        ▼  api/app.py             FastAPI  /api/detections  →  dashboard
-```
-
-The graph layer is abstracted behind `GraphBackend` (ABC in `graph/interface.py`):
-
-| Backend       | Module                          | When to use                   |
-|---------------|---------------------------------|-------------------------------|
-| **NetworkX**  | `graph/networkx_backend.py`     | Default — zero external deps  |
-| **Neo4j**     | `graph/neo4j_backend.py`        | Opt-in via `AUGUR_BACKEND=neo4j` |
-
-See [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the full pipeline and design rationale.
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Python 3.14+
-- [uv](https://docs.astral.sh/uv/) — the project's environment manager. Install with:
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-### Install and run
-
-```bash
-make install     # uv sync — creates venv, installs project + dev dependencies
-make test        # uv run pytest -q  — full suite (Neo4j tests auto-skipped)
-make engine      # print ranked detections for sample_data/acceptance/demo_multi_os.jsonl, then exit
-make demo        # same print, then serve dashboard at http://127.0.0.1:8000
+make test        # 427 tests, 3 skipped (Neo4j + AI opt-in)
+make engine      # headless engine run → print ranked detections, exit
+make demo        # engine run + serve dashboard at http://127.0.0.1:8000
 ```
 
 Direct equivalents (no make):
@@ -256,51 +193,85 @@ uv run pytest -q
 uv run python -m augur.demo --no-serve
 uv run python -m augur.demo
 uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
-uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # ~2k-event SOC-day corpus
+uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
 ```
 
-**Never use bare `pip` or `python -m venv`** — the project is managed exclusively with `uv`.
+### Full Docker stack (optional)
+
+```bash
+make up     # docker compose up -d --build — FastAPI app + Neo4j 5.26
+make down   # docker compose down (named volumes persist)
+make logs   # tail app container logs
+```
+
+The compose stack runs two services on a dedicated `augur` bridge network:
+
+- **app** (http://localhost:8000) — FastAPI + React console, Python 3.14, `AUGUR_BACKEND=neo4j`, waits for Neo4j healthy.
+- **neo4j** (http://localhost:7474 browser, bolt 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs`, credentials `neo4j`/`augur`.
+
+`make test`, `make engine`, and `make demo` **never require Docker or Neo4j** — they use the NetworkX in-memory backend.
 
 ---
 
-## What the Demo Proves
+## Worked Example: A Detection End-to-End
 
-Running `make engine` (or `make demo`) against `sample_data/acceptance/demo_multi_os.jsonl` prints:
+Running `make engine` against `sample_data/acceptance/demo_multi_os.jsonl` produces:
 
 ```
 ========================================================================
 Augur — 2 scenario(s) matched (min_proximity=0.3)
 ========================================================================
-[CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
-           SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
+[CRITICAL ] Credential Theft via LSASS comsvcs MiniDump
+           SCEN-WIN-001 — 5/5 steps — 100% — hosts: HR_User_PC
 [CRITICAL ] Ransomware Staging via Shadow Copy Deletion and Mass File Rename
-           SCEN-2026-009 — 3/4 steps — 75% — hosts: File_Server_01
+           SCEN-WIN-009 — 3/4 steps — 75% — hosts: File_Server_01
            missing: Ransom_Note_Drop
 ========================================================================
 ```
 
-- **SCEN-2026-001** — all 5 steps matched within their temporal windows on `HR_User_PC` (User_Endpoint zone). proximity = 100%.
-- **SCEN-2026-009** — 3 of 4 steps matched on `File_Server_01` (Internal_Server zone); `Ransom_Note_Drop` was not observed. proximity = 75%.
-- Benign `Finance_User_PC` activity (Chrome + Notepad, signed DLLs) produces zero detections — no scenario reaches the 0.30 threshold.
+What happened:
 
-The dashboard at `http://127.0.0.1:8000` renders each detection as a card with a proximity bar, per-step breakdown (green = matched, grey = missing), and copyable KQL/Sigma hunting queries. The min-proximity slider can be lowered to surface weak signals.
+1. **SCEN-WIN-001** — all 5 steps (dropper execution → DLL load → LSASS access → credential staging → exfil) matched on `HR_User_PC` (zone: `User_Endpoint`) within their temporal windows. Proximity = 100%. The scenario fires fully confirmed.
+
+2. **SCEN-WIN-009** — 3 of 4 steps matched on `File_Server_01` (zone: `Internal_Server`); the `Ransom_Note_Drop` step was not observed. Proximity = 75%. The attacker has started the ransomware chain but hasn't dropped the ransom note yet — an early warning while there is still time to respond.
+
+3. `Finance_User_PC` showed normal activity (Chrome, Notepad, signed DLLs). **Zero detections** for that host — the engine does not fire on noise.
+
+The dashboard at `http://127.0.0.1:8000` renders each detection as a card with a proximity progress bar, a per-step breakdown (green = matched, grey = missing, each showing host + timestamp + matched evidence), and copyable KQL/Sigma hunting queries. The min-proximity slider can be lowered to surface weaker, earlier-stage signals.
 
 ---
 
-## How It Works
+## Pipeline Architecture
 
-Each pipeline stage has a single responsibility:
+One direction, each stage behind a clear interface:
 
-| Stage | Module | What it does |
-|-------|--------|--------------|
-| Ingest | `ingest/jsonl.py` | Reads raw JSONL line-by-line; raises `IngestError` on malformed JSON with line number |
-| Normalize | `normalize/ecs.py` | Maps each raw event dict to a `NormalizedEvent` dataclass using ECS-style field names |
-| Graph build | `graph/builder.py` | Iterates normalised events in timestamp order; creates typed nodes and timestamped edges; enriches each `HostNode` with zone and criticality from the topology |
-| Match | `engine/matcher.py` | For each scenario, runs a deterministic depth-first longest-valid-prefix search over candidate elements, enforcing spatial, temporal, and link-scope gates at each step |
-| Score | `engine/scoring.py` | Computes `proximity = matched_len / total_steps`; filters by `min_proximity`; ranks by proximity → severity → recency |
-| Serve | `api/app.py` | Exposes ranked detections as JSON; mounts static dashboard |
+```
+JSONL logs
+    │
+    ▼  ingest/jsonl.py          read_jsonl() → list[dict]
+    │
+    ▼  normalize/<os>.py        normalize_events() → list[NormalizedEvent]
+    │                           (multi-OS: windows_sysmon / linux_auditd / macos_esf)
+    │
+    ▼  graph/builder.py         build_graph() → GraphBackend
+    │                           ◀── topology.enrich(host) → (Zone, Criticality)
+    │
+    ▼  engine/matcher.py        match_scenario() → (matched_len, chain)
+    │                           [spatial + temporal + link-scope gates]
+    │
+    ▼  engine/scoring.py        build_detection() → Detection → rank()
+    │
+    ▼  api/app.py               FastAPI /api/detections + React SPA
+```
 
-Details: [docs/ARCHITECTURE.md](ARCHITECTURE.md) | Engine deep-dive: [docs/ENGINE.md](ENGINE.md)
+The graph layer is abstracted behind `GraphBackend` (ABC in `graph/interface.py`):
+
+| Backend | Module | When to use |
+|---------|--------|-------------|
+| **NetworkXBackend** | `graph/networkx_backend.py` | Default — zero external deps, all unit tests |
+| **Neo4jBackend** | `graph/neo4j_backend.py` | Opt-in via `AUGUR_BACKEND=neo4j` |
+
+Scenario matching, scoring, and API output are identical regardless of backend. Only the graph storage layer changes.
 
 ---
 
@@ -308,153 +279,112 @@ Details: [docs/ARCHITECTURE.md](ARCHITECTURE.md) | Engine deep-dive: [docs/ENGIN
 
 | Path | Responsibility |
 |------|----------------|
-| `pyproject.toml` | Package metadata, deps (`pydantic`, `networkx`, `fastapi`, `uvicorn`, `PyYAML`), pytest config |
-| `Makefile` | `install`, `test`, `engine`, `demo`, `neo4j-local`, `up`, `down`, `logs`, `clean` |
-| `Dockerfile` | App image build (Python 3.14, uv, `neo4j` extra) |
+| `pyproject.toml` | Package metadata, deps, optional extras (`neo4j`, `ai`), pytest config |
+| `Makefile` | `install`, `test`, `engine`, `demo`, `up`, `down`, `logs`, `clean`, `neo4j-local` |
+| `Dockerfile` | App image (Python 3.14, uv, `neo4j` extra) |
 | `docker-compose.yml` | Full app + Neo4j 5.26 stack with persistent named volumes |
 | `src/augur/enums.py` | `Severity`, `Criticality`, `Zone`, `LinkScope`, `SEVERITY_RANK` |
-| `src/augur/topology/network.py` + `standard_topology.yaml` | Topology model, `load_topology()`, `enrich()` |
+| `src/augur/topology/` | `load_topology()`, `Topology.enrich()`, `standard_topology.yaml` |
 | `src/augur/scenarios/schema.py` | Pydantic scenario object model (`extra=forbid` throughout) |
-| `src/augur/scenarios/loader.py` | `load_scenario()` / `load_scenarios()` |
-| `scenarios/<category>/*.yaml` | 104 scenario definitions across 10 ATT&CK category subfolders |
+| `src/augur/scenarios/loader.py` | `load_scenarios()` — recursive YAML loader with dup-ID guard |
+| `scenarios/<tactic>/*.yaml` | 40 scenario definitions across 14 ATT&CK tactic subfolders |
 | `src/augur/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
-| `src/augur/normalize/ecs.py` | `NormalizedEvent`, `normalize_event()`, `normalize_events()` |
-| `src/augur/graph/models.py` | `HostNode`, `ProcessNode`, `FileNode`, `Edge` dataclasses |
-| `src/augur/graph/interface.py` | `GraphBackend` ABC |
-| `src/augur/graph/networkx_backend.py` | In-memory backend (default) |
-| `src/augur/graph/neo4j_backend.py` | Neo4j Cypher adapter (opt-in) |
-| `src/augur/graph/builder.py` | `build_graph()` — events + topology → graph |
-| `src/augur/engine/criteria.py` | `match_value()`, `node_matches()`, `behavior_edge_matches()`, key maps |
-| `src/augur/engine/matcher.py` | `match_scenario()` — longest-valid-prefix algorithm |
-| `src/augur/engine/scoring.py` | `Detection`, `build_detection()`, `rank()` |
-| `src/augur/engine/runner.py` | `run_engine()` — run all scenarios → ranked detections |
-| `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` convenience builders |
-| `src/augur/api/app.py` | FastAPI app, `/api/*` endpoints, static mount |
-| `src/augur/web/index.html` + `app.js` | Vanilla-JS dashboard |
-| `src/augur/demo.py` | `run_headless()` + `main()` CLI entrypoint |
-| `sample_data/*.jsonl` | Seeded test datasets: per-scenario TP/partial fixtures (organized by category) + `enterprise_day.jsonl` (~2k-event SOC-day corpus with 11 planted attacks) |
-| `tests/` | pytest suite — 146 pass, 2 skipped |
-| `docs/` | spec, plan, SCENARIO_FORMAT, ARCHITECTURE, ENGINE, DATA_MODEL, API, CONTRIBUTING |
+| `src/augur/normalize/` | Multi-OS normalizer registry: `windows_sysmon`, `linux_auditd`, `macos_esf`, `ecs.py` shim |
+| `src/augur/graph/` | `GraphBackend` ABC, `NetworkXBackend`, `Neo4jBackend`, `builder.py`, node/edge models |
+| `src/augur/engine/` | `criteria.py`, `matcher.py`, `scoring.py`, `runner.py` |
+| `src/augur/connectors/` | `Source`/`Sink` protocols, `sources.py`, `sinks.py`, `runner.py` |
+| `src/augur/auth/` | argon2id, sessions, RBAC, CSRF, rate-limit, `router.py`, `users_router.py`, `store.py` |
+| `src/augur/generative/` | LLM candidate generation, guardrail gauntlet, `router.py`, `eval.py`, `synth.py` |
+| `src/augur/alerting/` | Stateful alert lifecycle, bands, `monitor.py`, `notify.py`, `router.py`, `store.py` |
+| `src/augur/simulator/` | Multi-OS log generator, `profiles.py`, `emitters.py`, `realism.py`, `inject.py` |
+| `src/augur/metrics/` | MITRE coverage, FP rate, detectability, `report.py` |
+| `src/augur/api/app.py` | FastAPI app, route wiring, SPA fallback |
+| `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` |
+| `src/augur/demo.py` | `main()` CLI: `--logs`, `--min-proximity`, `--no-serve`, `--port` |
+| `frontend/` | React 19 + Vite + TS + Tailwind + zustand + react-router v7 + i18next |
+| `sample_data/` | Per-scenario TP fixtures (40), acceptance fixtures (6), corpus (9,616 events) |
+| `tests/` | 427 passed, 3 skipped (Neo4j + AI opt-in integration tests) |
+| `docs/en/` | This doc set |
 
 ---
 
 ## Scoring Rule
 
 ```
-proximity = matched_prefix_length / total_steps
+proximity = round(matched_prefix_length / total_steps, 4)
 ```
 
-- Only a **contiguous prefix** of steps counts. If step 3 fails, steps 4 and 5 do not contribute even if they have matching events — the kill-chain must progress in order.
-- Default report threshold: **0.30** (≥ 30% of steps matched in sequence). A 5-step scenario needs at least 2 steps (2/5 = 0.40 ≥ 0.30); a 3-step scenario needs 1 step (1/3 ≈ 0.33).
-- Rankings: **proximity descending** → **severity descending** (CRITICAL > HIGH > MEDIUM > LOW) → **most-recent matched event first**.
-- The threshold is configurable: `--min-proximity 0.10` on the CLI or `?min_proximity=0.10` on the API.
+- Only a **contiguous prefix** counts. Step 3 failing suppresses steps 4 and 5 entirely.
+- Default reporting threshold: **0.30** (configurable: `--min-proximity 0.10` on CLI, `?min_proximity=0.10` on API).
+- Ranking: **proximity descending** → **severity descending** (CRITICAL > HIGH > MEDIUM > LOW) → **latest matched event first**.
 
-See [docs/ENGINE.md](ENGINE.md) for the full algorithm and a worked example.
-
----
-
-## Scenario Library
-
-The library now contains **104 scenarios** organized into 10 ATT&CK category subfolders (`scenarios/initial_access/`, `execution/`, `persistence/`, `privilege_escalation/`, `defense_evasion/`, `credential_access/`, `discovery/`, `lateral_movement/`, `exfiltration/`, `impact/`), with approximately 10 scenarios per category. Files use descriptive names; the `scenario_id` (SCEN-2026-NNN) is the canonical identifier.
-
-The original 10 MVP scenarios that anchor the engine proof-of-concept:
-
-| ID | Name | Severity | MITRE Tactics/Techniques |
-|----|------|----------|--------------------------|
-| SCEN-2026-001 | Credential Theft via Malicious DLL Injection and LSASS Access | CRITICAL | TA0003/T1574, TA0006/T1003 |
-| SCEN-2026-002 | DCSync Directory Replication Credential Access | CRITICAL | TA0006/T1003.006 |
-| SCEN-2026-003 | PsExec Lateral Movement via SMB | HIGH | TA0008/T1021.002 |
-| SCEN-2026-004 | WMI Lateral Movement via Remote Execution | HIGH | TA0008/T1047 |
-| SCEN-2026-005 | Registry Run Key and Scheduled Task Persistence | MEDIUM | TA0003/T1547.001 |
-| SCEN-2026-006 | Malicious Windows Service Creation for Persistence | HIGH | TA0003/T1543.003 |
-| SCEN-2026-007 | Unsigned DLL Sideloading via Trusted Application | HIGH | TA0005/T1574.002 |
-| SCEN-2026-008 | Data Exfiltration via PowerShell Archive and Transfer | HIGH | TA0010/T1048 |
-| SCEN-2026-009 | Ransomware Staging via Shadow Copy Deletion and Mass File Rename | CRITICAL | TA0040/T1490 |
-| SCEN-2026-010 | Macro-Enabled Document Initial Access and Payload Drop | HIGH | TA0001/T1566.001 |
-
-Steps per scenario range from 3 to 5. All scenarios are stored in `scenarios/<category>/` as validated YAML.
+See [ENGINE.md](ENGINE.md) for the full algorithm description, worked example, and determinism guarantees.
 
 ---
 
 ## Testing
 
 ```bash
-make test          # uv run pytest -q
-uv run pytest -q   # same
-uv run pytest -v tests/test_acceptance.py   # acceptance tests only
+make test                                          # 427 passed, 3 skipped
+uv run pytest -q                                   # same
+uv run pytest -v tests/test_acceptance.py          # acceptance surface only
+uv run pytest tests/test_scenario_library.py       # validate all 40 scenario YAML files
+uv run pytest tests/test_enterprise_corpus.py      # 9,616-event corpus, 5 planted attacks
+AUGUR_NEO4J_TEST=1 uv run pytest tests/test_neo4j_backend.py  # Neo4j integration (requires running Neo4j)
 ```
 
-The suite has **146 tests passing, 2 skipped** (the 2 skipped are Neo4j integration tests, gated by `AUGUR_NEO4J_TEST=1`). Key acceptance assertions proven by the test suite:
+Key acceptance assertions:
 
 | Test | Assertion |
 |------|-----------|
-| `test_true_positive_full_scenario` | `sample_data/acceptance/full_detection.jsonl` → SCEN-2026-001 proximity == 1.0 on HR_User_PC |
-| `test_partial_scenario_proximity` | `sample_data/acceptance/partial_detection.jsonl` → SCEN-2026-001 proximity == 0.6 (3/5 steps) |
-| `test_benign_does_not_fire` | `sample_data/acceptance/no_detection_benign.jsonl` → zero detections ≥ 0.30 (FP guard) |
-| `test_temporal_window_violation_is_partial_not_full` | Temporal violation → SCEN-2026-001 proximity == 0.8 (step 5 suppressed) |
-| `test_spatial_constraint_suppresses_detection` | DMZ-zone host → SCEN-2026-001 not in detections |
-| `test_demo_feed_has_multiple_ranked_detections` | demo_multi_os.jsonl → SCEN-2026-001 at 1.0, SCEN-2026-009 at 0.75 |
+| `test_true_positive` | `full_detection.jsonl` → SCEN-WIN-001 proximity == 1.0 on HR_User_PC |
+| `test_partial_proximity` | `partial_detection.jsonl` → SCEN-WIN-001 proximity == 0.6 (3/5 steps) |
+| `test_benign_no_detection` | `no_detection_benign.jsonl` → zero detections ≥ 0.30 |
+| `test_temporal_gate` | `no_detection_temporal_gap.jsonl` → chain stops, step 5 suppressed |
+| `test_spatial_gate` | `no_detection_wrong_zone.jsonl` → detection entirely suppressed |
+| `test_multi_os_demo` | `demo_multi_os.jsonl` → SCEN-WIN-001 at 1.0, SCEN-WIN-009 at 0.75 |
 
-See [docs/CONTRIBUTING.md](CONTRIBUTING.md) for development workflow.
-
----
-
-## Run with Docker (full stack) / Optional Neo4j Backend
-
-### Full containerized stack
-
-```bash
-make up    # docker compose up -d --build — app + Neo4j, both healthy
-make down  # docker compose down — named volumes persist
-make logs  # docker compose logs -f app
-```
-
-The compose setup brings up two services on a dedicated `augur` bridge network:
-
-- **app** (http://localhost:8000) — FastAPI + dashboard, built from `Dockerfile` (Python 3.14, uv), `AUGUR_BACKEND=neo4j`, depends on Neo4j healthy, `restart: unless-stopped`.
-- **neo4j** (http://localhost:7474 browser, bolt port 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs` for data persistence, credentials `neo4j`/`augur`, `restart: unless-stopped`.
-
-`GET http://localhost:8000/api/detections` returns detections computed via the Neo4j backend (verified: SCEN-2026-001 @ 1.0, SCEN-2026-009 @ 0.75).
-
-### Neo4j in Docker, engine local
-
-```bash
-make neo4j-local
-```
-
-This starts only the neo4j service in Docker (`docker compose up -d neo4j`) and runs the engine/demo locally against it (`AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo`). Sets `pipeline._select_backend()` to instantiate `Neo4jBackend` instead of the default `NetworkXBackend`. Scenario matching, scoring, and API output are identical — only the graph storage layer changes.
-
-To install the Neo4j driver locally:
-
-```bash
-uv sync --extra neo4j
-```
-
-The default test suite **never requires Neo4j**. The two opt-in integration tests live in `tests/test_neo4j_backend.py` and are skipped unless `AUGUR_NEO4J_TEST=1`.
+Per-scenario TP tests (`tests/test_scenario_tp_fixtures.py`) assert that every one of the 40 `<id>_tp.jsonl` fixtures fires its scenario at exactly 1.0 proximity.
 
 ---
 
-## Adding a Scenario
+## Honest Caveats
 
-See [docs/SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) for the full schema reference, operator forms, `temporal_link` semantics, and a step-by-step checklist for adding a new scenario to the library.
+These are stated clearly here rather than buried in footnotes:
 
----
-
-## Phase 2 Seam (documented, NOT implemented)
-
-The Phase 1 engine is fully deterministic and AI-free. The Phase 2 seam is defined so the integration point is unambiguous.
-
-**Intent:** A future LLM component reads the existing scenario library and topology and synthesises *mutation scenarios* — schema-valid YAML files representing novel or evolved attack variants. These synthesised files are injected upstream of the YAML loader with **zero changes to the engine**. The deterministic validation, matching, scoring, and API pipeline runs unchanged on synthesised scenarios exactly as it does on hand-authored ones.
-
-**Why this design:** Keeping the LLM outside the hot path means detection results are always fully reproducible given the same logs and scenario files. The LLM enriches the scenario library offline; the engine that consumes it is stateless and auditable.
-
-See [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the Phase 2 seam in detail.
+- **Detectability = 100% is partly by construction.** Scenarios are authored to be synth-friendly so the PoC tooling can exercise them. This is not a claim of 100% real-world recall against adversary logs you did not generate.
+- **FP rate = 0.0 is measured on a simulator-generated corpus.** The benign corpus is clean by construction. Real-telemetry validation on production EDR data has not been performed.
+- **Cloud-stub scenarios approximate cloud activity via endpoint telemetry.** True CloudTrail, M365, or network normalizers are a future project. `SCEN-CLD-*` scenarios fire based on host-level events that correlate with cloud-targeting behaviour, not native cloud API logs.
+- **The simulator and sample data are PoC stand-ins** for real machine logs, not a replacement for integrating Augur with a production SIEM or EDR.
 
 ---
 
-## Non-Goals (Phase 1)
+## Generative Layer (opt-in)
 
-No LLM/AI/generative scenarios; no auth/multi-tenancy/RBAC; no detection-history persistence (results are recomputed each run); no real-time/streaming ingest (batch only); no pluggable scoring strategies (one prefix formula); no PDF/reporting; no live force-directed graph visualisation (results table only); no real SIEM connectors; Neo4j is never required by a unit test.
+Augur includes an optional AI-assisted scenario-generation subsystem (`augur.generate`, requires `uv sync --extra ai`). It uses an LLM (`claude-opus-4-8`) to propose candidate mutation scenarios as schema-valid YAML. Before any candidate reaches the library it must pass a deterministic guardrail gauntlet:
+
+1. Schema validation (Pydantic, `extra=forbid`)
+2. Deduplication check against existing scenario IDs and names
+3. Fires-on-benign guard (the candidate must not fire on the benign corpus)
+4. Detectability check (the candidate must fire on a generated TP trace)
+5. Human approval via the `/api/candidates` workflow and the Generated page in the React console
+
+Nothing auto-enters the library. The deterministic engine that consumes scenarios is unchanged — generated scenarios flow through the same loader, matcher, and scorer as hand-authored ones.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AUGUR_BACKEND` | `networkx` | `neo4j` to use the Neo4j backend |
+| `AUGUR_NEO4J_TEST` | unset | Set to `1` to enable Neo4j integration tests |
+| `AUGUR_SECRET_KEY` | **required in prod** | Session signing key; fail-closed (no default) |
+| `AUGUR_ADMIN_USER` | unset | Bootstrap admin username (env/CLI, no default password) |
+| `AUGUR_ADMIN_PASSWORD` | unset | Bootstrap admin password |
+| `AUGUR_COOKIE_SECURE` | `false` | Set `true` behind a TLS proxy in production |
+| `AUGUR_MONITOR_ENABLED` | unset | Set to `1` to start the autonomous background alert monitor |
+| `AUGUR_AI_MODEL` | `claude-opus-4-8` | LLM model for generative subsystem (opt-in) |
 
 ---
 
@@ -462,11 +392,11 @@ No LLM/AI/generative scenarios; no auth/multi-tenancy/RBAC; no detection-history
 
 | Document | Description |
 |----------|-------------|
-| [docs/EXPLAINER.md](EXPLAINER.md) | 🧸 Plain-language (ELI5) tour: how it works + how to add a scenario |
-| [docs/ARCHITECTURE.md](ARCHITECTURE.md) | Pipeline stages, GraphBackend abstraction, data flow, design decisions, Phase 2 seam |
-| [docs/ENGINE.md](ENGINE.md) | Matching algorithm, scoring formula, criteria operators, worked example |
-| [docs/DATA_MODEL.md](DATA_MODEL.md) | Log event schema, NormalizedEvent, graph node/edge models, topology |
-| [docs/API.md](API.md) | REST endpoint reference, example responses, curl examples |
-| [docs/SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | Scenario YAML schema reference, operators, how to add a scenario |
-| [docs/CONTRIBUTING.md](CONTRIBUTING.md) | Dev workflow, TDD expectations, adding log sources, commit conventions |
-| [CLAUDE.md](../../CLAUDE.md) | AI assistant instructions for working in this codebase |
+| [EXPLAINER.md](EXPLAINER.md) | Plain-language ELI5 tour: the "smoke-detector for cyber attacks" framing, proximity explained simply, walked through with a concrete example |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Full pipeline design, GraphBackend abstraction, data flow, design decisions, Phase 2 generative seam |
+| [ENGINE.md](ENGINE.md) | Matching algorithm deep-dive, scoring formula, criteria operators, determinism guarantees, worked example |
+| [DATA_MODEL.md](DATA_MODEL.md) | Log event schema, NormalizedEvent fields, multi-OS normalizer details, graph node/edge models, topology |
+| [API.md](API.md) | REST endpoint reference, request/response shapes, curl examples, RBAC notes |
+| [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | Full YAML schema reference, matching operators, `temporal_link` semantics, step-by-step checklist for adding a scenario |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev workflow, TDD expectations, adding log sources, adding behavior markers, commit conventions |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | Security threat model for the Augur service itself: auth, CSRF, session management, trust boundaries |

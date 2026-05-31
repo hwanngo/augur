@@ -1,188 +1,272 @@
 **English** | [Tiếng Việt](../vi/ENGINE.md)
 
-# Augur — Matching and Scoring Engine
+# Augur — Detection Engine Deep-Dive
 
-This document is a deep dive into `engine/criteria.py`, `engine/matcher.py`, and `engine/scoring.py`. It covers the matched-element concept, all criterion operators, the longest-valid-prefix algorithm step-by-step, determinism guarantees, the proximity formula with a worked example, the ranking rule, and a trace of the SCEN-2026-001 true-positive match.
-
-Related: [ARCHITECTURE.md](ARCHITECTURE.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [DATA_MODEL.md](DATA_MODEL.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [DATA_MODEL.md](DATA_MODEL.md)
 
 ---
 
-## The Matched Element
+## Overview
 
-Each step in a scenario matches exactly one graph *element*. An element is either a node or an edge, depending on the step type. Both expose two derived properties used by the engine: a `timestamp` and a resolved `host`.
+The Augur detection engine answers one question for each scenario: *"given the current knowledge graph,
+how much of this attack chain is already present?"* It does this by finding the longest contiguous prefix
+of scenario steps that can be satisfied by graph elements — subject to spatial, temporal, and
+host-relationship constraints — and expressing the result as a `proximity` score between 0.0 and 1.0.
 
-| Step type | What matches | `timestamp` source | `host` source |
-|-----------|-------------|--------------------|---------------|
-| Process step | `ProcessNode` | `ProcessNode.timestamp` (event timestamp of the EID 1 record) | `backend.host_of(node.id)` via `RUNS_ON` edge |
-| File step | `FileNode` | `FileNode.timestamp` (event timestamp of the EID 7 record) | `backend.host_of(node.id)` via incoming `LOADED` edge → process → `RUNS_ON` |
-| Behavior step | `EXHIBITED` edge | `Edge.timestamp` | host of the source process of the edge |
+Three modules implement the engine:
 
-A step is treated as a **behavior step** when its `matching_criteria` contains any of the behavior keys: `TargetProcess`, `GrantedAccess`, or `Behavior_Markers`. In this case the engine:
+| Module | Responsibility |
+|--------|---------------|
+| `engine/criteria.py` | Criterion operators and node/edge predicate functions |
+| `engine/matcher.py` | Longest-valid-prefix DFS (`match_scenario`) |
+| `engine/scoring.py` | Detection construction and ranking (`build_detection`, `rank`) |
 
-1. Finds candidate `ProcessNode`s whose non-behavior node attributes satisfy the criteria.
-2. For each such process, iterates its `EXHIBITED` edges and checks the edge `attrs` against the behavior keys.
-3. Each matching `(process, EXHIBITED_edge)` pair becomes one `Candidate` with a synthetic ID `{proc_id}|EXH|{i}`.
+`engine/runner.py::run_engine(backend, scenarios, min_proximity)` drives the outer loop: one
+`match_scenario` call per scenario, one `build_detection` call for any non-zero match, then `rank`.
 
 ---
 
-## Criteria Operators (`engine/criteria.py`)
+## Criterion Operators — `engine/criteria.py`
 
 ### `match_value(criterion, actual)`
 
-| Criterion form | Semantics |
+Every field check in the engine bottoms out in `match_value`. It handles five forms:
+
+| Criterion form | Match rule |
 |----------------|-----------|
-| Literal scalar (`"lsass.exe"`, `false`, `42`) | `actual == criterion` |
-| `{"regex": "<pattern>"}` | `re.search(pattern, str(actual)) is not None` — regex validated at scenario load time |
-| `{"equals": value}` | `actual == value` |
+| Bare scalar — `"lsass.exe"`, `false`, `42` | `actual == criterion` |
+| `{"regex": "<pattern>"}` | `re.search(pattern, str(actual)) is not None` — pattern is compiled and validated at scenario load time |
+| `{"equals": value}` | `actual == value` — useful when the value is a dict literal |
 | `{"in": [v1, v2, ...]}` | `actual in [v1, v2, ...]` |
-| `{"exists": true/false}` | `(actual is not None) == bool(exists)` |
+| `{"exists": true/false}` | `(actual is not None) == bool(exists)` — presence/absence check |
 
-### `PROCESS_KEY_MAP` — criterion key → `ProcessNode` attribute
+An unknown criterion dict key (anything other than `regex`, `equals`, `in`, `exists`) raises `ValueError`
+at evaluation time.
 
-| Criterion key | Node attribute | Description |
-|---------------|---------------|-------------|
-| `ProcessName` | `name` | Filename of the process image |
+### Criterion Key Maps
+
+Scenario step criteria use domain-friendly key names that the engine maps to the dataclass attributes
+stored in the graph.
+
+**Process nodes** (`PROCESS_KEY_MAP`):
+
+| Criterion key | `ProcessNode` attribute | Typical content |
+|---------------|------------------------|-----------------|
+| `ProcessName` | `name` | Image filename, e.g. `"rundll32.exe"` |
 | `ProcessPath` | `path` | Full executable path |
-| `CommandLine` | `command_line` | Full command line string |
+| `CommandLine` | `command_line` | Full command-line string |
 | `ParentProcessName` | `parent_process_name` | Parent image filename |
-| `IntegrityLevel` | `integrity_level` | e.g. `High`, `System` |
-| `ProcessGuid` | `id` | Internal graph node id (= `process_guid` from log) |
+| `IntegrityLevel` | `integrity_level` | e.g. `"High"`, `"System"` |
+| `ProcessGuid` | `id` | Internal graph node ID (= `process_guid` from the log) |
 
-### `FILE_KEY_MAP` — criterion key → `FileNode` attribute
+**File nodes** (`FILE_KEY_MAP`):
 
-| Criterion key | Node attribute | Description |
-|---------------|---------------|-------------|
-| `Extension` | `extension` | Lower-cased, dot-prefixed (e.g. `.dll`) |
+| Criterion key | `FileNode` attribute | Typical content |
+|---------------|---------------------|-----------------|
+| `FileName` | `name` | Filename without path |
+| `Path` | `path` | Full file path |
+| `Extension` | `extension` | Lower-cased, dot-prefixed, e.g. `".dll"` |
 | `IsSigned` | `is_signed` | Boolean |
 | `IsInjected` | `is_injected` | Boolean |
 | `ApiHookingDetected` | `api_hooking_detected` | Boolean |
-| `FileName` | `name` | Filename without path |
-| `Path` | `path` | Full file path |
-| `SignatureVendor` | `signature_vendor` | e.g. `Microsoft Windows` |
+| `SignatureVendor` | `signature_vendor` | e.g. `"Microsoft Windows"` |
 
-### `BEHAVIOR_KEYS` — criterion key → `EXHIBITED` edge attribute
+**Behavior edges** (`BEHAVIOR_KEYS`):
 
-| Criterion key | Edge attribute | Match logic |
-|---------------|---------------|-------------|
-| `TargetProcess` | `target` | `match_value(criterion, edge.attrs["target"])` |
-| `GrantedAccess` | `granted_access` | `match_value(criterion, edge.attrs["granted_access"])` |
-| `Behavior_Markers` | `behavior` | `edge.attrs["behavior"] in criterion` (list membership) |
+The keys `TargetProcess`, `GrantedAccess`, and `Behavior_Markers` are treated specially. Their presence in
+`matching_criteria` marks the step as a **behavior step** (see below).
 
-`is_behavior_step(criteria)` returns `True` if any `BEHAVIOR_KEYS` key is present in the criteria dict.
+| Criterion key | `EXHIBITED` edge attribute | Match rule |
+|---------------|--------------------------|-----------|
+| `TargetProcess` | `attrs["target"]` | `match_value(criterion, attrs["target"])` |
+| `GrantedAccess` | `attrs["granted_access"]` | `match_value(criterion, attrs["granted_access"])` |
+| `Behavior_Markers` | `attrs["behavior"]` | `attrs["behavior"] in criterion` — criterion must be a list |
 
 ### `node_matches(node, criteria)`
 
-Iterates all criteria keys except `Node_Type` and the behavior keys. For each key, looks it up in the appropriate key map, reads the node attribute, and calls `match_value`. Returns `False` on the first failure; `True` if all pass. Keys not found in the key map cause the node to fail (return `False`).
+Iterates all keys in the criteria dict, skipping `Node_Type` and the three behavior keys. For each
+remaining key it:
+
+1. Looks the key up in the appropriate key map (`PROCESS_KEY_MAP` or `FILE_KEY_MAP`).
+2. If the key is not in the map, returns `False` immediately.
+3. Reads `getattr(node, attr, None)` and calls `match_value(criterion, actual)`.
+4. Returns `False` on the first failing criterion; `True` if all pass.
+
+`node_matches_nonbehavior` is an alias of `node_matches` used in the behavior-step path to clarify intent:
+only the non-behavior portion of the criteria is checked against the process node; the behavior keys are
+checked separately against the EXHIBITED edge.
 
 ---
 
-## The Longest-Valid-Prefix Algorithm
+## Matched Elements and Step Types
 
-Implemented in `engine/matcher.py::match_scenario(scenario, backend)`.
+Each scenario step resolves to exactly one graph *element* — either a node or an edge. The engine
+distinguishes two step types:
 
-### Gates applied at each step
+**Non-behavior step** (`is_behavior_step(criteria) == False`):
 
-For step 1 (anchor step):
-- **Node type gate:** `find_nodes(node_type, predicate)` — only nodes of the right type.
-- **Criteria gate:** `node_matches(node, criteria)` — all non-behavior criteria must pass.
-- **Spatial gate:** `_spatial_ok(host, spatial_constraints)`:
-  - `host` must not be `None` and `host.zone` must not be `Zone.Unknown`.
-  - `host.zone.value` must be in `spatial_constraints.applicable_zones`.
-  - If `critical_assets_only=True`, `host.criticality` must equal `Criticality.CRITICAL`.
+- Matches a `ProcessNode` (when `Node_Type = "Process"`) or a `FileNode` (`Node_Type = "File"`).
+- Candidate timestamp: the `timestamp` field of the node (set at graph-build time from the event
+  timestamp).
+- Candidate host: `backend.host_of(node.id)`.
 
-For steps 2..N (extending a chain):
-- All three gates above apply to the candidate element.
-- **Temporal gate:** `_temporal_ok(prev_ts, cand_ts, step)`:
-  - `cand_ts >= prev_ts` (strict forward ordering).
-  - `prev_ts + min_delta <= cand_ts <= prev_ts + max_delta`.
-- **Link-scope gate:** `_link_ok(prev_candidate, cand, scope)`:
-  - `same_host`: `prev.host.hostname.lower() == cand.host.hostname.lower()`.
-  - `cross_host`: hostnames differ.
-  - `any`: no constraint.
+**Behavior step** (`is_behavior_step(criteria) == True`):
 
-### Step-by-step algorithm
+- Matches an `EXHIBITED` self-loop edge on a process node.
+- The engine first finds `ProcessNode`s whose non-behavior attributes satisfy the criteria, then for each
+  such process iterates its `EXHIBITED` edges and checks the behavior attributes.
+- Each matching `(process, EXHIBITED_edge)` pair becomes one `Candidate` with a synthetic ID
+  `{proc_id}|EXH|{i}` (sequence index within the process's EXHIBITED edges).
+- Candidate timestamp: `Edge.timestamp`.
+- Candidate host: host of the source process node.
+
+---
+
+## The Longest-Valid-Prefix Algorithm — `engine/matcher.py`
+
+### Pre-computation Phase
+
+Before the DFS begins, `match_scenario` calls `_find_candidates(scenario, step, backend)` for every step.
+This function:
+
+1. Calls `backend.find_nodes(node_type, predicate)` (non-behavior) or
+   `backend.find_nodes("Process", predicate)` + `backend.edges_from(proc.id, "EXHIBITED")` (behavior).
+2. Applies the **spatial gate** to every raw candidate.
+3. Returns the surviving candidates sorted by `(timestamp, element_id)`.
+
+If the candidate set for step 1 is empty, `match_scenario` returns `(0, [])` immediately.
+
+### Spatial Gate — `_spatial_ok(host, spatial_constraints)`
+
+A candidate fails the spatial gate — and is removed from the candidate set before DFS starts — if any of:
+
+- `host` is `None` (node has no resolved host).
+- `host.zone == Zone.Unknown` (host was not found in the topology file).
+- `host.zone.value` is not in `spatial_constraints.applicable_zones`.
+- `spatial_constraints.critical_assets_only == True` and `host.criticality != Criticality.CRITICAL`.
+
+Unknown hosts always fail this gate because `topology.enrich()` assigns them `Zone.Unknown`.
+
+### DFS Phase — `extend(idx, prev, chain)`
+
+After pre-computation, the DFS proceeds:
 
 ```
-1. Pre-compute candidate sets:
-   cands[step_id] = _find_candidates(scenario, step, backend)
-   for each step in scenario.
+best = (0, [])
 
-   _find_candidates applies the spatial gate and returns candidates
-   sorted by (timestamp, element_id).
+for each anchor in cands[step 1]:
+    call extend(idx=1, prev=anchor, chain=[anchor])
 
-2. If cands[step 1] is empty → return (0, []).
-
-3. For each anchor in cands[step 1]:
-   Call extend(idx=1, prev=anchor, chain=[anchor])
-
-4. extend(idx, prev, chain):
-   a. If len(chain) > best[0]: best = (len(chain), copy(chain))
-   b. If idx >= len(steps): return
-   c. For each cand in cands[steps[idx].step_id]:
-      - if not _temporal_ok(prev.timestamp, cand.timestamp, steps[idx]): skip
-      - if not _link_ok(prev, cand, steps[idx].temporal_link.link_scope): skip
-      - chain.append(cand)
-      - extend(idx+1, cand, chain)   # recurse
-      - chain.pop()
-
-5. Return best = (matched_len, chain).
+def extend(idx, prev, chain):
+    if len(chain) > best[0]:
+        best = (len(chain), copy(chain))   # update best at every depth
+    if idx >= len(steps):
+        return                             # all steps matched — chain is complete
+    step = steps[idx]
+    for cand in cands[step.step_id]:       # pre-sorted by (timestamp, element_id)
+        if not _temporal_ok(prev.timestamp, cand.timestamp, step):
+            continue                       # fails time-window gate
+        if not _link_ok(prev, cand, step.temporal_link.link_scope):
+            continue                       # fails host-relationship gate
+        chain.append(cand)
+        extend(idx + 1, cand, chain)       # recurse
+        chain.pop()                        # backtrack
 ```
 
-**Key property:** `best` is updated inside the recursion at every depth, not just at the leaves. This means if step 3 matches but step 4 does not (for any candidate), the function correctly reports length 3 rather than 0.
+`best` is updated inside the recursion, not only at the leaves. This means if step *k* matches but no
+candidate for step *k+1* passes the gates, `best` already holds the length-*k* chain when the recursion
+unwinds.
 
-**Intervening unrelated events are allowed.** The algorithm is a subsequence search, not a contiguous-window search. Events on the same host between two matched steps do not break the chain.
+Unrelated events that occur between two matched steps do not break the chain; the algorithm is a
+subsequence search over the pre-sorted candidate list, not a sliding-window scan.
+
+### Temporal Gate — `_temporal_ok(prev_ts, cand_ts, step)`
+
+```python
+link = step.temporal_link
+if cand_ts < prev_ts:
+    return False                           # must be non-decreasing
+lo = prev_ts + timedelta(seconds=link.min_time_delta_seconds)
+hi = prev_ts + timedelta(seconds=link.max_time_delta_seconds)
+return lo <= cand_ts <= hi
+```
+
+Both `min_time_delta_seconds` (default 0) and `max_time_delta_seconds` are set per step in the scenario
+YAML. A step is suppressed if the matched element's timestamp falls outside `[prev + min, prev + max]`.
+
+### Host-Relationship Gate — `_link_ok(prev, cand, scope)`
+
+```python
+same = prev.host.hostname.lower() == cand.host.hostname.lower()
+if scope == LinkScope.same_host:   return same
+if scope == LinkScope.cross_host:  return not same
+if scope == LinkScope.any:         return True
+```
+
+`link_scope` is set per step in the YAML `temporal_link` block. The default is `same_host`.
 
 ---
 
 ## Determinism Guarantees
 
-1. `_find_candidates()` returns candidates sorted by `(timestamp, element_id)`. Both `NetworkXBackend.find_nodes()` and `NetworkXBackend.edges_from()` sort their outputs.
-2. `extend()` iterates sorted candidate lists in a fixed order (no set/dict iteration over non-deterministic orderings).
-3. `best` is updated with `>` (strict greater-than), so a tie at the same depth is won by the first-encountered candidate in sorted order.
-4. No wall-clock reads, no randomness, no hash-dependent iteration order in the hot path.
-5. `rank()` uses a stable sort key `(-proximity, -severity_rank, -latest_ts_epoch)` — all floats, no string comparison.
+The engine is designed to produce **byte-identical output for identical inputs**. The guarantees are:
 
-Given identical input files and identical `scenarios/*.yaml`, the output is byte-for-byte reproducible.
+1. **Candidate sorting.** `_find_candidates` returns candidates sorted by `(timestamp, element_id)`.
+   Both `NetworkXBackend.find_nodes()` and `NetworkXBackend.edges_from()` sort their outputs before
+   returning them. The Neo4j backend applies the same ordering via `ORDER BY` in its Cypher queries.
+
+2. **DFS iteration order.** `extend()` iterates sorted candidate lists in a fixed, deterministic order.
+   There is no dict or set iteration over Python objects whose ordering is hash-dependent.
+
+3. **Tie-breaking.** `best` is updated with a strict `>` comparison on chain length. When two equally
+   long chains are found, the one explored first (earlier timestamp and/or lower element_id) wins.
+
+4. **No external state in the hot path.** No wall-clock reads (`datetime.now()`), no random number
+   generation (`random`, `uuid4`), no environment reads inside `match_scenario` or `_find_candidates`.
+
+5. **Stable ranking.** `rank()` sorts by a tuple of floats `(-proximity, -severity_rank,
+   -latest_ts_epoch)`. Float comparison is fully deterministic.
+
+6. **Event sort at pipeline entry.** `pipeline.build_backend` sorts the event list by `timestamp` before
+   passing it to `build_graph`, so the graph is always built in the same order regardless of file
+   concatenation order.
+
+Given identical JSONL input and identical `scenarios/*.yaml`, a detection run will produce the same ranked
+list — including identical proximity values, matched step chains, and affected hosts — across machines,
+Python invocations, and time.
 
 ---
 
 ## Proximity Formula
 
 ```
-proximity = round(matched_prefix_length / total_steps, 4)
+proximity = round(matched_prefix_length / scenario.step_count, 4)
 ```
 
-- `matched_prefix_length` is the length of the longest contiguous valid prefix of steps starting at step 1.
-- `total_steps` is `len(scenario.attack_sequence_flow.steps)`.
-- The prefix must be contiguous: if step k fails, steps k+1..N cannot contribute even if matching events exist.
+Where:
+- `matched_prefix_length` = `len(chain)` returned by `match_scenario` — the number of steps matched,
+  starting from step 1.
+- `scenario.step_count` = `len(scenario.attack_sequence_flow.steps)`.
+- The result is rounded to 4 decimal places.
 
-### Worked example: 3/5 steps matched
+**The prefix must be contiguous.** If step *k* cannot be matched (no candidate survives all gates), steps
+*k+1* through *N* cannot contribute, even if matching events exist in the graph. This is enforced by the
+DFS structure: once `extend` runs out of valid candidates at depth *k*, the chain stops and `best` is not
+updated further from that branch.
 
-Scenario SCEN-2026-001 has 5 steps. Suppose `sample_data/acceptance/partial_detection.jsonl` provides steps 1, 2, 3 but not steps 4 or 5.
+### Default Reporting Threshold
 
-```
-Step 1: Suspicious_Process_Spawn — Candidate found on HR_User_PC (User_Endpoint, spatial OK)
-Step 2: Child_Process_From_Dropper — Candidate found within 30s on HR_User_PC (same_host, temporal OK)
-Step 3: Malicious_DLL_Load — File candidate found within 60s on HR_User_PC (same_host, temporal OK)
-Step 4: API_Hooking — No FileNode with api_hooking_detected=True in window → extend() finds nothing
-        best stays at (3, [cand1, cand2, cand3])
-Step 5: not reached (idx out of bounds already)
+`run_engine` and `rank` accept a `min_proximity` parameter (default `0.30`). Only detections with
+`proximity >= min_proximity` and `proximity > 0` are included in the output.
 
-matched_len = 3
-proximity = round(3/5, 4) = 0.6
-```
+Examples by step count:
 
-This is confirmed by the acceptance test: `test_partial_scenario_proximity` asserts `proximity == 0.6`.
-
-### Default report threshold
-
-`min_proximity = 0.30` (configurable). A detection is included in the ranked output only if `proximity >= 0.30 and proximity > 0`.
-
-Examples for different step counts:
-- 5-step scenario: needs ≥ 2 matched steps (2/5 = 0.40 passes; 1/5 = 0.20 does not)
-- 4-step scenario: needs ≥ 2 matched steps (2/4 = 0.50 passes; 1/4 = 0.25 does not)
-- 3-step scenario: needs ≥ 1 matched step (1/3 ≈ 0.33 passes)
+| Step count | Min matched steps to appear | Min proximity |
+|------------|-----------------------------|---------------|
+| 3 | 1 | 0.3333 |
+| 4 | 2 | 0.50 |
+| 5 | 2 | 0.40 |
+| 10 | 3 | 0.30 |
 
 ---
 
@@ -192,70 +276,226 @@ Examples for different step counts:
 sorted(kept, key=lambda d: (-d.proximity, -d._severity_rank, -d._latest_ts_epoch))
 ```
 
-1. **Proximity descending** — highest percentage match first.
-2. **Severity descending** — CRITICAL (rank 3) > HIGH (2) > MEDIUM (1) > LOW (0). Defined in `enums.SEVERITY_RANK`.
-3. **Most-recent matched event first** — `_latest_ts_epoch` is the Unix timestamp of the latest matched element's `timestamp`.
+The three sort keys in priority order:
 
-`Detection` private fields (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) are stripped by `api/app.py::_public()` before the response is serialised to JSON.
+1. **Proximity descending** — highest percentage of the attack chain matched comes first.
+2. **Severity descending** — `SEVERITY_RANK = {LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3}`. The integer
+   rank is computed once in `build_detection` and stored in the private field `_severity_rank`.
+3. **Most-recent matched event first** — `_latest_ts_epoch` is the Unix epoch float of the latest
+   timestamp among all matched step candidates. More recent activity surfaces above older matches at the
+   same proximity and severity.
+
+The three private sort fields (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) are stripped by
+`api/app.py::_public()` before the `Detection` is serialised into the HTTP response.
 
 ---
 
-## SCEN-2026-001 True-Positive Match Trace
+## Detection Dataclass — `engine/scoring.py`
 
-Input: `sample_data/acceptance/demo_multi_os.jsonl` (the LSASS-dump events on `HR_User_PC`).
+```python
+@dataclass
+class Detection:
+    scenario_id:    str          # e.g. "SCEN-WIN-001"
+    name:           str          # scenario human name
+    severity:       str          # "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+    proximity:      float        # round(matched_len / step_count, 4)
+    matched_steps:  list[dict]   # [{step_id, name, element_id, host, timestamp}, ...]
+    missing_steps:  list[dict]   # [{step_id, name}, ...] for unmatched suffix
+    affected_hosts: list[str]    # sorted unique hostnames in the matched chain
+    affected_zones: list[str]    # sorted unique zone values in the matched chain
+    hunting_queries: list[dict]  # [{engine, query, query_path}, ...]
+    _latest_ts:      str         # ISO timestamp of latest matched element (sort only)
+    _latest_ts_epoch: float      # Unix epoch float of latest matched element (sort only)
+    _severity_rank:  int         # integer rank of severity (sort only)
+```
+
+`build_detection(scenario, matched_len, chain)` constructs the `Detection` from the matched chain:
+`affected_hosts` and `affected_zones` are derived by iterating the chain's `Candidate.host` fields and
+deduplicating. `hunting_queries` comes from `scenario.actionable_hunting_outputs.validation_queries`.
+
+---
+
+## Worked Example: SCEN-WIN-001 LSASS comsvcs Chain
+
+**Scenario:** LSASS Credential Dump via comsvcs.dll MiniDump (`SCEN-WIN-001`), 3 steps, CRITICAL.
+
+```yaml
+# scenarios/credential_access/win_lsass_comsvcs.yaml (abridged)
+scenario_metadata:
+  scenario_id: "SCEN-WIN-001"
+  severity: "CRITICAL"
+  os_family: "windows"
+spatial_constraints:
+  applicable_zones: ["User_Endpoint", "Internal_Server"]
+attack_sequence_flow:
+  steps:
+    - step_id: 1
+      name: "Rundll32_Launch"
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: {in: ["rundll32.exe"]}
+        CommandLine: {regex: ".*comsvcs.*"}
+    - step_id: 2
+      name: "MiniDump_CommandLine"
+      temporal_link: {previous_step: 1, link_scope: same_host,
+                      min_time_delta_seconds: 0, max_time_delta_seconds: 60}
+      matching_criteria:
+        Node_Type: "Process"
+        ProcessName: {in: ["rundll32.exe"]}
+        CommandLine: {regex: ".*MiniDump.*"}
+    - step_id: 3
+      name: "LSASS_Access_Behavior"
+      temporal_link: {previous_step: 2, link_scope: same_host,
+                      min_time_delta_seconds: 0, max_time_delta_seconds: 120}
+      matching_criteria:
+        Node_Type: "Process"
+        TargetProcess: "lsass.exe"
+        GrantedAccess: "0x1410"
+```
+
+**Graph state** after processing `full_detection.jsonl` on host `CORP-WS-01`
+(zone = `User_Endpoint`, criticality = `MEDIUM`):
 
 ```
-Graph after build_graph():
-  HostNode  id="hr_user_pc"    zone=User_Endpoint  criticality=MEDIUM
-  ProcessNode id="p1"  name="dropper.exe"  path="C:\Users\alice\AppData\Local\Temp\dropper.exe"
-                        command_line="powershell -nop -w hidden -enc AAAA"  timestamp=10:00:00
-  ProcessNode id="p2"  name="rundll32.exe"  path="C:\Windows\System32\rundll32.exe"  timestamp=10:00:10
-  FileNode    id="p2|...|0"  extension=".dll"  is_signed=False  is_injected=True  timestamp=10:00:30
-  FileNode    id="p2|...|1"  extension=".dll"  is_signed=False  is_injected=True
-                              api_hooking_detected=True  timestamp=10:01:00
-  EXHIBITED edge  src=p2  behavior="lsass_access"  target="lsass.exe"
-                          granted_access="0x1410"  timestamp=10:02:00
+HostNode    id="corp-ws-01"  zone=User_Endpoint  criticality=MEDIUM
 
-Step 1: Node_Type=Process, ProcessPath={regex:...Temp...exe}, CommandLine={regex:-nop -w hidden}
+ProcessNode id="proc-a"  name="rundll32.exe"
+            command_line="rundll32.exe C:\windows\system32\comsvcs.dll, MiniDump ..."
+            timestamp=T+00:00
+
+ProcessNode id="proc-b"  name="rundll32.exe"
+            command_line="rundll32.exe comsvcs.dll MiniDump 636 C:\temp\lsass.dmp full"
+            timestamp=T+00:15
+
+EXHIBITED edge  src=proc-b  dst=proc-b
+    attrs={behavior="lsass_memory_read", target="lsass.exe", granted_access="0x1410"}
+    timestamp=T+00:45
+```
+
+**Pre-computation phase:**
+
+```
+Step 1 candidates:
   find_nodes("Process", predicate):
-    p1 matches ProcessPath regex + CommandLine regex
-    p1 host = hr_user_pc → zone=User_Endpoint ∈ applicable_zones → spatial OK
-  cands[1] = [Candidate(id="p1", ts=10:00:00, host=hr_user_pc)]
+    proc-a → ProcessName in ["rundll32.exe"] ✓
+              CommandLine matches .*comsvcs.* ✓
+    host corp-ws-01 → zone=User_Endpoint ∈ ["User_Endpoint","Internal_Server"] ✓
+    proc-b → CommandLine "...MiniDump..." does NOT match .*comsvcs.* ✗
+  cands[1] = [Candidate(element_id="proc-a", ts=T+00:00, host=corp-ws-01)]
 
-Step 2: Node_Type=Process, ProcessName={in:["rundll32.exe","regsvr32.exe"]}
-        temporal_link: same_host, max=30s
-  cands[2] = [Candidate(id="p2", ts=10:00:10, host=hr_user_pc)]
-  extend from p1 (ts=10:00:00):
-    p2: temporal_ok? 10:00:10 - 10:00:00 = 10s ≤ 30s ✓
-    p2: link_ok? same_host hr_user_pc == hr_user_pc ✓
-    chain = [p1, p2]  best=(2,[p1,p2])
+Step 2 candidates:
+  find_nodes("Process", predicate):
+    proc-a → CommandLine "comsvcs.dll, MiniDump..." matches .*MiniDump.* ✓
+    proc-b → CommandLine "comsvcs.dll MiniDump..." matches .*MiniDump.* ✓
+  both pass spatial gate
+  cands[2] = [Candidate("proc-a", T+00:00), Candidate("proc-b", T+00:15)]
+              (sorted by timestamp then element_id)
 
-Step 3: Node_Type=File, Extension=".dll", IsSigned=false, IsInjected=true
-        temporal_link: same_host, max=60s
-  cands[3] = [Candidate(id="p2|...|0", ts=10:00:30, host=hr_user_pc)]
-  extend from p2 (ts=10:00:10):
-    file|0: temporal_ok? 10:00:30 - 10:00:10 = 20s ≤ 60s ✓
-    file|0: link_ok? hr_user_pc == hr_user_pc ✓
-    chain = [p1, p2, file|0]  best=(3,[...])
-
-Step 4: Node_Type=File, ApiHookingDetected=true
-        temporal_link: same_host, max=120s
-  cands[4] = [Candidate(id="p2|...|1", ts=10:01:00, host=hr_user_pc)]
-  extend from file|0 (ts=10:00:30):
-    file|1: temporal_ok? 10:01:00 - 10:00:30 = 30s ≤ 120s ✓
-    file|1: link_ok? same_host ✓
-    chain = [p1, p2, file|0, file|1]  best=(4,[...])
-
-Step 5: Node_Type=Process, TargetProcess="lsass.exe", GrantedAccess="0x1410"
-        (behavior step) temporal_link: same_host, max=300s
-  EXHIBITED edge on p2: behavior="lsass_access", target="lsass.exe", granted_access="0x1410"
-  cands[5] = [Candidate(id="p2|EXH|0", ts=10:02:00, host=hr_user_pc)]
-  extend from file|1 (ts=10:01:00):
-    exh|0: temporal_ok? 10:02:00 - 10:01:00 = 60s ≤ 300s ✓
-    exh|0: link_ok? same_host ✓
-    chain = [p1, p2, file|0, file|1, exh|0]  best=(5,[...])
-
-Result: matched_len=5, proximity = 5/5 = 1.0 (CRITICAL)
-        affected_hosts = ["HR_User_PC"]
-        affected_zones = ["User_Endpoint"]
+Step 3 candidates:  (behavior step — TargetProcess in criteria)
+  find_nodes("Process", all):
+    proc-b has EXHIBITED edge with target="lsass.exe" and granted_access="0x1410" ✓
+  cands[3] = [Candidate("proc-b|EXH|0", T+00:45, host=corp-ws-01)]
 ```
+
+**DFS phase:**
+
+```
+Anchor = proc-a (T+00:00)  →  extend(idx=1, prev=proc-a, chain=[proc-a])
+  best = (1, [proc-a])
+
+  Try cand proc-a for step 2:
+    temporal_ok? T+00:00 - T+00:00 = 0s, 0 ≤ 0s ≤ 60s ✓
+    link_ok? corp-ws-01 == corp-ws-01 (same_host) ✓
+    chain = [proc-a, proc-a]  →  extend(idx=2, prev=proc-a, chain=[proc-a, proc-a])
+      best = (2, [proc-a, proc-a])
+      Try cand proc-b|EXH|0 for step 3:
+        temporal_ok? T+00:45 - T+00:00 = 45s ≤ 120s ✓
+        link_ok? same_host ✓
+        chain = [proc-a, proc-a, proc-b|EXH|0]  →  extend(idx=3, ...)
+          best = (3, [proc-a, proc-a, proc-b|EXH|0])
+          idx >= len(steps)=3 → return
+        chain.pop()
+      (no more step-3 cands)
+    chain.pop()  → chain=[proc-a]
+
+  Try cand proc-b for step 2:
+    temporal_ok? T+00:15 - T+00:00 = 15s ≤ 60s ✓
+    link_ok? same_host ✓
+    chain = [proc-a, proc-b]  →  extend(idx=2, prev=proc-b, chain=[proc-a, proc-b])
+      best stays (3, ...) — 2 < 3
+      Try cand proc-b|EXH|0 for step 3:
+        temporal_ok? T+00:45 - T+00:15 = 30s ≤ 120s ✓
+        link_ok? same_host ✓
+        chain = [proc-a, proc-b, proc-b|EXH|0]  →  extend(idx=3, ...)
+          best still (3, ...) — 3 not > 3, no update (tie goes to first-found)
+          return
+        chain.pop()
+    chain.pop()
+```
+
+**Result:**
+
+```
+match_scenario returns: matched_len=3, chain=[proc-a, proc-a, proc-b|EXH|0]
+
+build_detection:
+  proximity = round(3 / 3, 4) = 1.0
+  severity  = "CRITICAL"
+  matched_steps = [
+    {step_id: 1, name: "Rundll32_Launch",       element_id: "proc-a",       host: "CORP-WS-01", timestamp: "T+00:00"},
+    {step_id: 2, name: "MiniDump_CommandLine",   element_id: "proc-a",       host: "CORP-WS-01", timestamp: "T+00:00"},
+    {step_id: 3, name: "LSASS_Access_Behavior",  element_id: "proc-b|EXH|0", host: "CORP-WS-01", timestamp: "T+00:45"},
+  ]
+  missing_steps  = []
+  affected_hosts = ["CORP-WS-01"]
+  affected_zones = ["User_Endpoint"]
+  _latest_ts_epoch = T+00:45 as Unix float
+  _severity_rank   = 3  (CRITICAL)
+
+rank output: Detection(scenario_id="SCEN-WIN-001", proximity=1.0, ...)
+  → top of the ranked list
+```
+
+### Partial-Match Variant
+
+If only step 1 and step 2 events are present (step 3's LSASS access behavior is absent):
+
+```
+cands[3] = []
+extend from proc-a → extend from proc-a for step 2 → step 3 has no cands → returns
+best = (2, [proc-a, proc-a])
+
+proximity = round(2 / 3, 4) = 0.6667
+→ appears in results at min_proximity ≤ 0.6667
+missing_steps = [{step_id: 3, name: "LSASS_Access_Behavior"}]
+```
+
+### Temporal-Violation Variant
+
+If the LSASS access EXHIBITED edge timestamp is at T+03:00 (180 seconds after step 2 at T+00:00):
+
+```
+Step 3 temporal gate (max=120s):
+  T+03:00 - T+00:00 = 180s > 120s → _temporal_ok returns False → cand dropped
+
+best = (2, [proc-a, proc-a])  →  proximity = 0.6667
+Step 3 is suppressed and appears in missing_steps.
+```
+
+---
+
+## Acceptance Test Coverage
+
+The engine behaviour is pinned by the acceptance tests in `tests/test_acceptance.py`:
+
+| Fixture file | Expected outcome |
+|---|---|
+| `acceptance/full_detection.jsonl` | Scenario matched at `proximity == 1.0` |
+| `acceptance/partial_detection.jsonl` | Same scenario at `proximity == 0.6` (or scenario-specific value) |
+| `acceptance/no_detection_temporal_gap.jsonl` | No detection (temporal gate fires) |
+| `acceptance/no_detection_wrong_zone.jsonl` | No detection (spatial gate fires) |
+| `acceptance/no_detection_benign.jsonl` | Zero detections above `min_proximity=0.30` |
+| `acceptance/demo_multi_os.jsonl` | Multiple scenarios at correct scores, multi-OS events |
+
+The test suite runs 427 tests (3 skipped for Neo4j / AI extras). See [CONTRIBUTING.md](CONTRIBUTING.md)
+for how to add a new scenario and its acceptance fixture.

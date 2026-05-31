@@ -1,192 +1,238 @@
-[English](../en/EXPLAINER.md) | **Tiếng Việt**
+**English** | [Tiếng Việt](../vi/EXPLAINER.md)
 
-# Augur — Giải thích Đơn giản (ELI5)
+# Augur — Giải thích Đơn giản
 
-Một chuyến tham quan thân thiện, dễ hiểu về những gì Augur làm, cách nó hoạt động, và cách thêm kịch bản tấn công của riêng bạn. Để xem các tài liệu tham chiếu kỹ thuật chuyên sâu, hãy xem [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), và [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
-
----
-
-## Ý tưởng cốt lõi
-
-Hãy tưởng tượng một bảo vệ cầm trên tay **một cuốn sách "kịch bản của tên trộm."** Mỗi kịch bản ghi: *"Tên trộm thường làm 5 việc này theo thứ tự — đầu tiên thử lắc cửa sau, rồi cắt dây báo động, rồi phá két sắt…"*
-
-Augur chính là người bảo vệ đó. Nó theo dõi hoạt động máy tính của bạn (nhật ký) và liên tục hỏi: *"Những gì đang xảy ra ngay lúc này có khớp với kịch bản nào trong sách không — và tên trộm đã đi được bao nhiêu bước rồi?"*
-
-Nó **không** kêu "CẢNH BÁO!" ầm ĩ với mọi tiếng động nhỏ. Nó nói: *"Này — 3 trong số 5 bước của kịch bản 'Đánh Cắp Mật Khẩu' vừa xảy ra trên máy tính HR. Đó là 60% đường đến thảm họa. Đây là câu truy vấn chính xác để bạn đi kiểm tra."*
-
-Không AI, không phỏng đoán — chỉ là khớp mẫu cẩn thận, đáng tin cậy.
+Một chuyến tham quan bằng ngôn ngữ dễ hiểu về những gì Augur làm, tại sao nó hoạt động theo cách đó, và cách đọc đầu ra của nó. Để xem các tài liệu chuyên sâu về kỹ thuật, hãy xem [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), và [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
-## Kịch bản so với dữ liệu mẫu — hai nửa của hệ thống
+## Ý tưởng trong một câu
 
-Người ta thường nhầm lẫn hai thứ này, vì vậy hãy làm rõ ngay. Chúng là hai thành phần mà engine kết hợp lại:
+Augur là một **máy dò khói cho các cuộc tấn công mạng** — nhưng thay vì chỉ kêu bíp khi khói xuất hiện, nó cho bạn biết *đám cháy nào*, *ở phòng nào*, và *đã lan rộng đến đâu*.
 
-- **Kịch bản là *mẫu bạn săn tìm*** — "tờ truy nã" / kịch bản. Nó mô tả một cuộc tấn công *trông như thế nào* (quy tắc, bước, thời gian, thứ tự). Nó **không chứa sự kiện thực**. Nằm trong `scenarios/<category>/*.yaml` — thư viện hiện có **104 kịch bản** trên 10 danh mục ATT&CK.
-- **Dữ liệu mẫu là *các sự kiện thực tế để tìm kiếm qua*** — "đoạn phim camera an ninh". Đó là các bản ghi nhật ký ví dụ về những thứ đã *xảy ra*. Nằm trong `sample_data/*.jsonl`. Trong môi trường thực tế, nó được thay thế bằng nhật ký **thực** từ SIEM/EDR của bạn.
+---
 
-Engine trượt từng kịch bản qua dữ liệu và hỏi *"bao nhiêu phần của kịch bản này thực sự xuất hiện trong đoạn phim?"* → một phát hiện với proximity %.
+## Tại sao không chỉ dùng hệ thống cảnh báo thông thường?
+
+Hãy nghĩ về một tên trộm biết vị trí các cảm biến chuyển động. Hắn di chuyển chậm, chờ đợi giữa các bước, và đảm bảo từng hành động riêng lẻ trông vô hại. Một người mang hộp — bình thường thôi. Nhưng nếu người đó trước đó đã thử cửa sau, rồi kiểm tra bảng báo động, rồi đeo găng tay cao su — đột nhiên cả chuỗi hành động kể một câu chuyện mà từng sự kiện riêng lẻ không bao giờ có thể kể được.
+
+Các công cụ bảo mật thông thường chấm điểm từng sự kiện một. Chúng thấy "PowerShell được khởi chạy" và quyết định: đáng ngờ hay không? Chúng tạo ra hàng nghìn phán quyết riêng lẻ như vậy, và các nhà phân tích chết đuối khi cố gắng phân loại chúng.
+
+Augur hoạt động khác đi. Nó nói: *"Tôi biết một số cuộc tấn công trông như thế nào dưới dạng một chuỗi các bước có thứ tự. Hãy để tôi kiểm tra xem chuỗi đó có đang diễn ra trên các máy của bạn không."*
+
+---
+
+## Ý tưởng playbook
+
+Augur đi kèm với thư viện **40 kịch bản tấn công** — các playbook được viết bởi con người đã nghiên cứu các kỹ thuật tấn công thực tế được ghi lại trong MITRE ATT&CK. Mỗi playbook mô tả một mô hình tấn công cụ thể dưới dạng danh sách các bước có thứ tự:
+
+> **Bước 1:** Một tiến trình chạy từ thư mục Temp của người dùng (dropper đáng ngờ)
+> **Bước 2:** Trong vòng 5 phút trên cùng máy, một DLL chưa ký được tải vào tiến trình đó
+> **Bước 3:** Trong vòng 2 phút, tiến trình truy cập bộ nhớ LSASS (cố gắng đánh cắp mật khẩu)
+> **Bước 4:** Trong vòng 10 phút, một tệp dàn dựng thông tin xác thực xuất hiện trong thư mục temp
+> **Bước 5:** Trong vòng 30 phút, dữ liệu được gửi đến một IP bên ngoài
+
+Mỗi bước có ba loại ràng buộc:
+- **Cái gì** — loại hoạt động nào chúng ta đang tìm kiếm? (một tiến trình, một lần tải file, một thẻ hành vi từ EDR của bạn)
+- **Ở đâu** — máy phải ở trong vùng mạng nào? (ví dụ `User_Endpoint`, `Active_Directory`)
+- **Khi nào** — bước này phải xảy ra nhanh đến mức nào sau bước trước?
+
+Thư viện trải rộng **14 chiến thuật ATT&CK** và bao phủ môi trường Windows (`SCEN-WIN-*`), Linux (`SCEN-LNX-*`), và macOS (`SCEN-MAC-*`), cộng với các kịch bản cloud-stub (`SCEN-CLD-*`) xấp xỉ hoạt động nhắm mục tiêu cloud qua telemetry endpoint.
+
+---
+
+## Ý tưởng gần kề: "kẻ tấn công đã đi đến đâu rồi?"
+
+Đây là điểm Augur làm điều khác biệt so với một bộ phát hiện có/không.
+
+Thay vì trả lời "cuộc tấn công này có đang xảy ra không?", nó trả lời: **"chúng ta đã thấy bao nhiêu phần của mô hình tấn công này rồi?"**
 
 ```
-SCENARIO (rule)              +     DATA (events)                →   DETECTION
-"temp .exe → rundll32              "10:00 dropper.exe ran            "SCEN-2026-001
- → unsigned DLL → LSASS"            on HR_User_PC…"                    matched 5/5 = 100%"
+proximity = số bước đã khớp ÷ tổng số bước
 ```
+
+Một kịch bản có 5 bước trong đó 3 bước đã được quan sát trên cùng một máy trong các cửa sổ thời gian cho ra:
+
+```
+proximity = 3 / 5 = 0.60  →  60%
+```
+
+60% đó là một cảnh báo sớm. Kẻ tấn công đã bắt đầu. Chúng chưa hoàn thành. Bạn vẫn còn thời gian để phản ứng.
+
+Một kịch bản ở mức 100% có nghĩa là tất cả các bước đã khớp — toàn bộ chuỗi tấn công đã thực thi. Vẫn hữu ích (bạn muốn biết điều đó đã xảy ra), nhưng sớm hơn thì tốt hơn.
+
+Một kịch bản ở 0% (hoặc dưới ngưỡng báo cáo 30%) đơn giản là không được báo cáo. Không có cảnh báo, không có nhiễu — mô hình không có ở đó.
+
+Đây là lý do tại sao gần kề hữu ích hơn có/không nhị phân: **gần kề 40% trên một kịch bản quan trọng là ưu tiên săn lùng trước khi bất kỳ cảnh báo nào kích hoạt.**
+
+---
+
+## Một ví dụ cụ thể
+
+Giả sử Augur đang theo dõi một máy có tên `HR_User_PC` trên mạng doanh nghiệp của bạn (vùng: `User_Endpoint`).
+
+Nhật ký của bạn trong giờ vừa qua chứa:
+
+```
+10:00  dropper.exe  chạy từ  C:\Users\alice\AppData\Local\Temp\dropper.exe
+10:02  DLL chưa ký  bad.dll  được tải bởi  dropper.exe
+10:03  dropper.exe  truy cập  bộ nhớ LSASS  (behavior: lsass_access)
+10:07  tệp dump thông tin xác thực  creds.dmp  được tạo trong thư mục Temp
+10:31  powershell.exe  kết nối đến  185.220.x.x  (IP bên ngoài)
+```
+
+Augur có kịch bản `SCEN-WIN-001` (Đánh cắp thông tin xác thực qua LSASS comsvcs MiniDump) với chính xác 5 bước khớp với mô hình này, với các cửa sổ thời gian sau:
+
+| Bước | Ràng buộc | Nhật ký này | Đạt? |
+|------|----------|------------|------|
+| 1 | Tiến trình từ Temp | dropper.exe lúc 10:00 | ✓ |
+| 2 | DLL chưa ký được tải, cùng host, trong vòng 10 phút | bad.dll lúc 10:02 (2 phút) | ✓ |
+| 3 | Truy cập LSASS, cùng host, trong vòng 5 phút | 10:03 (1 phút) | ✓ |
+| 4 | Tệp dàn dựng, cùng host, trong vòng 15 phút | 10:07 (4 phút) | ✓ |
+| 5 | Kết nối bên ngoài, cùng host, trong vòng 60 phút | 10:31 (28 phút) | ✓ |
+
+Kết quả: `5/5 bước khớp → proximity = 1.0 → CRITICAL`.
+
+Bây giờ giả sử kết nối 10:31 không bao giờ xảy ra (có thể kẻ tấn công bị gián đoạn). Thì:
+
+```
+4/5 bước khớp → proximity = 0.8 → vẫn CRITICAL
+Thiếu: Exfiltration_Connection
+```
+
+Bước thiếu đó không phải là thất bại — đó là manh mối săn lùng của bạn. Kẻ tấn công đang ở bước 4. Hãy tìm bước 5 trước khi nó xảy ra.
+
+---
+
+## Tại sao engine xác định luận (không có AI đoán mò)
+
+Cụm từ "đường chấm điểm không có AI" có thể nghe như một hạn chế. Đó là một lựa chọn thiết kế có chủ ý.
+
+Khi một LLM chấm điểm các sự kiện, nó có thể đưa ra các câu trả lời khác nhau cho cùng một câu hỏi trong các lần chạy khác nhau. Nó có thể ảo giác các mô hình. Nó không thể giải thích đầy đủ tại sao nó kích hoạt. Trong môi trường SOC, sự không thể đoán trước đó là một vấn đề nghiêm trọng: bạn cần có khả năng kiểm tra tại sao một cảnh báo kích hoạt, tái tạo nó trong môi trường thử nghiệm, và tin tưởng rằng cùng nhật ký sẽ cho cùng câu trả lời vào ngày mai.
+
+Engine của Augur không sử dụng LLM và không có sự ngẫu nhiên trong quá trình chấm điểm. Thuật toán khớp là một tìm kiếm theo chiều sâu xác định luận trên đồ thị tri thức. Các ứng viên ở mỗi bước được sắp xếp theo `(timestamp, element_id)` trước khi tìm kiếm bắt đầu. Không có lần đọc đồng hồ thực, không có hạt giống ngẫu nhiên. Với cùng tệp nhật ký và cùng thư viện kịch bản, Augur luôn tạo ra cùng danh sách phát hiện được xếp hạng.
+
+Điều này làm cho Augur:
+- **Có thể kiểm tra** — bạn có thể truy tìm chính xác nút đồ thị nào khớp với tiêu chí bước nào
+- **Có thể kiểm thử** — bộ kiểm thử có 427 khẳng định chạy engine đầy đủ với đầu vào cố định và khẳng định đầu ra chính xác
+- **Đáng tin cậy** — một nhà phân tích có thể giải thích mọi phát hiện cho quản lý mà không cần "mô hình đã nghĩ như vậy"
+
+Lớp AI (tùy chọn, tách biệt khỏi chấm điểm) chỉ dùng để *sáng tạo các kịch bản mới* ngoại tuyến — nó không chạm vào đường chấm điểm.
+
+---
+
+## Hỗ trợ đa OS
+
+Augur chuẩn hóa nhật ký từ ba họ OS qua các bộ chuẩn hóa riêng biệt:
+
+- **Windows** — sự kiện Sysmon (event ID 1, 7, và thẻ hành vi EDR)
+- **Linux** — auditd (EXECVE, SYSCALL, và thẻ hành vi EDR)
+- **macOS** — Endpoint Security Framework (ES_EVENT_NOTIFY_EXEC, MMAP, và thẻ hành vi EDR)
+
+Cả ba đường đều tạo ra cùng cấu trúc `NormalizedEvent`, vì vậy engine và tất cả 40 kịch bản hoạt động giống hệt nhau bất kể OS nguồn. Một nguồn nhật ký duy nhất có thể chứa các sự kiện từ cả ba họ OS đồng thời — registry bộ chuẩn hóa điều phối dựa trên trường `source_type` trong mỗi sự kiện.
+
+Các kịch bản cloud-stub (`SCEN-CLD-*`) hoạt động qua telemetry endpoint: chúng phát hiện các hành vi trên các máy tương quan với hoạt động nhắm mục tiêu cloud (ví dụ đánh cắp thông tin xác thực tiếp theo là sử dụng công cụ API cloud). Các bộ chuẩn hóa CloudTrail hoặc M365 đầy đủ là một dự án tương lai.
+
+---
+
+## Đầu ra trông như thế nào
+
+Chạy `make engine` với nhật ký demo đa OS in ra:
+
+```
+========================================================================
+Augur — 2 scenario(s) matched (min_proximity=0.3)
+========================================================================
+[CRITICAL ] Credential Theft via LSASS comsvcs MiniDump
+           SCEN-WIN-001 — 5/5 steps — 100% — hosts: HR_User_PC
+[CRITICAL ] Ransomware Staging via Shadow Copy Deletion
+           SCEN-WIN-009 — 3/4 steps — 75% — hosts: File_Server_01
+           missing: Ransom_Note_Drop
+========================================================================
+```
+
+Dashboard tại `http://127.0.0.1:8000` chuyển mỗi lần phát hiện thành một thẻ với:
+
+- Một **thanh gần kề** (ví dụ 75%) hiển thị mức độ tiến triển của chuỗi tấn công trong nháy mắt
+- Một **phân tích từng bước** — xanh lá cho các bước đã khớp, xám cho các bước còn thiếu, mỗi bước hiển thị host, timestamp, và bằng chứng
+- **Các truy vấn KQL và Sigma** bạn có thể dán trực tiếp vào SIEM để săn lùng bước còn thiếu hoặc xác nhận kết quả khớp
+- Một **thanh trượt min-proximity** để hạ ngưỡng và phát hiện các tín hiệu giai đoạn sớm hơn
+
+`Finance_User_PC` cũng có trong nhật ký — nó chạy Chrome và Notepad, tải các DLL đã ký. Không phát hiện cho host đó. Engine không kích hoạt trên nhiễu loạn.
+
+---
+
+## Kịch bản và dữ liệu mẫu — hai nguyên liệu
+
+Mọi người hay nhầm lẫn hai thứ này. Chúng là những thứ khác nhau:
 
 | | Kịch bản | Dữ liệu mẫu |
-|---|----------|-------------|
-| Nằm trong | `scenarios/*.yaml` | `sample_data/*.jsonl` |
-| Định dạng | YAML (một định nghĩa) | JSON Lines (một sự kiện mỗi dòng) |
-| Chứa | *quy tắc/tiêu chí* + cửa sổ thời gian + thứ tự + zone | *sự kiện*: một tiến trình chạy trên một host vào một thời điểm |
-| Trả lời | "**Cái gì** trông như thế nào trong cuộc tấn công này?" | "**Điều gì đã thực sự xảy ra** trên các máy?" |
-| Trong thực tế | thư viện có thể tái sử dụng, xây dựng một lần | được thay thế bằng nhật ký **thực** của bạn |
-| Bạn… | săn tìm **cho** những thứ này | săn tìm **qua** cái này |
+|---|----------|------------|
+| Nó là gì | Một quy tắc — "tờ truy nã" cho một cuộc tấn công | Một bản ghi — "cảnh quay camera an ninh" về những gì đã xảy ra |
+| Định dạng | Tệp YAML trong `scenarios/<tactic>/` | Tệp JSON Lines trong `sample_data/` |
+| Chứa | Các bước, cửa sổ thời gian, ràng buộc vùng, tiêu chí khớp | Các sự kiện nhật ký thô: tiến trình chạy, file được tải, kết nối được thực hiện |
+| Trong sản xuất | Bạn giữ và mở rộng thư viện | Bạn thay thế bằng nhật ký SIEM/EDR thực của bạn |
+| Engine | Khớp *theo* những này | Tìm kiếm *qua* cái này |
 
-**Ví dụ cụ thể.** Kịch bản nói (quy tắc trừu tượng):
-
-```yaml
-- step_id: 1
-  matching_criteria:
-    Node_Type: "Process"
-    ProcessPath: { regex: '^C:\\Users\\.*\\AppData\\Local\\Temp\\.*\.exe$' }
-```
-
-…và một dòng dữ liệu mẫu *thỏa mãn* quy tắc đó (một sự kiện cụ thể):
-
-```json
-{"timestamp": "2026-05-01T10:00:00+00:00", "event_id": 1, "host": "HR_User_PC", "process_name": "dropper.exe", "process_path": "C:\\Users\\alice\\AppData\\Local\\Temp\\dropper.exe"}
-```
-
-→ bước 1 **khớp**.
-
-### Tại sao có nhiều tệp dữ liệu mẫu
-
-Các tệp trong `sample_data/` không phải là một bản demo lớn duy nhất — mỗi tệp là **một trường hợp kiểm thử được thiết kế có chủ đích** nhằm chứng minh engine hoạt động đúng:
-
-| Tệp | Mục đích thiết kế |
-|------|----------------------------|
-| `full_detection.jsonl` | một cuộc tấn công hoàn chỉnh → kịch bản khớp **100%** |
-| `partial_detection.jsonl` | chỉ 3 trong 5 bước đầu → **60%** |
-| `no_detection_benign.jsonl` | hoạt động văn phòng bình thường (Chrome, DLL có ký) → **không phát hiện** (không báo động sai) |
-| `no_detection_temporal_gap.jsonl` | bước cuối xảy ra quá muộn → chuỗi **dừng ở 80%** (chứng minh cửa sổ thời gian hoạt động) |
-| `no_detection_wrong_zone.jsonl` | cùng cuộc tấn công trên máy sai zone → **bị chặn** (chứng minh ràng buộc vị trí hoạt động) |
-| `demo_multi_os.jsonl` | một hỗn hợp thực tế (tấn công thực + ransomware + nhiễu lành tính) → những gì `make demo` hiển thị |
-| `enterprise_day.jsonl` | một ngày SOC thực tế ~2k sự kiện: 11 cuộc tấn công được cài sẵn trong nhiễu lành tính → những gì `make demo --logs sample_data/corpus/enterprise_day.jsonl` có thể hiển thị |
-
-Vậy **kịch bản là các câu hỏi** ("*cuộc tấn công này* có đang xảy ra không?") và **dữ liệu mẫu đại diện cho nhật ký thực của bạn**, mà các câu hỏi được đặt ra đối với đó. Khi triển khai thực tế, bạn giữ lại các kịch bản và thay dữ liệu mẫu bằng nguồn dữ liệu SIEM/EDR thực của mình.
+Dữ liệu mẫu đi kèm với Augur là đại diện PoC cho nhật ký thực, không thay thế cho việc kết nối Augur với đầu ra EDR hoặc SIEM thực của bạn.
 
 ---
 
-## Cách hoạt động, từng bước
+## Thêm một kịch bản
 
-Hãy nghĩ về một dây chuyền sản xuất. Một bản ghi nhật ký đi vào một đầu; một danh sách xếp hạng các phát hiện "uh-oh" đi ra ở đầu kia:
-
-```
-raw logs (JSONL) → tidy them up → build a "story graph" → match playbooks → score & rank → show on dashboard
-   ingest           normalize        temporal graph          matcher          scoring         API + web
-```
-
-1. **Ingest** — đọc tệp nhật ký, một sự kiện mỗi dòng (một chương trình khởi động, một tệp được tải, một hành vi đáng ngờ).
-2. **Normalize** — đổi tên các trường lộn xộn thành các trường chuẩn gọn gàng, để các nguồn nhật ký khác nhau cùng nói một ngôn ngữ.
-3. **Xây dựng đồ thị** — biến các sự kiện thành một *câu chuyện* được kết nối: chương trình này sinh ra chương trình kia, vốn đã tải DLL này, trên máy tính này, vào thời điểm này. Mỗi kết nối mang theo một **dấu thời gian** — đó là phép màu cho phép chúng ta hỏi "bước 2 có xảy ra *trong vòng 60 giây* kể từ bước 1 không?"
-4. **Khớp** — với mỗi kịch bản, duyệt qua các bước theo thứ tự và đếm xem bao nhiêu bước khớp với câu chuyện, đảm bảo **thời gian** (trong cửa sổ không?), **vị trí** (đúng loại máy tính / zone mạng không?), và **thứ tự**.
-5. **Tính điểm** — `proximity = số bước khớp ÷ tổng số bước`. 3 trong 5 = **60%**. Sau đó sắp xếp để các kịch bản đáng sợ nhất, đã tiến xa nhất xuất hiện trước.
-6. **Hiển thị** — một dashboard web và một JSON API liệt kê các kết quả khớp với các câu truy vấn săn tìm sẵn sàng sao chép.
-
-> Có hai engine có thể lưu trữ "đồ thị câu chuyện": **NetworkX** (trong bộ nhớ, không cần thiết lập — mặc định) hoặc **Neo4j** (cơ sở dữ liệu đồ thị thật, tùy chọn qua Docker). Bạn nhận được kết quả như nhau dù chọn cách nào.
-
----
-
-## Tại sao lại dùng "proximity %" thay vì chỉ có/không?
-
-Vì các cuộc tấn công diễn ra theo thời gian. Bắt tên trộm *sau khi* két sắt đã mở thì đã quá muộn. Một kịch bản đang ở **40%** là cảnh báo sớm — kẻ tấn công đã bắt đầu nhưng chưa hoàn thành. Con số phần trăm cho bạn biết **chúng đã đi được bao xa trong kill-chain**, để bạn có thể ưu tiên săn tìm các mối đe dọa nguy hiểm nhất, đã tiến xa nhất trước. (Đây cũng là kiểm tra tư thế bảo mật: ngay cả khi không có sự cố đang xảy ra, điểm proximity cũng cho thấy bạn đang bị phơi nhiễm đến mức nào.)
-
----
-
-## Cách thêm kịch bản mới 🆕
-
-Một kịch bản chỉ là **một tệp YAML** trong thư mục con `scenarios/<category>/` phù hợp. Không cần code — bộ tải tự động nhận mọi tệp `*.yaml` theo cách đệ quy.
-
-**Công thức:**
-
-1. Sao chép một kịch bản hiện có làm điểm khởi đầu:
-
-   ```bash
-   cp scenarios/credential_access/lsass_dump.yaml scenarios/credential_access/my_scenario.yaml
-   ```
-
-2. Chỉnh sửa bốn phần — **AI/CÁI GÌ**, **Ở ĐÂU**, **KHI NÀO/THỨ TỰ**, **BẰNG CHỨNG**:
-
-   ```yaml
-   scenario_metadata:          # WHO/WHAT — the label
-     scenario_id: "SCEN-2026-011"      # must be unique
-     name: "My New Attack"
-     description: "What this catches."
-     severity: "HIGH"                  # LOW | MEDIUM | HIGH | CRITICAL
-     mitre_mappings:                   # at least one
-       - { tactic: "TA0002", technique: "T1059" }
-
-   spatial_constraints:        # WHERE — which computers count
-     applicable_zones: ["User_Endpoint"]   # only these network zones
-     critical_assets_only: false
-     required_log_sources: ["Windows_Sysmon"]
-
-   attack_sequence_flow:       # WHEN/ORDER — the steps, in order
-     steps:
-       - step_id: 1                      # step 1 has NO temporal_link
-         name: "Suspicious_Start"
-         matching_criteria:
-           Node_Type: "Process"
-           ProcessName: { in: ["powershell.exe"] }
-       - step_id: 2                      # steps 2+ link back to the previous step
-         name: "Bad_Behavior"
-         temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
-         matching_criteria:
-           Node_Type: "Process"
-           Behavior_Markers: ["credential_dump"]
-
-   actionable_hunting_outputs: # PROOF — the query an analyst runs
-     validation_queries:
-       - { engine: "KQL", query: "DeviceProcessEvents | where FileName == 'powershell.exe'" }
-   ```
-
-3. Nhớ một vài quy tắc:
-   - `step_id` bắt đầu từ **1** và tăng dần **không có khoảng trống**.
-   - **Bước 1 không có `temporal_link`**; mọi bước sau đó cần một `temporal_link` trỏ về `previous_step: <id − 1>`.
-   - `link_scope` là `same_host` (tất cả trên một máy), `cross_host` (nhảy giữa các máy, ví dụ lateral movement), hoặc `any`.
-   - `max_time_delta_seconds` là cửa sổ "phải xảy ra trong vòng X giây kể từ bước trước".
-
-4. Xác thực nó (bộ tải kiểm tra YAML của bạn một cách nghiêm ngặt và chỉ ra đúng trường có vấn đề):
-
-   ```bash
-   uv run pytest tests/test_scenario_library.py
-   ```
-
-5. *(Tùy chọn, khuyến nghị)* Thêm một tệp nhật ký nhỏ trong `sample_data/` để kích hoạt kịch bản của bạn, cộng với một assertion trong `tests/test_acceptance.py`, để bạn **chứng minh** nó kích hoạt đúng mức proximity mong đợi.
-
-📖 Tài liệu tham chiếu đầy đủ — mọi toán tử khớp (`{regex}`, `{in}`, `{equals}`, `{exists}`), mọi khóa tiêu chí, và ngữ nghĩa `temporal_link` — có trong [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
-
----
-
-## Chạy nhanh (cheat sheet)
+Một kịch bản là một tệp YAML. Trình tải nhận tất cả `*.yaml` trong `scenarios/` đệ quy — không cần thay đổi mã.
 
 ```bash
-make install   # one-time setup (uv)
-make test      # run all tests
-make engine    # print detections for the sample data
-make demo      # same + open the dashboard at http://127.0.0.1:8000
-make up        # full Docker stack (app + Neo4j) at http://localhost:8000
-make down      # stop it
+cp scenarios/credential_access/win_lsass_comsvcs.yaml scenarios/credential_access/my_new_attack.yaml
 ```
+
+Chỉnh sửa bốn phần:
+
+1. **Siêu dữ liệu** — `scenario_id` duy nhất (có tiền tố OS: `SCEN-WIN-NNN`, `SCEN-LNX-NNN`, `SCEN-MAC-NNN`), tên, mức độ nghiêm trọng, ánh xạ MITRE, `os_family` tùy chọn.
+2. **Ràng buộc không gian** — vùng nào áp dụng, chỉ tài sản quan trọng hay không.
+3. **Các bước** — có thứ tự, mỗi bước với `matching_criteria` (phải bao gồm `Node_Type`). Bước 1 không có `temporal_link`. Mỗi bước tiếp theo có một `temporal_link` trỏ đến `previous_step: <id - 1>` với một `link_scope` (`same_host`, `cross_host`, hoặc `any`) và một cửa sổ thời gian.
+4. **Đầu ra săn lùng** — ít nhất một truy vấn KQL hoặc Sigma.
+
+Xác nhận bằng:
+
+```bash
+uv run pytest tests/test_scenario_library.py
+```
+
+Tài liệu tham khảo đầy đủ cho mọi toán tử khớp (`regex`, `in`, `equals`, `exists`), mọi khóa tiêu chí, và ngữ nghĩa `temporal_link` có trong [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
-## Các câu hỏi thường gặp
+## Những giới hạn thành thật
 
-- **Tại sao không dùng AI?** Có chủ đích. Giai đoạn 1 là một nền tảng vững chắc, có thể dự đoán hoàn toàn mà bạn có thể gỡ lỗi và tin tưởng tuyệt đối. Giai đoạn 2 (đã tài liệu hóa, chưa xây dựng) sẽ cho phép một LLM *tự tạo ra các kịch bản mới* dưới dạng YAML — nhưng chúng vẫn sẽ đi qua engine đáng tin cậy tương tự này. Xem [ARCHITECTURE.md](ARCHITECTURE.md).
-- **"Behavior marker" là gì?** Một thẻ từ EDR của bạn như `lsass_access` hay `shadow_copy_delete` — viết tắt cho "công cụ bảo mật đã phát hiện hành động nguy hiểm này." Bạn tham chiếu chúng bằng `Behavior_Markers: [...]`.
-- **"Zone" là gì?** Một phần của mạng (ví dụ `DMZ`, `User_Endpoint`, `Active_Directory`). Các kịch bản có thể nói "chỉ tính điều này nếu nó xảy ra trong các zone này." Xem [DATA_MODEL.md](DATA_MODEL.md).
-- **Nó đọc định dạng nhật ký nào?** JSON Lines — một sự kiện mỗi dòng. Tham chiếu trường trong [DATA_MODEL.md](DATA_MODEL.md).
-- **Làm thế nào để đọc kết quả từ code?** Gọi REST API — xem [API.md](API.md).
+Augur là một nền tảng PoC với logic phát hiện thực, không phải một sản phẩm thương mại sẵn sàng cho sản xuất. Một vài điều cần ghi nhớ:
 
-Quay lại [README dự án](../../README.md).
+- **Khả năng phát hiện = 100% một phần là do cấu trúc.** Các kịch bản được viết để thân thiện với synth. Trình giả lập PoC tạo ra nhật ký thực hiện chúng hoàn hảo. Nhật ký đối thủ thực lộn xộn hơn.
+- **Tỷ lệ FP = 0.0 được đo trên corpus lành tính tổng hợp.** Corpus đó sạch theo cấu trúc. Telemetry sản xuất thực sẽ có nhiều biến thể hơn; kiểm định trên dữ liệu EDR thực chưa được thực hiện.
+- **Các kịch bản cloud-stub** xấp xỉ hoạt động cloud qua các sự kiện cấp endpoint. Chúng không phải là các phát hiện cloud-native đầy đủ.
+- **Trình giả lập là đại diện PoC** cho nhật ký máy thực, hữu ích cho kiểm thử và trình diễn.
+
+Những lưu ý này không phải là lỗi — chúng là phạm vi thành thật của một engine xác định luận Phase 1. Nền tảng được thiết kế để mở rộng: các bộ chuẩn hóa thực cho các nguồn nhật ký bổ sung, tích hợp telemetry thực, và lớp generative tùy chọn để mở rộng thư viện kịch bản.
+
+---
+
+## Tham chiếu nhanh
+
+```bash
+make install    # uv sync (cài đặt một lần)
+make test       # 427 kiểm thử
+make engine     # in phát hiện, thoát
+make demo       # in phát hiện + mở dashboard tại http://127.0.0.1:8000
+make up         # stack Docker đầy đủ (app + Neo4j)
+make down       # dừng stack Docker
+```
+
+Các lệnh trực tiếp:
+
+```bash
+uv run python -m augur.demo --no-serve
+uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
+```
+
+Quay lại [README dự án](README.md).

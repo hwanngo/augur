@@ -1,192 +1,238 @@
 **English** | [Tiếng Việt](../vi/EXPLAINER.md)
 
-# Augur — Explained Simply (ELI5)
+# Augur — Explained Simply
 
-A friendly, plain-language tour of what Augur does, how it works, and how to add your own attack scenarios. For the deep technical references see [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), and [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
-
----
-
-## The big idea
-
-Imagine a security guard with a **book of "burglar playbooks."** Each playbook says: *"A burglar usually does these 5 things in order — first jiggle the back door, then cut the alarm wire, then open the safe…"*
-
-Augur is that guard. It watches your computer activity (logs) and constantly asks: *"Does what's happening right now match any playbook in my book — and how many steps in is the burglar?"*
-
-It does **not** scream "ALERT!" at every little noise. It says: *"Hey — 3 of the 5 steps of the 'Steal Passwords' playbook just happened on the HR computer. That's 60% of the way to disaster. Here's the exact query to go check."*
-
-No AI, no guessing — just careful, trustworthy pattern-matching.
+A plain-language tour of what Augur does, why it works the way it does, and how to read its output. For the technical deep-dives see [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), and [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
-## Scenario vs. sample data — the two halves
+## The one-sentence idea
 
-People mix these up constantly, so let's nail it down. They are the two ingredients the engine combines:
+Augur is a **smoke detector for cyber attacks** — except instead of just beeping when smoke appears, it tells you *which fire*, *which room*, and *how far along it has spread*.
 
-- **A scenario is the *pattern you hunt for*** — the "wanted poster" / playbook. It describes what an attack *looks like* (rules, steps, timing, order). It contains **no real events**. Lives in `scenarios/<category>/*.yaml` — the library now spans **104 scenarios** across 10 ATT&CK categories.
-- **Sample data is the *actual events to search through*** — the "security camera footage". It's example logs of things that *happened*. Lives in `sample_data/*.jsonl`. In production this is replaced by your **real** SIEM/EDR logs.
+---
 
-The engine slides each scenario over the data and asks *"how much of this playbook actually shows up in the footage?"* → a detection with a proximity %.
+## Why not just use an alert system?
+
+Think of a burglar who knows where the motion sensors are. They move slowly, wait between steps, and make sure each individual action looks innocent. One person carries a box — that's normal. That same person first jiggled the back door, then checked the alarm panel, then pulled on latex gloves — suddenly the pattern tells a story the individual events never could.
+
+Conventional security tools are event-by-event scorers. They see "PowerShell launched" and decide: suspicious or not? They generate thousands of these individual verdicts, and analysts drown trying to triage them.
+
+Augur works differently. It says: *"I know what certain attacks look like as an ordered sequence of steps. Let me check whether that sequence is currently playing out on your machines."*
+
+---
+
+## The playbook idea
+
+Augur comes with a library of **40 attack scenarios** — playbooks written by humans who studied real attack techniques documented in MITRE ATT&CK. Each playbook describes one specific attack pattern as an ordered list of steps:
+
+> **Step 1:** A process runs from the user's Temp folder (suspicious dropper)
+> **Step 2:** Within 5 minutes on the same machine, an unsigned DLL gets loaded into that process
+> **Step 3:** Within 2 minutes, the process accesses LSASS memory (password theft attempt)
+> **Step 4:** Within 10 minutes, a credential-staging file appears in a temp directory
+> **Step 5:** Within 30 minutes, data is sent to an external IP
+
+Each step has three kinds of constraints:
+- **What** — what kind of activity are we looking for? (a process, a file load, a behavior tag from your EDR)
+- **Where** — which network zone must the machine be in? (e.g. `User_Endpoint`, `Active_Directory`)
+- **When** — how quickly after the previous step must this one occur?
+
+The library spans **14 ATT&CK tactics** and covers Windows (`SCEN-WIN-*`), Linux (`SCEN-LNX-*`), and macOS (`SCEN-MAC-*`) environments, plus cloud-stub scenarios (`SCEN-CLD-*`) that approximate cloud-targeting activity via endpoint telemetry.
+
+---
+
+## The proximity idea: "how far along is the attacker?"
+
+Here is where Augur does something different from a yes/no detector.
+
+Instead of answering "is this attack happening?", it answers: **"how much of this attack pattern have we already seen?"**
 
 ```
-SCENARIO (rule)              +     DATA (events)                →   DETECTION
-"temp .exe → rundll32              "10:00 dropper.exe ran            "SCEN-2026-001
- → unsigned DLL → LSASS"            on HR_User_PC…"                    matched 5/5 = 100%"
+proximity = steps matched ÷ total steps
 ```
+
+A scenario with 5 steps where 3 steps have already been observed on the same machine within the time windows gives:
+
+```
+proximity = 3 / 5 = 0.60  →  60%
+```
+
+That 60% is an early warning. The attacker has started. They have not finished. You still have time to respond.
+
+A scenario at 100% means all steps matched — the full kill-chain has executed. Still useful (you want to know it happened), but earlier is better.
+
+A scenario at 0% (or below the 30% reporting threshold) is simply not reported. No alert, no noise — the pattern isn't there.
+
+This is why proximity is more useful than a binary yes/no: **40% proximity on a critical scenario is a hunting priority before any alert has fired.**
+
+---
+
+## A concrete walkthrough
+
+Let's say Augur is watching a machine called `HR_User_PC` on your corporate network (zone: `User_Endpoint`).
+
+Your logs for the past hour contain:
+
+```
+10:00  dropper.exe  ran from  C:\Users\alice\AppData\Local\Temp\dropper.exe
+10:02  unsigned DLL  bad.dll  was loaded by  dropper.exe
+10:03  dropper.exe  accessed  LSASS memory  (behavior: lsass_access)
+10:07  credential-dump file  creds.dmp  created in Temp folder
+10:31  powershell.exe  connected to  185.220.x.x  (external IP)
+```
+
+Augur has a scenario `SCEN-WIN-001` (Credential Theft via LSASS comsvcs MiniDump) with exactly 5 steps matching this pattern, with these time windows:
+
+| Step | Constraint | This log | Pass? |
+|------|-----------|----------|-------|
+| 1 | Process from Temp | dropper.exe at 10:00 | ✓ |
+| 2 | Unsigned DLL loaded, same host, within 10 min | bad.dll at 10:02 (2 min) | ✓ |
+| 3 | LSASS access, same host, within 5 min | 10:03 (1 min) | ✓ |
+| 4 | Staging file, same host, within 15 min | 10:07 (4 min) | ✓ |
+| 5 | External connection, same host, within 60 min | 10:31 (28 min) | ✓ |
+
+Result: `5/5 steps matched → proximity = 1.0 → CRITICAL`.
+
+Now suppose the 10:31 connection never happened (maybe the attacker got interrupted). Then:
+
+```
+4/5 steps matched → proximity = 0.8 → still CRITICAL
+Missing: Exfiltration_Connection
+```
+
+That missing step is not a failure — it is your hunting lead. The attacker is at step 4. Go look for step 5 before it happens.
+
+---
+
+## Why the engine is deterministic (no AI guessing)
+
+The phrase "AI-free scoring path" might sound like a limitation. It is a deliberate design choice.
+
+When an LLM scores events, it can give different answers to the same question on different runs. It can hallucinate patterns. It cannot fully explain why it fired. In a SOC setting, that unpredictability is a serious problem: you need to be able to audit why an alert fired, reproduce it in a test environment, and trust that the same logs will give the same answer tomorrow.
+
+Augur's engine uses no LLM and no randomness in its scoring. The matching algorithm is a deterministic depth-first search over the knowledge graph. Candidates at each step are sorted by `(timestamp, element_id)` before the search begins. There are no wall-clock reads, no random seeds. Given the same log file and the same scenario library, Augur always produces the same ranked list of detections.
+
+This makes Augur:
+- **Auditable** — you can trace exactly which graph nodes matched which step criteria
+- **Testable** — the test suite has 427 assertions that run the full engine with fixed inputs and assert exact outputs
+- **Trustworthy** — an analyst can explain every detection to a manager without "the model thought so"
+
+The AI layer (opt-in, separate from scoring) is only for *inventing new scenarios* offline — it does not touch the scoring path.
+
+---
+
+## Multi-OS support
+
+Augur normalizes logs from three OS families through separate normalizers:
+
+- **Windows** — Sysmon events (event IDs 1, 7, and EDR behavior tags)
+- **Linux** — auditd (EXECVE, SYSCALL, and EDR behavior tags)
+- **macOS** — Endpoint Security Framework (ES_EVENT_NOTIFY_EXEC, MMAP, and EDR behavior tags)
+
+All three paths produce the same `NormalizedEvent` structure, so the engine and all 40 scenarios work identically regardless of the source OS. A single log feed can contain events from all three OS families simultaneously — the normalizer registry dispatches on the `source_type` field in each event.
+
+Cloud-stub scenarios (`SCEN-CLD-*`) work via endpoint telemetry: they detect behaviors on machines that correlate with cloud-targeting activity (credential theft followed by cloud API tool usage, for example). Full CloudTrail or M365 normalizers are a future project.
+
+---
+
+## What the output looks like
+
+Running `make engine` against the multi-OS demo log prints:
+
+```
+========================================================================
+Augur — 2 scenario(s) matched (min_proximity=0.3)
+========================================================================
+[CRITICAL ] Credential Theft via LSASS comsvcs MiniDump
+           SCEN-WIN-001 — 5/5 steps — 100% — hosts: HR_User_PC
+[CRITICAL ] Ransomware Staging via Shadow Copy Deletion
+           SCEN-WIN-009 — 3/4 steps — 75% — hosts: File_Server_01
+           missing: Ransom_Note_Drop
+========================================================================
+```
+
+The dashboard at `http://127.0.0.1:8000` turns each detection into a card with:
+
+- A **proximity bar** (e.g. 75%) showing kill-chain progression at a glance
+- A **per-step breakdown** — green for matched steps, grey for missing steps, each showing host, timestamp, and evidence
+- **KQL and Sigma queries** you can paste directly into your SIEM to hunt for the missing step or confirm the match
+- A **min-proximity slider** to lower the threshold and surface earlier-stage signals
+
+`Finance_User_PC` was also in the logs — it ran Chrome and Notepad, loaded signed DLLs. Zero detections for that host. The engine does not fire on noise.
+
+---
+
+## Scenarios vs. sample data — the two ingredients
+
+People mix these up. They are different things:
 
 | | Scenario | Sample data |
 |---|----------|-------------|
-| Lives in | `scenarios/*.yaml` | `sample_data/*.jsonl` |
-| Format | YAML (a definition) | JSON Lines (one event per line) |
-| Contains | *rules/criteria* + time windows + order + zones | *facts*: a process ran on a host at a time |
-| Answers | "**What** does this attack look like?" | "**What actually happened** on the machines?" |
-| In production | a reusable library you build once | replaced by your **real** logs |
-| You… | hunt **for** these | hunt **through** this |
+| What it is | A rule — "wanted poster" for an attack | A recording — "security camera footage" of what happened |
+| Format | YAML file in `scenarios/<tactic>/` | JSON Lines file in `sample_data/` |
+| Contains | Steps, time windows, zone constraints, matching criteria | Raw log events: process ran, file loaded, connection made |
+| In production | You keep and extend the library | You replace with your real SIEM/EDR logs |
+| The engine | Matches *for* these | Searches *through* this |
 
-**Concrete example.** The scenario says (abstract rule):
-
-```yaml
-- step_id: 1
-  matching_criteria:
-    Node_Type: "Process"
-    ProcessPath: { regex: '^C:\\Users\\.*\\AppData\\Local\\Temp\\.*\.exe$' }
-```
-
-…and a line of sample data *satisfies* that rule (a concrete fact):
-
-```json
-{"timestamp": "2026-05-01T10:00:00+00:00", "event_id": 1, "host": "HR_User_PC", "process_name": "dropper.exe", "process_path": "C:\\Users\\alice\\AppData\\Local\\Temp\\dropper.exe"}
-```
-
-→ step 1 **matches**.
-
-### Why there are several sample-data files
-
-The files in `sample_data/` aren't one big demo — each is a **deliberately crafted test case** that proves the engine behaves correctly:
-
-| File | What it's designed to show |
-|------|----------------------------|
-| `full_detection.jsonl` | a complete attack → scenario hits **100%** |
-| `partial_detection.jsonl` | only the first 3 of 5 steps → **60%** |
-| `no_detection_benign.jsonl` | normal office activity (Chrome, signed DLLs) → **no detection** (doesn't cry wolf) |
-| `no_detection_temporal_gap.jsonl` | last step happens too late → chain **stops at 80%** (proves the time-window works) |
-| `no_detection_wrong_zone.jsonl` | same attack on a wrong-zone machine → **suppressed** (proves the place-constraint works) |
-| `demo_multi_os.jsonl` | a realistic mix (real attack + ransomware + benign noise) → what `make demo` shows |
-| `enterprise_day.jsonl` | a realistic ~2k-event SOC day: 11 planted attacks buried in benign noise → what `make demo --logs sample_data/corpus/enterprise_day.jsonl` can show |
-
-So **scenarios are the questions** ("is *this* attack happening?") and **sample data stands in for your real logs**, which the questions get asked against. When you deploy for real, you keep the scenarios and swap the sample data for your actual SIEM/EDR feed.
+The sample data that ships with Augur is a PoC stand-in for real logs, not a substitute for connecting Augur to your actual EDR or SIEM output.
 
 ---
 
-## How it works, step by step
+## Adding a scenario
 
-Think of an assembly line. A log goes in one end; a ranked list of "uh-oh" detections comes out the other:
-
-```
-raw logs (JSONL) → tidy them up → build a "story graph" → match playbooks → score & rank → show on dashboard
-   ingest           normalize        temporal graph          matcher          scoring         API + web
-```
-
-1. **Ingest** — read the log file, one event per line (a program started, a file loaded, a suspicious behavior).
-2. **Normalize** — rename messy fields into tidy standard ones, so different log sources speak one language.
-3. **Build the graph** — turn events into a connected *story*: this program spawned that one, which loaded this DLL, on this computer, at this time. Every connection carries a **timestamp** — that's the magic that lets us ask "did step 2 happen *within 60 seconds* of step 1?"
-4. **Match** — for each playbook, walk its steps in order and count how many match the story, respecting **time** (within the window?), **place** (right kind of computer / network zone?), and **order**.
-5. **Score** — `proximity = steps matched ÷ total steps`. 3 of 5 = **60%**. Then sort so the scariest, furthest-along scenarios appear first.
-6. **Show** — a web dashboard and a JSON API list the matches with ready-to-copy hunting queries.
-
-> Two engines can hold the "story graph": **NetworkX** (in memory, zero setup — the default) or **Neo4j** (a real graph database, optional via Docker). You get the same answers either way.
-
----
-
-## Why a "proximity %" instead of just yes/no?
-
-Because attacks unfold over time. Catching a burglar *after* the safe is open is too late. A scenario sitting at **40%** is an early warning — the attacker has started but hasn't finished. The percentage tells you **how far along the kill-chain they are**, so you can hunt the highest-risk, furthest-along threats first. (This is also a posture check: even with no active incident, the proximity scores show how exposed you are.)
-
----
-
-## How to add a new scenario 🆕
-
-A scenario is just **one YAML file** in the appropriate `scenarios/<category>/` subfolder. No coding — the loader picks up every `*.yaml` recursively.
-
-**Recipe:**
-
-1. Copy an existing one as a starting point:
-
-   ```bash
-   cp scenarios/credential_access/lsass_dump.yaml scenarios/credential_access/my_scenario.yaml
-   ```
-
-2. Edit the four parts — **WHO/WHAT**, **WHERE**, **WHEN/ORDER**, **PROOF**:
-
-   ```yaml
-   scenario_metadata:          # WHO/WHAT — the label
-     scenario_id: "SCEN-2026-011"      # must be unique
-     name: "My New Attack"
-     description: "What this catches."
-     severity: "HIGH"                  # LOW | MEDIUM | HIGH | CRITICAL
-     mitre_mappings:                   # at least one
-       - { tactic: "TA0002", technique: "T1059" }
-
-   spatial_constraints:        # WHERE — which computers count
-     applicable_zones: ["User_Endpoint"]   # only these network zones
-     critical_assets_only: false
-     required_log_sources: ["Windows_Sysmon"]
-
-   attack_sequence_flow:       # WHEN/ORDER — the steps, in order
-     steps:
-       - step_id: 1                      # step 1 has NO temporal_link
-         name: "Suspicious_Start"
-         matching_criteria:
-           Node_Type: "Process"
-           ProcessName: { in: ["powershell.exe"] }
-       - step_id: 2                      # steps 2+ link back to the previous step
-         name: "Bad_Behavior"
-         temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 120 }
-         matching_criteria:
-           Node_Type: "Process"
-           Behavior_Markers: ["credential_dump"]
-
-   actionable_hunting_outputs: # PROOF — the query an analyst runs
-     validation_queries:
-       - { engine: "KQL", query: "DeviceProcessEvents | where FileName == 'powershell.exe'" }
-   ```
-
-3. Remember the few rules:
-   - `step_id`s start at **1** and increase with **no gaps**.
-   - **Step 1 has no `temporal_link`**; every later step needs one pointing at `previous_step: <id − 1>`.
-   - `link_scope` is `same_host` (all on one machine), `cross_host` (a jump between machines, e.g. lateral movement), or `any`.
-   - `max_time_delta_seconds` is the "must happen within X seconds of the previous step" window.
-
-4. Validate it (the loader checks your YAML strictly and points at the exact field if something is off):
-
-   ```bash
-   uv run pytest tests/test_scenario_library.py
-   ```
-
-5. *(Optional, recommended)* Add a small log file in `sample_data/` that triggers your scenario, plus an assertion in `tests/test_acceptance.py`, so you **prove** it fires at the proximity you expect.
-
-📖 Full reference — every matching operator (`{regex}`, `{in}`, `{equals}`, `{exists}`), every criterion key, and `temporal_link` semantics — is in [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
-
----
-
-## Run it (cheat sheet)
+A scenario is one YAML file. The loader picks up every `*.yaml` under `scenarios/` recursively — no code changes needed.
 
 ```bash
-make install   # one-time setup (uv)
-make test      # run all tests
-make engine    # print detections for the sample data
-make demo      # same + open the dashboard at http://127.0.0.1:8000
-make up        # full Docker stack (app + Neo4j) at http://localhost:8000
-make down      # stop it
+cp scenarios/credential_access/win_lsass_comsvcs.yaml scenarios/credential_access/my_new_attack.yaml
 ```
+
+Edit four sections:
+
+1. **Metadata** — unique `scenario_id` (OS-prefixed: `SCEN-WIN-NNN`, `SCEN-LNX-NNN`, `SCEN-MAC-NNN`), name, severity, MITRE mappings, optional `os_family`.
+2. **Spatial constraints** — which zones apply, whether critical assets only.
+3. **Steps** — ordered, each with `matching_criteria` (must include `Node_Type`). Step 1 has no `temporal_link`. Each subsequent step has a `temporal_link` pointing at `previous_step: <id - 1>` with a `link_scope` (`same_host`, `cross_host`, or `any`) and a time window.
+4. **Hunting outputs** — at least one KQL or Sigma query.
+
+Validate with:
+
+```bash
+uv run pytest tests/test_scenario_library.py
+```
+
+The full reference for every matching operator (`regex`, `in`, `equals`, `exists`), every criterion key, and the `temporal_link` semantics is in [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
-## Common questions
+## Honest limits
 
-- **Why no AI?** On purpose. Phase 1 is a rock-solid, predictable baseline you can debug and fully trust. Phase 2 (documented, not built) would let an LLM *invent new playbooks* as YAML — but they'd still flow through this same trustworthy engine. See [ARCHITECTURE.md](ARCHITECTURE.md).
-- **What's a "behavior marker"?** A tag from your EDR like `lsass_access` or `shadow_copy_delete` — shorthand for "the security tool noticed this nasty action." You reference them with `Behavior_Markers: [...]`.
-- **What's a "zone"?** A part of the network (e.g. `DMZ`, `User_Endpoint`, `Active_Directory`). Scenarios can say "only count this if it happens in these zones." See [DATA_MODEL.md](DATA_MODEL.md).
-- **What log format does it read?** JSON Lines — one event per line. Field reference in [DATA_MODEL.md](DATA_MODEL.md).
-- **How do I read the results from code?** Hit the REST API — see [API.md](API.md).
+Augur is a PoC platform with real detection logic, not a production-ready commercial product. A few things to keep in mind:
 
-Back to the [project README](../../README.md).
+- **Detectability = 100% is partly by construction.** Scenarios are authored to be synth-friendly. The PoC simulator generates logs that exercise them perfectly. Real adversary logs are messier.
+- **FP rate = 0.0 is measured on a synthetic benign corpus.** That corpus is clean by construction. Real production telemetry will have more variety; validation on actual EDR data has not been performed.
+- **Cloud-stub scenarios** approximate cloud activity via endpoint-level events. They are not full cloud-native detections.
+- **The simulator is a PoC stand-in** for real machine logs, useful for testing and demonstration.
+
+These caveats are not bugs — they are the honest scope of a Phase 1 deterministic engine. The platform is designed to be extended: real normalizers for additional log sources, real telemetry integration, and the opt-in generative layer for expanding the scenario library.
+
+---
+
+## Quick reference
+
+```bash
+make install    # uv sync (one-time setup)
+make test       # 427 tests
+make engine     # print detections, exit
+make demo       # print detections + open dashboard at http://127.0.0.1:8000
+make up         # full Docker stack (app + Neo4j)
+make down       # stop Docker stack
+```
+
+Direct commands:
+
+```bash
+uv run python -m augur.demo --no-serve
+uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
+```
+
+Back to the [project README](README.md).

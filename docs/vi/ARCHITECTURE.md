@@ -1,291 +1,291 @@
-[English](../en/ARCHITECTURE.md) | **Tiếng Việt**
+[Tiếng Anh](../en/ARCHITECTURE.md) | **Tiếng Việt**
 
-# Augur — Kiến Trúc
+# Augur — Kiến Trúc Hệ Thống
 
-Tài liệu này mô tả kiến trúc pipeline đầy đủ, lớp trừu tượng `GraphBackend`, mô hình dữ liệu đồ thị tri thức có thời gian (temporal knowledge graph), các quyết định thiết kế, và điểm nối Phase 2.
-
-Tài liệu liên quan: [ENGINE.vi.md](ENGINE.md) | [DATA_MODEL.vi.md](DATA_MODEL.md) | [SCENARIO_FORMAT.vi.md](SCENARIO_FORMAT.md) | [API.vi.md](API.md)
+Tài liệu liên quan: [ENGINE.md](ENGINE.md) | [DATA_MODEL.md](DATA_MODEL.md) | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | [API.md](API.md) | [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
 
-## Tổng Quan Pipeline
+## Augur Làm Gì
 
-Augur là một pipeline đơn chiều. Mỗi giai đoạn là một module độc lập đứng sau một giao diện rõ ràng; không có giai đoạn nào gọi ngược lại giai đoạn trước đó.
+Augur là một **công cụ phát hiện mối đe dọa hoàn toàn tất định, không sử dụng AI**. Nó tiếp nhận các tệp nhật ký bảo mật JSONL từ các thiết bị đầu cuối chạy Windows, Linux và macOS, ánh xạ chúng lên một đồ thị tri thức theo thời gian, rồi đánh giá mức độ hiện diện của mỗi kịch bản tấn công đã được soạn thảo trước trong dữ liệu. Kết quả là một danh sách các *phát hiện* được xếp hạng, mỗi phát hiện mang điểm `proximity` — tỷ lệ phần trăm của chuỗi tấn công đã được quan sát — cùng với các truy vấn KQL/Sigma sẵn sàng chạy để hỗ trợ điều tra ngay lập tức.
+
+Ràng buộc cốt lõi: **không LLM, không ngẫu nhiên, không đọc đồng hồ thực trong đường dẫn tính điểm.** Đầu vào giống nhau luôn cho ra đầu ra giống nhau, giúp các phát hiện có thể kiểm toán và tái hiện được.
+
+---
+
+## Luồng Dữ Liệu Tổng Quan
 
 ```
-sample_data/*.jsonl          (hoặc bất kỳ đường dẫn log JSONL nào)
+JSONL log files (one or more paths)
         │
-        │  ingest/jsonl.py
-        │  read_jsonl(path) → list[dict]
-        │  Reads lines, skips blanks, raises IngestError(line=N) on bad JSON.
+        │  augur.ingest  ──  read_jsonl(path) → list[dict]
+        │  Line-by-line reader; raises IngestError(line=N) on malformed JSON.
         ▼
-list[dict]  (raw events)
+list[dict]  (raw events, OS-specific fields intact)
         │
-        │  normalize/ecs.py
-        │  normalize_events(raws) → list[NormalizedEvent]
-        │  Maps each raw dict to a stable internal dataclass (ECS-style field names).
-        │  Pure function, no I/O, fully deterministic.
+        │  augur.normalize  ──  normalize_events(raws) → list[NormalizedEvent]
+        │  source_type registry dispatches to the right OS normalizer.
+        │  Absent source_type → legacy Windows path (back-compat).
         ▼
-list[NormalizedEvent]
+list[NormalizedEvent]  (single canonical dataclass, kind ∈ {process_create, image_load, behavior})
         │
-        │  graph/builder.py  +  topology/network.py
-        │  build_graph(events, topology, backend) → None  (mutates backend)
-        │  Iterates events sorted by timestamp.
-        │  HostNode enriched from topology.enrich(hostname) — authoritative zone/criticality.
-        │  Unknown hosts → zone=Unknown, criticality=UNKNOWN.
+        │  augur.topology  ──  Topology.enrich(hostname) → (Zone, Criticality)
+        │  augur.graph.builder  ──  build_graph(events, topology, backend)
+        │  Iterates events sorted by timestamp. Creates nodes + edges; host zone/criticality
+        │  comes exclusively from topology (event-supplied values are ignored).
         ▼
 GraphBackend  (temporal knowledge graph)
-        │                    ┌─ NetworkXBackend  (default, in-memory, zero infra)
-        │  graph/interface.py └─ Neo4jBackend    (opt-in, docker-compose)
+        │                    ┌─ NetworkXBackend  (default — in-memory, zero infra)
+        │  [ABC]             └─ Neo4jBackend     (opt-in — AUGUR_BACKEND=neo4j)
         │
-        │  engine/matcher.py
-        │  match_scenario(scenario, backend) → (matched_len, list[Candidate])
-        │  Longest-valid-prefix DFS; spatial + temporal + link_scope gates.
+        │  augur.engine.runner  ──  run_engine(backend, scenarios, min_proximity)
+        │    For each scenario → match_scenario() → longest-valid-prefix DFS
+        │    → build_detection() → rank()
         ▼
-(matched_len, chain)  per scenario
+list[Detection]  (ranked by proximity desc, severity desc, recency desc)
         │
-        │  engine/scoring.py
-        │  build_detection(scenario, matched_len, chain) → Detection
-        │  rank(detections, min_proximity) → list[Detection]
+        │  augur.api  ──  FastAPI application
+        │  GET /api/detections  →  JSON array (private sort fields stripped)
+        │  React SPA served from frontend/dist (SPA fallback)
         ▼
-list[Detection]  (ranked, filtered by min_proximity)
-        │
-        │  api/app.py  (FastAPI)
-        │  GET /api/detections  →  JSON list
-        │  Static files mounted at /  (src/augur/web/)
-        ▼
-Web dashboard  (index.html + app.js, vanilla JS, no build step)
+Browser dashboard (dark SOC console)
 ```
 
 ---
 
-## Các Giai Đoạn Pipeline — Trách Nhiệm Module
+## Các Giai Đoạn Pipeline
 
-### `ingest/jsonl.py`
+### 1. Tiếp Nhận — `augur/ingest/jsonl.py`
 
-- `read_jsonl(path)` đọc tệp từng dòng một. Các dòng trống được bỏ qua. Bất kỳ JSON không hợp lệ nào đều ném `IngestError` kèm số dòng. Trả về `list[dict]`.
-- Không có kiểm tra hợp lệ cho các trường sự kiện — việc đó được thực hiện ở `normalize/`.
+`read_jsonl(path)` mở một tệp và đọc từng dòng. Các dòng trắng được bỏ qua silently. Bất kỳ dòng nào không phải JSON hợp lệ sẽ ném ra `IngestError` kèm số dòng, giúp người gọi biết chính xác vị trí lỗi. Hàm trả về `list[dict]` — các dict thô không qua kiểm tra trường. Việc kiểm tra được cố ý để lại cho giai đoạn chuẩn hóa.
 
-### `normalize/ecs.py`
+### 2. Chuẩn Hóa — `augur/normalize/`
 
-- `NormalizedEvent` là một `@dataclass` với tên trường theo phong cách ECS (`process_name`, `command_line`, `image_loaded`, `is_injected`, `behavior`, v.v.).
-- `normalize_event(raw)` phân nhánh theo `event_id`: `1` → `process_create`, `7` → `image_load`, `"edr"` → `behavior`. Các event ID không xác định ném `ValueError`.
-- `_ext(path)` trích xuất phần mở rộng viết thường có dấu chấm đầu từ đường dẫn Windows hoặc POSIX.
-- Hàm này là thuần túy (không có I/O, không thay đổi biến toàn cục); cùng một đầu vào luôn cho ra cùng một đầu ra.
+Lớp chuẩn hóa chuyển đổi các dict thô theo định dạng riêng của từng hệ điều hành sang một dataclass `NormalizedEvent` duy nhất. Nó sử dụng một **registry theo source_type** (`normalize/registry.py`) để điều phối mỗi sự kiện thô đến trình chuẩn hóa đúng theo hệ điều hành:
 
-### `topology/network.py`
+| Giá trị `source_type` | Module chuẩn hóa | Hệ điều hành | Các loại sự kiện chính được xử lý |
+|----------------------|------------------|--------------|-----------------------------------|
+| `windows_sysmon` | `normalize/windows_sysmon.py` | Windows | event_id 1 (process_create), 7 (image_load), `"edr"` (behavior) |
+| `linux_auditd` | `normalize/linux_auditd.py` | Linux | type EXECVE (process_create), SYSCALL (image_load), EDR (behavior) |
+| `macos_esf` | `normalize/macos_esf.py` | macOS | ES_EVENT_TYPE_NOTIFY_EXEC (process_create), ES_EVENT_TYPE_NOTIFY_MMAP (image_load) |
+| vắng mặt / `None` | `windows_sysmon.normalize` | Windows | Đường dự phòng legacy — giữ khả năng tương thích ngược |
 
-- `load_topology(path)` đọc `standard_topology.yaml` và kiểm tra hợp lệ với model pydantic `Topology` (`extra=forbid`).
-- `Topology.enrich(hostname)` thực hiện tra cứu không phân biệt hoa/thường và trả về `(Zone, Criticality)`. Hostname không xác định → `(Zone.Unknown, Criticality.UNKNOWN)`.
-- Các trường `zone` được cung cấp từ sự kiện sẽ bị **bỏ qua** tại thời điểm khớp — topology là nguồn xác thực duy nhất.
+Nếu `source_type` có mặt nhưng không nằm trong registry, `normalize_event()` ném ra `ValueError` ngay lập tức.
 
-### `graph/builder.py`
+Cả ba trình chuẩn hóa đều ánh xạ đầu vào của mình sang cùng một dataclass `NormalizedEvent` (được định nghĩa trong `normalize/model.py`). Các trường chính:
 
-- `build_graph(events, topology, backend)` gọi `backend.reset()` trước, sau đó duyệt các sự kiện theo thứ tự được cung cấp (phía gọi sắp xếp theo `timestamp` trong `pipeline.py`).
-- Đối với `process_create`: tạo `ProcessNode`, thêm cạnh `RUNS_ON` đến host, và (nếu có `parent_process_guid`) thêm cạnh `SPAWNED` từ cha đến con.
-- Đối với `image_load`: tạo `FileNode` với ID duy nhất `{process_guid}|{image_loaded}|{seq}` (số thứ tự xử lý trường hợp cùng DLL được load nhiều lần bởi cùng một tiến trình), thêm cạnh `LOADED` từ tiến trình đến tệp.
-- Đối với `behavior`: thêm cạnh `EXHIBITED` tự tham chiếu vào node tiến trình (src == dst == `process_guid`) mang `behavior`, `target`, `granted_access`, `reason` trong `attrs`.
+- **Nguồn gốc:** `source_type`, `os_family`, `raw_event_type` — được giữ nguyên để truy vết; engine không bao giờ đọc các trường này.
+- **Loại sự kiện:** `kind` — một trong `process_create`, `image_load`, `behavior`. Graph builder phân nhánh dựa trên trường này.
+- **Trường tiến trình:** `process_guid`, `process_name`, `process_path`, `command_line`, `parent_process_guid`, `parent_process_name`, `integrity_level`, `user_sid`, `hashes`.
+- **Trường image-load:** `image_loaded`, `extension`, `signed`, `signature_vendor`, `is_injected`, `api_hooking_detected`, `hooked_functions`.
+- **Trường behavior:** `behavior`, `target`, `granted_access`, `reason`.
 
-### `engine/matcher.py` + `engine/criteria.py`
+`ecs.py` là một shim tương thích ngược mỏng tái xuất `normalize_events` từ registry.
 
-Xem [ENGINE.vi.md](ENGINE.md) để biết thuật toán đầy đủ. Tóm tắt:
+### 3. Topology — `augur/topology/network.py`
 
-- `_find_candidates(scenario, step, backend)` xây dựng tập ứng viên cho một bước: chạy `find_nodes` hoặc `edges_from("EXHIBITED")` tùy thuộc vào việc bước đó có phải là behavior step hay không, lọc theo ràng buộc không gian.
-- `match_scenario(scenario, backend)` thực hiện DFS xác định để tìm tiền tố hợp lệ dài nhất. Trả về `(matched_len, chain)`.
+`load_topology(path)` đọc `standard_topology.yaml` (được đóng gói bên trong package) vào một pydantic model đã được kiểm tra. `Topology.enrich(hostname)` thực hiện tra cứu không phân biệt chữ hoa/thường và trả về `(Zone, Criticality)`.
 
-### `engine/scoring.py`
+**Topology là nguồn sự thật duy nhất cho zone và criticality.** Bất kỳ trường `zone` nào có trong nhật ký thô đều bị bỏ qua khi đánh giá các ràng buộc không gian. Điều này giúp engine chống lại telemetry bị cấu hình sai hoặc bị kẻ tấn công thao túng. Các host không có trong tệp topology nhận `(Zone.Unknown, Criticality.UNKNOWN)` — khiến chúng tự động thất bại ở mọi cổng kiểm tra không gian.
 
-- `Detection` là một `@dataclass` với các trường công khai (`scenario_id`, `name`, `severity`, `proximity`, `matched_steps`, `missing_steps`, `affected_hosts`, `affected_zones`, `hunting_queries`) và ba trường riêng tư (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) chỉ dùng cho việc sắp xếp.
-- `build_detection()` xây dựng một `Detection` từ một scenario và chuỗi đã khớp.
-- `rank(detections, min_proximity=0.30)` lọc `proximity >= min_proximity` và sắp xếp theo `(-proximity, -_severity_rank, -_latest_ts_epoch)`.
+### 4. Xây Dựng Đồ Thị — `augur/graph/builder.py`
 
-### `engine/runner.py`
+`build_graph(events, topology, backend)` điền dữ liệu vào `GraphBackend` từ một danh sách `NormalizedEvent` đã được sắp xếp. Nó gọi `backend.reset()` trước, sau đó với mỗi sự kiện:
 
-- `run_engine(backend, scenarios, min_proximity=0.30)` duyệt qua tất cả các scenario, gọi `match_scenario`, gọi `build_detection` cho bất kỳ kết quả khớp nào khác không, sau đó gọi `rank`. Một lần gọi hàm điều khiển toàn bộ vòng lặp phát hiện.
+- **process_create** → tạo một `ProcessNode`; thêm cạnh `RUNS_ON` đến host; nếu `parent_process_guid` có mặt, thêm cạnh `SPAWNED` từ tiến trình cha đến tiến trình con.
+- **image_load** → tạo một `FileNode` với ID duy nhất `{process_guid}|{image_loaded}|{seq}` (bộ đếm sequence xử lý các lần tải lặp lại của cùng một DLL bởi cùng một tiến trình); thêm cạnh `LOADED` từ tiến trình đến tệp.
+- **behavior** → thêm một cạnh tự tham chiếu `EXHIBITED` trên node tiến trình (src == dst == `process_guid`) mang theo `behavior`, `target`, `granted_access`, và `reason` dưới dạng thuộc tính cạnh.
 
-### `pipeline.py`
+Các host được tạo lazily: khi sự kiện đầu tiên tham chiếu đến một hostname, `ensure_host()` gọi `topology.enrich()` và tạo một `HostNode`. Các sự kiện tiếp theo của cùng host sẽ tái sử dụng node đã được cache.
 
-- `_select_backend()` kiểm tra biến môi trường `AUGUR_BACKEND`; trả về `Neo4jBackend` nếu được đặt là `"neo4j"`, ngược lại trả về `NetworkXBackend`.
-- `build_backend(paths, topology, backend=None)` tải các sự kiện từ tất cả các đường dẫn, sắp xếp theo timestamp, gọi `build_graph`.
-- `default_topology()` / `default_scenarios()` tải từ `standard_topology.yaml` đóng gói sẵn trong package và thư mục `scenarios/` cấp repo.
+### 5. GraphBackend — `augur/graph/interface.py`
 
-### `api/app.py`
-
-- `create_app(log_paths=None)` xây dựng đồ thị một lần khi khởi động và trả về một ứng dụng FastAPI. Đồ thị không được xây dựng lại theo từng yêu cầu.
-- `_public(d)` loại bỏ bất kỳ khóa nào bắt đầu bằng `_` khỏi kết quả `asdict(Detection)` trước khi trả về JSON.
-- Các tệp tĩnh được gắn kết tại `/` từ `src/augur/web/` sử dụng `StaticFiles(html=True)`.
-
-### `demo.py`
-
-- `run_headless(log_paths, min_proximity)` in hộp tóm tắt phát hiện ra stdout.
-- `main(argv)` phân tích các tham số CLI (`--logs`, `--min-proximity`, `--no-serve`, `--port`), gọi `run_headless`, sau đó tùy chọn khởi động `uvicorn`.
-
----
-
-## Lớp Trừu Tượng GraphBackend
-
-### Giao Diện (`graph/interface.py`)
+Abstract base class `GraphBackend` định nghĩa hợp đồng mà cả hai cài đặt phải tuân thủ:
 
 ```python
 class GraphBackend(ABC):
     def add_host(self, host: HostNode) -> None
     def add_process(self, proc: ProcessNode) -> None
     def add_file(self, f: FileNode) -> None
-    def add_edge(self, src_id: str, dst_id: str, edge_type: str,
-                 timestamp: datetime, **attrs) -> None
-    def find_nodes(self, node_type: str, predicate: Callable[[Node], bool]) -> list[Node]
-    def edges_from(self, node_id: str, edge_type: str | None = None) -> list[Edge]
-    def host_of(self, node_id: str) -> HostNode | None
-    def get_node(self, node_id: str) -> Node | None
+    def add_edge(self, src_id, dst_id, edge_type, timestamp, **attrs) -> None
+    def find_nodes(self, node_type, predicate) -> list[Node]
+    def edges_from(self, node_id, edge_type=None) -> list[Edge]
+    def host_of(self, node_id) -> HostNode | None
+    def get_node(self, node_id) -> Node | None
     def reset(self) -> None
 ```
 
-Engine và builder chỉ phụ thuộc vào ABC này. Việc thay thế backend không yêu cầu bất kỳ thay đổi nào cho engine.
+**Hợp đồng về thứ tự:** cả `find_nodes` lẫn `edges_from` phải trả về kết quả được sắp xếp theo `(timestamp, element_id)`. Cả hai cài đặt hiện tại đều đáp ứng điều này. Vi phạm hợp đồng này sẽ phá vỡ tính tất định.
 
-**Hợp đồng thứ tự:** cả `find_nodes` và `edges_from` phải trả về kết quả được sắp xếp theo `(timestamp, id)` để đảm bảo DFS duyệt xác định. Cả hai triển khai hiện có đều thỏa mãn điều này.
+**NetworkXBackend** (`graph/networkx_backend.py`) bao bọc một `networkx.MultiDiGraph`. Đây là mặc định cho tất cả các bài kiểm tra và lệnh demo. Không có phụ thuộc bên ngoài ngoài package `networkx`.
 
-### `NetworkXBackend` (`graph/networkx_backend.py`)
+**Neo4jBackend** (`graph/neo4j_backend.py`) sử dụng các truy vấn Cypher và `MERGE` để tạo node idempotent. Được kích hoạt bằng `AUGUR_BACKEND=neo4j`. Yêu cầu `uv sync --extra neo4j` và một phiên bản Neo4j đang chạy (được cung cấp bởi `docker-compose.yml` trên cổng 7474/7687). Các bài kiểm tra tích hợp trong `tests/test_neo4j_backend.py` được bảo vệ bởi `AUGUR_NEO4J_TEST=1` và luôn bị bỏ qua trong lần chạy `uv run pytest` mặc định.
 
-- Bọc một `networkx.MultiDiGraph`.
-- Các node được lưu trữ dưới dạng graph node với thuộc tính `obj=<dataclass>` và `node_type=<str>`.
-- Các cạnh được lưu trữ với `edge_type`, `timestamp`, và dict `attrs`.
-- `host_of(node_id)`:
-  - Đối với `ProcessNode`: theo dõi các cạnh `RUNS_ON`; sử dụng tra cứu hostname làm phương án dự phòng nếu không có cạnh.
-  - Đối với `FileNode`: theo dõi các cạnh `LOADED` đến để tìm tiến trình tải, sau đó phân giải host của tiến trình đó.
-- Mặc định cho tất cả các test và `make demo`.
+Vì engine chỉ phụ thuộc vào ABC, việc chuyển từ NetworkX sang Neo4j (hoặc bất kỳ backend nào trong tương lai) không yêu cầu thay đổi gì trong mã khớp hoặc tính điểm.
 
-### `Neo4jBackend` (`graph/neo4j_backend.py`)
+### 6. Engine — `augur/engine/`
 
-- Yêu cầu `uv sync --extra neo4j` để cài đặt driver (`neo4j>=6.2.0`).
-- Sử dụng `MERGE` để tạo node idempotent.
-- Các cạnh được lưu trữ dưới dạng các quan hệ được đặt tên (ví dụ: `MATCH (a)-[r:EXHIBITED {ts:$ts}]->(b)`).
-- `host_of` sử dụng duyệt đường dẫn Cypher: `MATCH (p {id:$id})-[:RUNS_ON]->(h:Host)`.
-- `reset()` chạy `MATCH (n) DETACH DELETE n`.
-- Tham số kết nối: `NEO4J_URI` (mặc định `bolt://localhost:7687`), `NEO4J_USER` (mặc định `neo4j`), `NEO4J_PASSWORD` (mặc định `augur`).
-- Được kích hoạt bởi `AUGUR_BACKEND=neo4j`. docker-compose cung cấp Neo4j 5.26 trên cổng 7474/7687.
-- **Không bao giờ được import bởi bộ test mặc định.** Hai integration test trong `tests/test_neo4j_backend.py` được bảo vệ bởi `AUGUR_NEO4J_TEST=1`.
+Engine gồm ba module được kết nối bởi `runner.py`:
 
----
+- **`criteria.py`** — `match_value()` và hai hàm vị từ (`node_matches`, `behavior_edge_matches`) đánh giá các tiêu chí kịch bản so với các node và cạnh EXHIBITED trong đồ thị. Năm toán tử tiêu chí: so sánh bằng literal, `regex`, `equals`, `in`, `exists`.
+- **`matcher.py`** — `match_scenario(scenario, backend)` thực hiện tìm kiếm theo chiều sâu tất định trên các tập ứng viên được sắp xếp trước để tìm **tiền tố liên tiếp dài nhất** của các bước kịch bản được thỏa mãn bởi đồ thị. Trả về `(matched_len, chain)`. Xem [ENGINE.md](ENGINE.md) để biết thuật toán đầy đủ.
+- **`scoring.py`** — `build_detection()` xây dựng một dataclass `Detection` từ chuỗi đã khớp. `rank()` lọc theo `min_proximity` và sắp xếp theo `(-proximity, -severity_rank, -latest_ts_epoch)`.
 
-## Đồ Thị Tri Thức Có Thời Gian
+`runner.py::run_engine(backend, scenarios, min_proximity)` điều khiển vòng lặp: với mỗi kịch bản, gọi `match_scenario`, xây dựng phát hiện nếu `matched_len > 0`, rồi xếp hạng.
 
-### Các Loại Node
+### 7. API và Frontend — `augur/api/app.py`
 
-| Loại | Các trường chính | Được tạo từ |
-|------|-----------------|-------------|
-| `HostNode` | `id` (hostname.lower()), `hostname`, `ip`, `os`, `zone`, `criticality` | `topology.enrich()` tại sự kiện đầu tiên của host đó |
-| `ProcessNode` | `id` (= `process_guid`), `name`, `path`, `command_line`, `parent_guid`, `parent_process_name`, `host`, `timestamp`, `user_sid`, `integrity_level`, `hashes` | EID 1 (process_create) |
-| `FileNode` | `id` (`{process_guid}\|{image_loaded}\|{seq}`), `name`, `path`, `extension`, `is_signed`, `is_injected`, `api_hooking_detected`, `host`, `timestamp`, `signature_vendor`, `hooked_functions` | EID 7 (image_load) |
+Ứng dụng FastAPI phục vụ:
 
-### Các Loại Cạnh
+- **Các route dữ liệu** (kiểm soát RBAC): `GET /api/detections`, `/api/scenarios`, `/api/topology`, `/api/metrics`.
+- **Các route xác thực**: `/api/auth/{login,logout,me,change-password,sessions}`.
+- **Các route cảnh báo**: `/api/alerts`, `/api/alerts/{id}`, `/api/alerts/{id}/ack`, `/api/alerts/config`, `/api/alerts/scan`.
+- **Các route sinh nội dung** (opt-in): `/api/generate`, `/api/candidates`.
+- **Quản lý người dùng**: `/api/users/…`.
+- **React SPA**: đầu ra đã build được mount từ `frontend/dist` với SPA fallback để hỗ trợ định tuyến phía client.
 
-| Loại cạnh | Nguồn → Đích | Thuộc tính chính | Được tạo từ |
-|-----------|-------------|-----------------|-------------|
-| `RUNS_ON` | ProcessNode → HostNode | (không có ngoài timestamp) | EID 1 |
-| `SPAWNED` | ProcessNode (cha) → ProcessNode (con) | (không có ngoài timestamp) | EID 1 với `parent_process_guid` |
-| `LOADED` | ProcessNode → FileNode | `is_injected` | EID 7 |
-| `EXHIBITED` | ProcessNode → ProcessNode (tự vòng lặp) | `behavior`, `target`, `granted_access`, `reason` | Sự kiện EDR behavior |
+`_public(d)` loại bỏ bất kỳ trường Detection nào có tên bắt đầu bằng `_` (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) trước khi tuần tự hóa sang JSON. Các trường private này chỉ tồn tại để phục vụ việc sắp xếp.
 
-Mỗi cạnh đều mang một `timestamp` (timestamp của sự kiện). Đây là cơ sở cho tất cả các kiểm tra cửa sổ thời gian.
-
-### Dự Phòng Host Không Xác Định
-
-Nếu `topology.enrich(hostname)` không tìm thấy asset phù hợp, `HostNode` được tạo với `zone=Zone.Unknown` và `criticality=Criticality.UNKNOWN`. Cổng không gian `_spatial_ok()` trong matcher từ chối bất kỳ host nào có `zone == Zone.Unknown` — nó không bao giờ có thể thỏa mãn `applicable_zones` của bất kỳ scenario nào. Các sự kiện từ host không xác định được lưu trữ trong đồ thị nhưng không bao giờ có thể thỏa mãn các bước scenario.
+Bảo vệ CSRF sử dụng mẫu double-submit trên các yêu cầu thay đổi trạng thái. Xác thực sử dụng cookie phiên phía server (`augur_session`, HttpOnly / SameSite=Strict, Secure trong môi trường production), băm mật khẩu argon2id, và kho lưu trữ phiên/người dùng dựa trên SQLite. RBAC có ba vai trò: viewer < analyst < admin.
 
 ---
 
-## Sơ Đồ Luồng Dữ Liệu
+## Các Hệ Thống Con Nền Tảng
+
+Các hệ thống con này nằm **xung quanh** engine phát hiện thuần túy. Nguyên tắc không thay đổi engine đảm bảo chúng không bao giờ sửa đổi `engine/`, `graph/`, hoặc `normalize/`.
+
+### Connectors — `augur/connectors/`
+
+Triển khai các giao thức `Source` và `Sink`. Source kéo dữ liệu nhật ký vào pipeline; Sink nhận các phát hiện đã xếp hạng và định tuyến chúng đến hạ lưu.
+
+| Danh mục | Các cài đặt |
+|----------|-------------|
+| Sources | `JsonlSource`, `DirectorySource`, `StdinSource`, `HttpSource` |
+| Sinks | `StdoutSink`, `JsonlFileSink`, `WebhookSink`, `SlackSink`, `JiraSink`, `CortexXsoarSink` |
+
+`run_hunt` kết nối một source với engine và phân tán kết quả đến tất cả các sink đã được cấu hình.
+
+### Auth — `augur/auth/`
+
+Quản lý phiên phía server: phiên dựa trên cookie, băm mật khẩu argon2id, kho SQLite cho người dùng/phiên/sự kiện xác thực, giới hạn tốc độ và khóa tài khoản trong tiến trình, yêu cầu `AUGUR_SECRET_KEY` theo nguyên tắc fail-closed trong môi trường production. Không có mật khẩu admin mặc định — phải được khởi tạo thông qua biến môi trường hoặc CLI `augur.useradmin`.
+
+### Alerting — `augur/alerting/`
+
+Vòng đời cảnh báo trạng thái trên đầu các phát hiện đã xếp hạng của engine. Loại trùng lặp theo tuple `(scenario_id, hosts)`. Các mức: WATCH (proximity ≥ 0.6), HIGH (≥ 0.8), CONFIRMED (= 1.0). Mỗi lần vượt qua ngưỡng kích hoạt một thông báo notify-once qua các Sink đã được cấu hình. Cảnh báo tiến triển: open → acknowledged. Một monitor nền tự động (được kích hoạt bằng `AUGUR_MONITOR_ENABLED=1`) liên tục kiểm tra dữ liệu nhật ký mới và chạy engine liên tục. Giao diện SOC inbox chỉ đọc hiển thị danh sách cảnh báo.
+
+### Generative — `augur/generative/` (tùy chọn `[ai]` extra)
+
+Một LLM (`claude-opus-4-8` qua Anthropic API) đề xuất các kịch bản biến thể ứng viên — các biến thể mới hoặc hoán vị của thư viện hiện có. Một **bộ kiểm tra guardrail tất định** (kiểm tra schema → loại trùng → kiểm tra FP trên dữ liệu benign → kiểm tra khả năng phát hiện) xét duyệt từng ứng viên. Cổng phê duyệt của con người là bắt buộc trước khi bất kỳ kịch bản nào vào thư viện chính thức. Không có gì được thêm tự động.
+
+Đây là thành phần LLM duy nhất trong Augur; nó hoạt động hoàn toàn bên ngoài đường phát hiện nóng. Bản thân engine không bao giờ thực hiện lời gọi sinh nội dung.
+
+### Simulator — `augur/simulator/`
+
+Một bộ tạo nhật ký đa hệ điều hành tất định được dùng để kiểm thử PoC và tạo dữ liệu mẫu. Các hồ sơ emitter theo từng hệ điều hành phản ánh cấu trúc normalizer (Windows Sysmon / Linux auditd / macOS ESF). `realism.py` cung cấp các dòng lệnh chính xác theo kỹ thuật và đường dẫn nhị phân thực. CLI: `python -m augur.simulator --batch` hoặc `--stream`. Simulator là một stand-in PoC rõ ràng cho telemetry máy thực; các nhật ký tổng hợp của nó không tương đương với dữ liệu production.
+
+### Metrics — `augur/metrics/`
+
+Khai thác đánh giá: độ phủ tactic/technique theo MITRE ATT&CK, tỷ lệ dương tính giả trên corpus benign của simulator, khả năng phát hiện theo từng kịch bản. CLI: `python -m augur.metrics`. Khả năng phát hiện là 100% theo thiết kế (các kịch bản được soạn thảo để thân thiện với dữ liệu tổng hợp); tỷ lệ FP 0.0 chỉ được đo trên corpus benign do simulator tạo ra, không phải trên telemetry thực.
+
+---
+
+## Thư Viện Kịch Bản
+
+**40 kịch bản** trải rộng trên tất cả 14 tactics của ATT&CK (từ reconnaissance đến impact). ID có tiền tố theo hệ điều hành:
+
+| Tiền tố | Hệ điều hành | Số lượng | Neo phổ biến nhất |
+|---------|-------------|----------|-------------------|
+| `SCEN-WIN-*` | Windows | 19 | `SCEN-WIN-001` — LSASS comsvcs MiniDump |
+| `SCEN-LNX-*` | Linux | 13 | `SCEN-LNX-001` — cron backdoor persistence |
+| `SCEN-MAC-*` | macOS | 8 | `SCEN-MAC-001` — osascript stager |
+| `SCEN-CLD-*` | Cloud (endpoint telemetry) | stub | `SCEN-CLD-001` — AWS key theft |
+
+Các kịch bản là các tệp YAML được tổ chức theo thư mục tactic dưới `scenarios/`. Mỗi kịch bản có ít nhất một `mitre_mapping` và một `validation_query` dạng KQL hoặc Sigma. Trường `os_family` trong `scenario_metadata` (mặc định: `"windows"`) ghi lại nền tảng mục tiêu. Engine không lọc kịch bản theo hệ điều hành — mọi kịch bản đều được đánh giá so với mọi sự kiện trong đồ thị.
+
+---
+
+## Topology và Zones
+
+`standard_topology.yaml` (được đóng gói tại `src/augur/topology/`) liệt kê các host đã biết cùng địa chỉ IP, hệ điều hành, zone, và criticality. `Topology.enrich(hostname)` trả về zone và criticality cho một hostname cho trước. Các host không rõ luôn nhận `(Zone.Unknown, Criticality.UNKNOWN)`.
+
+Các zone khả dụng: `DMZ`, `Internal_Server`, `User_Endpoint`, `Cloud_SaaS`, `Active_Directory`, `Unknown`.
+
+Giá trị severity: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` (với các số nguyên hạng 0–3 được dùng để sắp xếp).
+
+---
+
+## Chọn Backend và Cấu Hình
+
+`pipeline._select_backend()` đọc `AUGUR_BACKEND`:
 
 ```
-JSONL files
-    │
-    │  (line N) {"event_id": 1, "host": "HR_User_PC", "process_guid": "p1", ...}
-    ▼
-NormalizedEvent(kind="process_create", host="HR_User_PC", process_guid="p1", ...)
-    │
-    │  topology.enrich("HR_User_PC") → (Zone.User_Endpoint, Criticality.MEDIUM)
-    ▼
-HostNode(id="hr_user_pc", zone=User_Endpoint, criticality=MEDIUM)
-ProcessNode(id="p1", name="dropper.exe", path="C:\\...\\Temp\\dropper.exe", ...)
-Edge(src="p1", dst="hr_user_pc", edge_type="RUNS_ON", timestamp=...)
-    │
-    │  scenario step: Node_Type=Process, ProcessPath={regex:...}, CommandLine={regex:...}
-    │  applicable_zones: ["Internal_Server", "User_Endpoint"]
-    ▼
-Candidate(element_id="p1", timestamp=..., host=HostNode("HR_User_PC"))
-    │
-    │  DFS extends chain: step 2 candidates filtered by same_host + temporal window
-    ▼
-chain = [Candidate(p1), Candidate(p2), Candidate(file_id), ...]
-    │
-    │  proximity = len(chain) / total_steps
-    ▼
-Detection(scenario_id="SCEN-2026-001", proximity=1.0, matched_steps=[...], ...)
+AUGUR_BACKEND not set (or any value other than "neo4j")
+    → NetworkXBackend()   [default — infra-free, used in all tests]
+
+AUGUR_BACKEND=neo4j
+    → Neo4jBackend(uri=NEO4J_URI, user=NEO4J_USER, password=NEO4J_PASSWORD)
+      [requires running Neo4j; see docker-compose.yml]
+```
+
+`pipeline.build_backend(paths, topology, backend=None)` tải và chuẩn hóa các sự kiện từ tất cả các đường dẫn, sắp xếp theo timestamp, gọi `build_graph`, và trả về backend đã được điền dữ liệu.
+
+---
+
+## Sơ Đồ Luồng Dữ Liệu Mermaid
+
+```mermaid
+flowchart TD
+    A[JSONL files] -->|read_jsonl| B[list of raw dicts]
+    B -->|normalize_events| C[list of NormalizedEvent]
+    C -->|build_graph + topology.enrich| D[GraphBackend]
+    D -->|match_scenario x40 scenarios| E[matched_len + chain per scenario]
+    E -->|build_detection + rank| F[list of Detection]
+    F -->|FastAPI /api/detections| G[React SPA / SOC dashboard]
+    D2[standard_topology.yaml] -->|Topology.enrich| D
+    D3[scenarios/*.yaml] -->|load_scenarios| E
 ```
 
 ---
 
-## Các Quyết Định Thiết Kế
+## Đường Nối Sinh Nội Dung (Phase 2)
 
-### NetworkX làm backend đồ thị mặc định
+Module LLM sinh nội dung là **tùy chọn** và hoạt động ngoài băng tần. Tương tác duy nhất của nó với engine tất định là qua hệ thống tệp: nó ghi các tệp YAML hợp lệ schema vào một thư mục staging; người đánh giá con người đưa các ứng viên được chấp thuận vào `scenarios/`; lần chạy engine tiếp theo sẽ nhặt chúng qua `load_scenarios()`. Engine không bao giờ gọi LLM và LLM không bao giờ gọi engine.
 
-Một cơ sở dữ liệu đồ thị liên tục (Neo4j, ArangoDB) sẽ tạo thêm gánh nặng vận hành, yêu cầu một dịch vụ đang chạy cho mỗi test, và không mang lại lợi ích gì cho mô hình thực thi theo lô, chạy một lần của Phase 1. NetworkX cung cấp một multigraph trong bộ nhớ đầy đủ tính năng với các cạnh có kiểu và đủ khả năng xử lý kích thước đồ thị dự kiến (hàng trăm đến vài nghìn node mỗi lần chạy theo lô). ABC `GraphBackend` có nghĩa là quyết định này có thể được đảo ngược sau này mà không cần thay đổi engine.
+```
+[augur.generative]
+    │  proposes candidate YAML files
+    ▼
+staging/  ──(human review + guardrail gauntlet)──►  scenarios/*.yaml
+                                                          │
+                                                     load_scenarios()
+                                                          │
+                                                   [unchanged engine]
+```
 
-### Tính xác định quan trọng hơn hiệu năng
-
-Tất cả các tập ứng viên được sắp xếp theo `(timestamp, element_id)` trước khi DFS duyệt. Điều này có nghĩa là thuật toán luôn tạo ra cùng một chuỗi cho cùng dữ liệu — điều quan trọng đối với một công cụ phải có thể kiểm toán và tái tạo được. Không có tính ngẫu nhiên, không đọc thời gian thực, và không có thứ tự dựa trên hash ở bất kỳ đâu trong engine.
-
-### Tiền tố hợp lệ dài nhất (không phải chuỗi con đầy đủ)
-
-Mô hình tiền tố nắm bắt trực giác kill-chain: một cuộc tấn công tiến triển theo từng giai đoạn; nếu giai đoạn 3 thất bại, giai đoạn 4 và 5 chưa xảy ra bất kể liệu có sự kiện khớp trong log hay không. Điều này làm cho điểm proximity có ý nghĩa ngữ nghĩa là "kẻ tấn công đã tiến xa đến đâu trong kill chain", và tránh điểm cao giả từ các sự kiện khớp riêng lẻ.
-
-### Dashboard vanilla-JS tĩnh
-
-Không có bước build, không có node_modules, không có bundler. Dashboard là một tệp `index.html` + `app.js` duy nhất được FastAPI's `StaticFiles` gắn kết. Điều này giữ cho demo có thể chạy từ `make install` mới với toolchain bổ sung bằng không.
-
-### Topology là nguồn xác thực tuyệt đối
-
-Các trường `zone` được cung cấp từ sự kiện (có thể bị kẻ tấn công kiểm soát hoặc bị cấu hình sai) bị bỏ qua. Chỉ `standard_topology.yaml` xác định zone và mức độ quan trọng của một host. Điều này làm cho các ràng buộc không gian trở nên bền vững trước việc thao túng log.
-
-### uv để quản lý phụ thuộc
-
-`uv` mang tính xác định, nhanh chóng và xử lý cả việc tạo venv và cài đặt package trong một lệnh (`uv sync`). `pyproject.toml` định nghĩa tất cả các phụ thuộc; `uv.lock` (được tạo bởi uv) ghim chúng lại. Điều này đảm bảo môi trường có thể tái tạo được trên các máy khác nhau và CI.
+Kiểm tra schema (`extra=forbid`, biên dịch regex, thứ tự bước, tính liên tiếp của step-ID) hoạt động như một bức tường lửa an toàn kiểu. Đầu ra LLM không hợp lệ ném ra `ValueError` trong loader và không bao giờ đến tay matcher.
 
 ---
 
-## Điểm Nối Phase 2
+## Các Bất Biến
 
-**Trạng thái:** Chỉ được ghi lại. Không có code Phase 2 nào tồn tại trong repository này.
+1. **Tính tất định.** Không đọc đồng hồ thực, không ngẫu nhiên, không lặp phụ thuộc vào thứ tự hash trong engine. Các ứng viên luôn được sắp xếp theo `(timestamp, element_id)` trước DFS.
+2. **Bài kiểm tra mặc định không cần hạ tầng.** `uv run pytest` không yêu cầu dịch vụ nào đang chạy. Neo4j và AI extras là tùy chọn (`AUGUR_NEO4J_TEST=1`, `uv sync --extra ai`).
+3. **Topology là thẩm quyền.** Các trường `zone` trong sự kiện không bao giờ được dùng để đánh giá ràng buộc.
+4. **Tính nghiêm ngặt của schema.** Tất cả pydantic models sử dụng `extra=forbid`. Các trường không rõ trong YAML kịch bản ném ra `ValueError` khi tải.
+5. **Không thay đổi engine từ các hệ thống con nền tảng.** Connectors, auth, alerting, generative, simulator, và metrics không bao giờ import từ `engine/`, `matcher.py`, hoặc `scoring.py` theo cách sửa đổi hành vi của chúng. Engine là một hàm thuần túy của `(backend, scenarios, min_proximity)`.
 
-### Phase 2 sẽ thêm gì
+---
 
-Một thành phần LLM sinh tạo đọc thư viện scenario hiện có (`scenarios/*.yaml`) và topology chuẩn (`standard_topology.yaml`) và tổng hợp các *mutation scenario* — các tệp YAML hợp lệ theo schema đại diện cho các biến thể tấn công mới, các hoán vị, hoặc các thích nghi zero-day của các kỹ thuật đã biết.
+## Lệnh Khởi Động Nhanh
 
-### Điểm nối ở đâu
-
-```
-[LLM synthesis]
-        │
-        │  emits one or more schema-valid scenario YAML files
-        ▼
-scenarios/*.yaml   ←── SEAM: LLM writes here, loader reads here
-        │
-        │  scenarios/loader.py
-        │  load_scenarios(directory)
-        ▼
-[existing deterministic engine, unchanged]
+```bash
+uv sync                                          # install dependencies
+uv run pytest -q                                 # 427 passed, 3 skipped
+python -m augur.demo --no-serve                  # headless engine run
+python -m augur.demo                             # engine + dashboard on :8000
+python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20
+AUGUR_BACKEND=neo4j python -m augur.demo         # Neo4j backend (needs docker-compose up)
 ```
 
-Điểm nối nằm ở ranh giới hệ thống tệp giữa các tệp YAML và `load_scenarios()`. LLM hoạt động ngoại tuyến (không nằm trong đường dẫn hot path); các kết quả đầu ra của nó được kiểm tra hợp lệ bởi cùng schema pydantic như các scenario được viết thủ công trước khi engine tiếp nhận. Nếu LLM tạo ra YAML không hợp lệ hoặc vi phạm schema, loader ném `ValueError` — engine không bao giờ nhận được nó.
-
-### Tại sao không cần thay đổi engine
-
-- Các scenario đã là dữ liệu khai báo, không phải code.
-- Engine tiêu thụ các đối tượng `list[Scenario]`, không phải tên tệp. Nó không phân biệt được các scenario viết thủ công với các scenario được tổng hợp.
-- Kiểm tra hợp lệ schema (`extra=forbid`, biên dịch regex, thứ tự bước) hoạt động như một tường lửa an toàn kiểu dữ liệu giữa kết quả đầu ra LLM và engine.
-
-### Các ràng buộc thiết kế cho Phase 2 (chưa xây dựng, nhưng có ý định)
-
-- LLM nên chạy ngoại tuyến (chế độ theo lô) và ghi vào một thư mục staging, không trực tiếp vào `scenarios/`.
-- Một bước xem xét (do con người hoặc tự động) nên kiểm tra hợp lệ các scenario được tổng hợp trước khi chúng được đưa vào thư viện trực tiếp.
-- Các kết quả phát hiện cho cùng log phải giữ nguyên bất kể có hay không có các scenario được tổng hợp — engine xác định đảm bảo điều này.
+Lệnh tắt Make: `make install` / `make test` / `make engine` / `make demo` / `make up` (docker-compose).

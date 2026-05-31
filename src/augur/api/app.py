@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
+from augur.api.host_risk import compute_host_risk
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role
 
@@ -114,6 +115,20 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             frm, t = _parse_bounds(from_, to)          # 422 on bad/inverted bounds
             dets = _windowed_cached(frm.isoformat(), t.isoformat())
         return [d for d in dets if d["proximity"] >= min_proximity]
+
+    @app.get("/api/host_risk")
+    def host_risk(min_proximity: float = 0.30,
+                  from_: str | None = Query(None, alias="from"),
+                  to: str | None = Query(None, alias="to"),
+                  _=Depends(require_role("viewer"))):
+        # [AUDIT #3] replicate the /api/detections source-selection branch verbatim.
+        if from_ is None and to is None:
+            dets = all_detections                      # fast path: unchanged precompute
+        else:
+            frm, t = _parse_bounds(from_, to)          # 422 on bad/inverted bounds
+            dets = _windowed_cached(frm.isoformat(), t.isoformat())
+        filtered = [d for d in dets if d["proximity"] >= min_proximity]
+        return {"hosts": compute_host_risk(filtered, topology)}
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

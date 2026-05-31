@@ -1,10 +1,10 @@
 [English](../en/API.md) | **Tiếng Việt**
 
-# FutureScope — Tài liệu tham khảo REST API
+# Augur — Tài liệu tham khảo REST API
 
-FutureScope API là một ứng dụng FastAPI được định nghĩa trong `src/futurescope/api/app.py`. Ứng dụng lắng nghe trên cổng **8000** (mặc định) tại `http://127.0.0.1:8000` khi khởi động bằng `make demo` hoặc `uvicorn`.
+Augur API là một ứng dụng FastAPI được định nghĩa trong `src/augur/api/app.py`. Ứng dụng lắng nghe trên cổng **8000** (mặc định) tại `http://127.0.0.1:8000` khi khởi động bằng `make demo` hoặc `uvicorn`.
 
-Dashboard tĩnh (`src/futurescope/web/`) được phục vụ tại `/` thông qua một mount `StaticFiles` với `html=True`.
+Dashboard tĩnh (`src/augur/web/`) được phục vụ tại `/` thông qua một mount `StaticFiles` với `html=True`.
 
 Liên quan: [ARCHITECTURE.vi.md](ARCHITECTURE.md) | [ENGINE.vi.md](ENGINE.md)
 
@@ -264,7 +264,7 @@ curl http://127.0.0.1:8000/api/topology
 
 ## Dashboard tĩnh
 
-Dashboard vanilla-JS được phục vụ từ `src/futurescope/web/` thông qua mount `StaticFiles(html=True)` của FastAPI tại `/`. Khi truy cập `http://127.0.0.1:8000`, tệp `index.html` sẽ được nạp, tiếp đó nạp `app.js`.
+Dashboard vanilla-JS được phục vụ từ `src/augur/web/` thông qua mount `StaticFiles(html=True)` của FastAPI tại `/`. Khi truy cập `http://127.0.0.1:8000`, tệp `index.html` sẽ được nạp, tiếp đó nạp `app.js`.
 
 `app.js` gọi `/api/detections?min_proximity=<slider_value>` khi tải trang và mỗi khi thanh trượt min-proximity thay đổi. Mỗi phát hiện được hiển thị dạng thẻ bao gồm:
 
@@ -281,14 +281,14 @@ Không cần bước build, không cần bundler, không cần node_modules.
 
 `create_app(log_paths=None)` trong `api/app.py`:
 
-- Nếu `log_paths` không được cung cấp, hàm đọc biến môi trường `FUTURESCOPE_LOGS`, mặc định là `"sample_data/acceptance/demo.jsonl"`.
+- Nếu `log_paths` không được cung cấp, hàm đọc biến môi trường `AUGUR_LOGS`, mặc định là `"sample_data/acceptance/demo.jsonl"`.
 - Đồ thị được xây dựng một lần khi khởi động (`build_backend(log_paths, topology)`). Các lần gọi `/api/detections` tiếp theo sẽ chạy lại engine trên cùng đồ thị đó.
-- Để nạp các tệp log khác, khởi động lại server với `--logs` trên CLI hoặc đặt `FUTURESCOPE_LOGS`.
+- Để nạp các tệp log khác, khởi động lại server với `--logs` trên CLI hoặc đặt `AUGUR_LOGS`.
 
 **Ví dụ: nạp tệp log tùy chỉnh**
 
 ```bash
-uv run python -m futurescope.demo --logs /path/to/my_logs.jsonl
+uv run python -m augur.demo --logs /path/to/my_logs.jsonl
 # hoặc chế độ không có giao diện:
-uv run python -m futurescope.demo --logs /path/to/my_logs.jsonl --no-serve
+uv run python -m augur.demo --logs /path/to/my_logs.jsonl --no-serve
 ```

@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
-from futurescope.scenarios.schema import Scenario
-from futurescope.enums import Severity, LinkScope
+from augur.scenarios.schema import Scenario
+from augur.enums import Severity, LinkScope
 
 VALID = {
     "scenario_metadata": {

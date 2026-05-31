@@ -1,6 +1,6 @@
 import json
 import pytest
-from futurescope.metrics.__main__ import main
+from augur.metrics.__main__ import main
 
 
 def test_cli_writes_markdown_file(tmp_path):

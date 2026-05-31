@@ -1,8 +1,8 @@
 from pathlib import Path
-from futurescope.enums import Zone, Criticality
-from futurescope.topology.network import load_topology, Topology
+from augur.enums import Zone, Criticality
+from augur.topology.network import load_topology, Topology
 
-TOPO = Path("src/futurescope/topology/standard_topology.yaml")
+TOPO = Path("src/augur/topology/standard_topology.yaml")
 
 
 def test_loads_standard_topology():

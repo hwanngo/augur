@@ -1,5 +1,5 @@
 import yaml
-from futurescope.scenarios.schema import Scenario
+from augur.scenarios.schema import Scenario
 
 
 def _scn(meta_extra=""):

@@ -1,0 +1,121 @@
+import asyncio
+import os
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+from fastapi import FastAPI, Depends, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from augur.pipeline import build_backend, default_topology, default_scenarios
+from augur.engine.runner import run_engine
+from augur.auth.router import attach_auth
+from augur.auth.deps import require_role
+
+# React SPA build output takes priority; fall back to the legacy vanilla web dir.
+_FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+_WEB_LEGACY = Path(__file__).resolve().parent.parent / "web"
+
+
+def _web_dir() -> Path | None:
+    if _FRONTEND_DIST.exists():
+        return _FRONTEND_DIST
+    if _WEB_LEGACY.exists():
+        return _WEB_LEGACY
+    return None
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    from augur.alerting.monitor import monitor_enabled, monitor_interval, monitor_loop
+    app.state.monitor_task = None
+    stop = asyncio.Event()
+    if monitor_enabled() and getattr(app.state, "alerting", None) is not None:
+        app.state.monitor_task = asyncio.create_task(
+            monitor_loop(app.state.alerting, interval=monitor_interval(), stop=stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        task = app.state.monitor_task
+        if task is not None:
+            try:
+                await asyncio.wait_for(task, timeout=5)
+            except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                task.cancel()
+            app.state.monitor_task = None
+
+
+def create_app(log_paths: list[str] | None = None) -> FastAPI:
+    log_paths = log_paths or [os.environ.get("AUGUR_LOGS", "sample_data/corpus/enterprise_day.jsonl")]
+    topology = default_topology()
+    scenarios = default_scenarios()
+    backend = build_backend(log_paths, topology)
+
+    # The loaded log feed is static, so the full ranked detection list never changes.
+    # Compute it ONCE at startup and just filter per request — this keeps /api/detections
+    # O(filter) instead of re-running the engine on every call (e.g. a dragged slider).
+    all_detections = [_public(asdict(d)) for d in run_engine(backend, scenarios, min_proximity=0.0)]
+
+    app = FastAPI(title="Augur", lifespan=_lifespan)
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/detections")
+    def detections(min_proximity: float = 0.30, _=Depends(require_role("viewer"))):
+        return [d for d in all_detections if d["proximity"] >= min_proximity]
+
+    @app.get("/api/scenarios")
+    def list_scenarios(_=Depends(require_role("viewer"))):
+        return [{"scenario_id": s.scenario_id, "name": s.name, "severity": s.severity.value,
+                 "steps": s.step_count,
+                 "mitre": [m.model_dump() for m in s.scenario_metadata.mitre_mappings]}
+                for s in scenarios]
+
+    @app.get("/api/topology")
+    def topology_endpoint(_=Depends(require_role("viewer"))):
+        return {"zones": [z.value for z in topology.zones],
+                "assets": [a.model_dump() for a in topology.assets]}
+
+    from augur.api.metrics_endpoint import platform_metrics
+
+    @app.get("/api/metrics")
+    def metrics_endpoint(_=Depends(require_role("admin"))):
+        return platform_metrics(app.state.auth)
+
+    state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+    from augur.generative.router import attach_generative
+    attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
+    from augur.alerting.router import attach_alerting
+    attach_alerting(app, state, scan_source_path=log_paths[0])   # mounts /api/alerts; scans the configured feed
+
+    web = _web_dir()
+    if web is not None:
+        spa_index = web / "index.html"
+
+        # Mount /assets sub-directory so JS/CSS/etc. are served with correct MIME types.
+        assets_dir = web / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        if spa_index.exists():
+            # SPA fallback catch-all: any non-/api GET returns index.html so React Router
+            # handles client-side deep-links (/users, /scenarios) on hard refresh.
+            @app.get("/{full_path:path}", include_in_schema=False)
+            async def spa_fallback(request: Request, full_path: str):
+                # Serve real files that exist (favicon, etc.)
+                candidate = web / full_path
+                if candidate.is_file():
+                    return FileResponse(str(candidate))
+                # Fall back to SPA shell
+                return FileResponse(str(spa_index))
+        else:
+            # Legacy vanilla web: use StaticFiles with html=True
+            app.mount("/", StaticFiles(directory=str(web), html=True), name="web")
+
+    return app
+
+
+def _public(d: dict) -> dict:
+    return {k: v for k, v in d.items() if not k.startswith("_")}

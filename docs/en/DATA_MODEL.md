@@ -1,6 +1,6 @@
 **English** | [Tiếng Việt](../vi/DATA_MODEL.md)
 
-# FutureScope — Data Model
+# Augur — Data Model
 
 This document covers the raw log event schema (JSONL), the `NormalizedEvent` internal representation, the graph node and edge models, topology zones/assets/criticality, and the unknown-host fallback rule.
 

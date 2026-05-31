@@ -16,7 +16,7 @@ just exposes the existing engine over the wire.
 | Path | What |
 |------|------|
 | `proto/fsrpc/v1/detector.proto` | the gRPC contract (`Detector.Analyze`) |
-| `engine_grpc/server.py` | Python gRPC server wrapping `futurescope` engine |
+| `engine_grpc/server.py` | Python gRPC server wrapping `augur` engine |
 | `engine_grpc/fsrpc/v1/*_pb2*.py` | generated Python stubs (committed) |
 | `collector-go/main.go` | Go collector: reads JSONL → gRPC → prints detections |
 | `collector-go/gen/fsrpcv1/*.pb.go` | generated Go stubs (committed) |
@@ -56,7 +56,7 @@ uv run --extra grpc python -m grpc_tools.protoc -I services/proto \
 #   go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 #   go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest)
 PATH="$(go env GOPATH)/bin:$PATH" uv run --extra grpc python -m grpc_tools.protoc -I services/proto \
-  --go_out=services/collector-go/gen --go_opt=module=futurescope/collector/gen \
-  --go-grpc_out=services/collector-go/gen --go-grpc_opt=module=futurescope/collector/gen \
+  --go_out=services/collector-go/gen --go_opt=module=augur/collector/gen \
+  --go-grpc_out=services/collector-go/gen --go-grpc_opt=module=augur/collector/gen \
   services/proto/fsrpc/v1/detector.proto
 ```

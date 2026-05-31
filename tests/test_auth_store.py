@@ -1,4 +1,4 @@
-from futurescope.auth.store import connect, UserStore, SessionStore, AuthEvents, role_rank
+from augur.auth.store import connect, UserStore, SessionStore, AuthEvents, role_rank
 
 
 def _stores(tmp_path):

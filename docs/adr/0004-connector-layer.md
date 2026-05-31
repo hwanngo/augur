@@ -6,7 +6,7 @@
 
 ## Context
 
-FutureScope's value depends on **interacting with other systems**, and the mission brief
+Augur's value depends on **interacting with other systems**, and the mission brief
 states this directly: pull logs from **SIEM / EDR / Firewall** (inbound) and push
 ready-to-run hunting queries to the **SOC / SOAR / analysts** (outbound — "the analyst
 just clicks Run").

@@ -1,7 +1,7 @@
-from futurescope.engine.criteria import (
+from augur.engine.criteria import (
     match_value, is_behavior_step, node_matches, behavior_edge_matches, node_matches_nonbehavior,
 )
-from futurescope.graph.models import ProcessNode, FileNode
+from augur.graph.models import ProcessNode, FileNode
 
 
 def test_match_value_operators():

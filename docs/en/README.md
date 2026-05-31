@@ -1,11 +1,11 @@
 **English** | [Tiếng Việt](../vi/README.md)
 
-# FutureScope
+# Augur
 
 
 **Deterministic, AI-free proactive threat-hunting and risk-validation platform.**
 
-FutureScope answers one question, deterministically and without any LLM: *"Is this disaster scenario plausibly already unfolding inside my organisation — and if so, exactly which one?"* It ingests raw endpoint logs (JSON Lines), normalises them to an ECS-style schema, and projects them onto a temporal knowledge graph enriched with a standard network topology. A library of pre-defined attack scenarios is then matched against the graph using a longest-valid-prefix subsequence algorithm that enforces both temporal windows and spatial (host-zone) constraints. Every match produces a ranked detection with a proximity score, a per-step trace, and copy-ready KQL/Sigma hunting queries — surfaced via a FastAPI JSON endpoint and a vanilla-JS dashboard.
+Augur answers one question, deterministically and without any LLM: *"Is this disaster scenario plausibly already unfolding inside my organisation — and if so, exactly which one?"* It ingests raw endpoint logs (JSON Lines), normalises them to an ECS-style schema, and projects them onto a temporal knowledge graph enriched with a standard network topology. A library of pre-defined attack scenarios is then matched against the graph using a longest-valid-prefix subsequence algorithm that enforces both temporal windows and spatial (host-zone) constraints. Every match produces a ranked detection with a proximity score, a per-step trace, and copy-ready KQL/Sigma hunting queries — surfaced via a FastAPI JSON endpoint and a vanilla-JS dashboard.
 
 No LLM calls, no probabilistic models, no inference black boxes. Every result is fully reproducible and explainable given the same logs and scenario files.
 
@@ -15,9 +15,9 @@ No LLM calls, no probabilistic models, no inference black boxes. Every result is
 
 SOC teams today face two compounding problems. The first is **alert fatigue**: conventional detection tools are optimised to generate as many signals as possible, burying analysts in noise and directing their attention almost entirely to the "near past" — triaging yesterday's events rather than hunting tomorrow's threats. The second is the absence of a **kill-chain validation lens**: even when suspicious events surface, there is no mechanism to automatically ask whether those events are early steps of a *specific, named* disaster scenario already in progress.
 
-FutureScope is built to solve both problems simultaneously. Its core philosophy rejects the alert-maximiser model entirely. Instead of asking "does this event look suspicious?", it asks "is kill-chain pattern X already progressing inside this network, and how far along is the attacker?". Every detection is tied to a named, human-authored scenario; every proximity score is a direct measure of how many ordered kill-chain steps have been observed; every result comes with the exact steps matched, on which host, at which timestamp, and what evidence is still missing.
+Augur is built to solve both problems simultaneously. Its core philosophy rejects the alert-maximiser model entirely. Instead of asking "does this event look suspicious?", it asks "is kill-chain pattern X already progressing inside this network, and how far along is the attacker?". Every detection is tied to a named, human-authored scenario; every proximity score is a direct measure of how many ordered kill-chain steps have been observed; every result comes with the exact steps matched, on which host, at which timestamp, and what evidence is still missing.
 
-The mission brief defines a **dual-operation goal** for FutureScope:
+The mission brief defines a **dual-operation goal** for Augur:
 
 - **Detection**: Given live or recent log data, surface which attack scenarios are actively unfolding, ranked by how far the kill-chain has progressed and by scenario severity.
 - **Posture Assessment**: At any point — even with no active incident — the proximity scores across all scenarios give the organisation a quantitative read of its current exposure posture. A scenario sitting at 40% proximity is a hunting priority even if no alert has fired.
@@ -34,7 +34,7 @@ Running `make engine` against the bundled `sample_data/acceptance/demo.jsonl` pr
 
 ```
 ========================================================================
-FutureScope — 2 scenario(s) matched (min_proximity=0.3)
+Augur — 2 scenario(s) matched (min_proximity=0.3)
 ========================================================================
 [CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
            SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
@@ -54,7 +54,7 @@ FutureScope — 2 scenario(s) matched (min_proximity=0.3)
 146 passed, 2 skipped
 ```
 
-The 2 skipped tests are opt-in Neo4j integration tests (gated by `FUTURESCOPE_NEO4J_TEST=1`). The 146 passing tests cover the full acceptance surface: true-positive = 100% proximity, partial match = 60% (3/5 steps), benign data produces zero detections (FP guard), temporal-window violations suppress downstream steps without breaking earlier matches, and spatial-constraint mismatches (wrong host zone) correctly suppress the entire detection.
+The 2 skipped tests are opt-in Neo4j integration tests (gated by `AUGUR_NEO4J_TEST=1`). The 146 passing tests cover the full acceptance surface: true-positive = 100% proximity, partial match = 60% (3/5 steps), benign data produces zero detections (FP guard), temporal-window violations suppress downstream steps without breaking earlier matches, and spatial-constraint mismatches (wrong host zone) correctly suppress the entire detection.
 
 
 ---
@@ -85,8 +85,8 @@ The 2 skipped tests are opt-in Neo4j integration tests (gated by `FUTURESCOPE_NE
 ### Setup
 
 ```bash
-git clone <repo-url> future-scope
-cd future-scope
+git clone <repo-url> augur
+cd augur
 make install     # runs: uv sync — creates venv, installs project + dev dependencies
 ```
 
@@ -119,7 +119,7 @@ The dashboard renders each matched scenario as a card containing:
 ### Point the engine at your own logs
 
 ```bash
-uv run python -m futurescope.demo --logs path/to/your.jsonl --min-proximity 0.3
+uv run python -m augur.demo --logs path/to/your.jsonl --min-proximity 0.3
 ```
 
 Add `--no-serve` to print results and exit without starting the web server.
@@ -160,9 +160,9 @@ make logs  # tail the app container logs
 `make up` runs `docker compose up -d --build` and brings up two services:
 
 - **app** — FastAPI + dashboard built from `Dockerfile` (Python 3.14, uv, `neo4j` extra), published on **http://localhost:8000**. Waits for Neo4j to be healthy before starting.
-- **neo4j** — Neo4j 5.26, ports 7474 (browser) + 7687 (Bolt), named volumes `neo4j_data` and `neo4j_logs` so graph data persists across `down`/`up` cycles. Browser login: `neo4j` / `futurescope`.
+- **neo4j** — Neo4j 5.26, ports 7474 (browser) + 7687 (Bolt), named volumes `neo4j_data` and `neo4j_logs` so graph data persists across `down`/`up` cycles. Browser login: `neo4j` / `augur`.
 
-Both services are on a dedicated `futurescope` bridge network with `restart: unless-stopped`.
+Both services are on a dedicated `augur` bridge network with `restart: unless-stopped`.
 
 `make down` runs `docker compose down` — containers stop but named volumes are retained.
 
@@ -180,7 +180,7 @@ The scenario matching, scoring, and API are identical regardless of backend — 
 
 ## Philosophy
 
-FutureScope is **not** an alert-maximiser. Conventional threat-detection tools ask "does this event look suspicious?". FutureScope asks "is the kill-chain pattern already progressing?". It maintains a known-good topology, a vetted library of attack scenarios, and a scoring rule that measures how far along each scenario the evidence has progressed. An analyst sees exactly which steps matched, on which hosts, at which timestamps, and what evidence is still missing — turning hypothesis into a structured hunting checklist rather than a raw event dump.
+Augur is **not** an alert-maximiser. Conventional threat-detection tools ask "does this event look suspicious?". Augur asks "is the kill-chain pattern already progressing?". It maintains a known-good topology, a vetted library of attack scenarios, and a scoring rule that measures how far along each scenario the evidence has progressed. An analyst sees exactly which steps matched, on which hosts, at which timestamps, and what evidence is still missing — turning hypothesis into a structured hunting checklist rather than a raw event dump.
 
 ---
 
@@ -223,7 +223,7 @@ The graph layer is abstracted behind `GraphBackend` (ABC in `graph/interface.py`
 | Backend       | Module                          | When to use                   |
 |---------------|---------------------------------|-------------------------------|
 | **NetworkX**  | `graph/networkx_backend.py`     | Default — zero external deps  |
-| **Neo4j**     | `graph/neo4j_backend.py`        | Opt-in via `FUTURESCOPE_BACKEND=neo4j` |
+| **Neo4j**     | `graph/neo4j_backend.py`        | Opt-in via `AUGUR_BACKEND=neo4j` |
 
 See [docs/ARCHITECTURE.md](ARCHITECTURE.md) for the full pipeline and design rationale.
 
@@ -253,10 +253,10 @@ Direct equivalents (no make):
 
 ```bash
 uv run pytest -q
-uv run python -m futurescope.demo --no-serve
-uv run python -m futurescope.demo
-uv run python -m futurescope.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
-uv run python -m futurescope.demo --logs sample_data/corpus/enterprise_day.jsonl  # ~2k-event SOC-day corpus
+uv run python -m augur.demo --no-serve
+uv run python -m augur.demo
+uv run python -m augur.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # ~2k-event SOC-day corpus
 ```
 
 **Never use bare `pip` or `python -m venv`** — the project is managed exclusively with `uv`.
@@ -269,7 +269,7 @@ Running `make engine` (or `make demo`) against `sample_data/acceptance/demo.json
 
 ```
 ========================================================================
-FutureScope — 2 scenario(s) matched (min_proximity=0.3)
+Augur — 2 scenario(s) matched (min_proximity=0.3)
 ========================================================================
 [CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
            SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
@@ -312,26 +312,26 @@ Details: [docs/ARCHITECTURE.md](ARCHITECTURE.md) | Engine deep-dive: [docs/ENGIN
 | `Makefile` | `install`, `test`, `engine`, `demo`, `neo4j-local`, `up`, `down`, `logs`, `clean` |
 | `Dockerfile` | App image build (Python 3.14, uv, `neo4j` extra) |
 | `docker-compose.yml` | Full app + Neo4j 5.26 stack with persistent named volumes |
-| `src/futurescope/enums.py` | `Severity`, `Criticality`, `Zone`, `LinkScope`, `SEVERITY_RANK` |
-| `src/futurescope/topology/network.py` + `standard_topology.yaml` | Topology model, `load_topology()`, `enrich()` |
-| `src/futurescope/scenarios/schema.py` | Pydantic scenario object model (`extra=forbid` throughout) |
-| `src/futurescope/scenarios/loader.py` | `load_scenario()` / `load_scenarios()` |
+| `src/augur/enums.py` | `Severity`, `Criticality`, `Zone`, `LinkScope`, `SEVERITY_RANK` |
+| `src/augur/topology/network.py` + `standard_topology.yaml` | Topology model, `load_topology()`, `enrich()` |
+| `src/augur/scenarios/schema.py` | Pydantic scenario object model (`extra=forbid` throughout) |
+| `src/augur/scenarios/loader.py` | `load_scenario()` / `load_scenarios()` |
 | `scenarios/<category>/*.yaml` | 104 scenario definitions across 10 ATT&CK category subfolders |
-| `src/futurescope/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
-| `src/futurescope/normalize/ecs.py` | `NormalizedEvent`, `normalize_event()`, `normalize_events()` |
-| `src/futurescope/graph/models.py` | `HostNode`, `ProcessNode`, `FileNode`, `Edge` dataclasses |
-| `src/futurescope/graph/interface.py` | `GraphBackend` ABC |
-| `src/futurescope/graph/networkx_backend.py` | In-memory backend (default) |
-| `src/futurescope/graph/neo4j_backend.py` | Neo4j Cypher adapter (opt-in) |
-| `src/futurescope/graph/builder.py` | `build_graph()` — events + topology → graph |
-| `src/futurescope/engine/criteria.py` | `match_value()`, `node_matches()`, `behavior_edge_matches()`, key maps |
-| `src/futurescope/engine/matcher.py` | `match_scenario()` — longest-valid-prefix algorithm |
-| `src/futurescope/engine/scoring.py` | `Detection`, `build_detection()`, `rank()` |
-| `src/futurescope/engine/runner.py` | `run_engine()` — run all scenarios → ranked detections |
-| `src/futurescope/pipeline.py` | `build_backend()`, `_select_backend()` convenience builders |
-| `src/futurescope/api/app.py` | FastAPI app, `/api/*` endpoints, static mount |
-| `src/futurescope/web/index.html` + `app.js` | Vanilla-JS dashboard |
-| `src/futurescope/demo.py` | `run_headless()` + `main()` CLI entrypoint |
+| `src/augur/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
+| `src/augur/normalize/ecs.py` | `NormalizedEvent`, `normalize_event()`, `normalize_events()` |
+| `src/augur/graph/models.py` | `HostNode`, `ProcessNode`, `FileNode`, `Edge` dataclasses |
+| `src/augur/graph/interface.py` | `GraphBackend` ABC |
+| `src/augur/graph/networkx_backend.py` | In-memory backend (default) |
+| `src/augur/graph/neo4j_backend.py` | Neo4j Cypher adapter (opt-in) |
+| `src/augur/graph/builder.py` | `build_graph()` — events + topology → graph |
+| `src/augur/engine/criteria.py` | `match_value()`, `node_matches()`, `behavior_edge_matches()`, key maps |
+| `src/augur/engine/matcher.py` | `match_scenario()` — longest-valid-prefix algorithm |
+| `src/augur/engine/scoring.py` | `Detection`, `build_detection()`, `rank()` |
+| `src/augur/engine/runner.py` | `run_engine()` — run all scenarios → ranked detections |
+| `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` convenience builders |
+| `src/augur/api/app.py` | FastAPI app, `/api/*` endpoints, static mount |
+| `src/augur/web/index.html` + `app.js` | Vanilla-JS dashboard |
+| `src/augur/demo.py` | `run_headless()` + `main()` CLI entrypoint |
 | `sample_data/*.jsonl` | Seeded test datasets: per-scenario TP/partial fixtures (organized by category) + `enterprise_day.jsonl` (~2k-event SOC-day corpus with 11 planted attacks) |
 | `tests/` | pytest suite — 146 pass, 2 skipped |
 | `docs/` | spec, plan, SCENARIO_FORMAT, ARCHITECTURE, ENGINE, DATA_MODEL, API, CONTRIBUTING |
@@ -384,7 +384,7 @@ uv run pytest -q   # same
 uv run pytest -v tests/test_acceptance.py   # acceptance tests only
 ```
 
-The suite has **146 tests passing, 2 skipped** (the 2 skipped are Neo4j integration tests, gated by `FUTURESCOPE_NEO4J_TEST=1`). Key acceptance assertions proven by the test suite:
+The suite has **146 tests passing, 2 skipped** (the 2 skipped are Neo4j integration tests, gated by `AUGUR_NEO4J_TEST=1`). Key acceptance assertions proven by the test suite:
 
 | Test | Assertion |
 |------|-----------|
@@ -409,10 +409,10 @@ make down  # docker compose down — named volumes persist
 make logs  # docker compose logs -f app
 ```
 
-The compose setup brings up two services on a dedicated `futurescope` bridge network:
+The compose setup brings up two services on a dedicated `augur` bridge network:
 
-- **app** (http://localhost:8000) — FastAPI + dashboard, built from `Dockerfile` (Python 3.14, uv), `FUTURESCOPE_BACKEND=neo4j`, depends on Neo4j healthy, `restart: unless-stopped`.
-- **neo4j** (http://localhost:7474 browser, bolt port 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs` for data persistence, credentials `neo4j`/`futurescope`, `restart: unless-stopped`.
+- **app** (http://localhost:8000) — FastAPI + dashboard, built from `Dockerfile` (Python 3.14, uv), `AUGUR_BACKEND=neo4j`, depends on Neo4j healthy, `restart: unless-stopped`.
+- **neo4j** (http://localhost:7474 browser, bolt port 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs` for data persistence, credentials `neo4j`/`augur`, `restart: unless-stopped`.
 
 `GET http://localhost:8000/api/detections` returns detections computed via the Neo4j backend (verified: SCEN-2026-001 @ 1.0, SCEN-2026-009 @ 0.75).
 
@@ -422,7 +422,7 @@ The compose setup brings up two services on a dedicated `futurescope` bridge net
 make neo4j-local
 ```
 
-This starts only the neo4j service in Docker (`docker compose up -d neo4j`) and runs the engine/demo locally against it (`FUTURESCOPE_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m futurescope.demo`). Sets `pipeline._select_backend()` to instantiate `Neo4jBackend` instead of the default `NetworkXBackend`. Scenario matching, scoring, and API output are identical — only the graph storage layer changes.
+This starts only the neo4j service in Docker (`docker compose up -d neo4j`) and runs the engine/demo locally against it (`AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo`). Sets `pipeline._select_backend()` to instantiate `Neo4jBackend` instead of the default `NetworkXBackend`. Scenario matching, scoring, and API output are identical — only the graph storage layer changes.
 
 To install the Neo4j driver locally:
 
@@ -430,7 +430,7 @@ To install the Neo4j driver locally:
 uv sync --extra neo4j
 ```
 
-The default test suite **never requires Neo4j**. The two opt-in integration tests live in `tests/test_neo4j_backend.py` and are skipped unless `FUTURESCOPE_NEO4J_TEST=1`.
+The default test suite **never requires Neo4j**. The two opt-in integration tests live in `tests/test_neo4j_backend.py` and are skipped unless `AUGUR_NEO4J_TEST=1`.
 
 ---
 

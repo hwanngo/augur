@@ -1,7 +1,7 @@
 import yaml
-from futurescope.generative.gauntlet import run_gauntlet, GauntletResult
-from futurescope.generative.fake import SAMPLE_VALID_YAML, SAMPLE_INVALID_YAML
-from futurescope.scenarios.loader import load_scenarios
+from augur.generative.gauntlet import run_gauntlet, GauntletResult
+from augur.generative.fake import SAMPLE_VALID_YAML, SAMPLE_INVALID_YAML
+from augur.scenarios.loader import load_scenarios
 
 EXISTING = load_scenarios("scenarios")
 

@@ -1,4 +1,4 @@
-from futurescope.normalize.macos_esf import normalize
+from augur.normalize.macos_esf import normalize
 
 
 def test_exec_to_process_create():

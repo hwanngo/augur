@@ -1,6 +1,6 @@
-from futurescope.graph.models import HostNode, ProcessNode, FileNode, Edge
-from futurescope.graph.interface import GraphBackend
-from futurescope.enums import Zone, Criticality
+from augur.graph.models import HostNode, ProcessNode, FileNode, Edge
+from augur.graph.interface import GraphBackend
+from augur.enums import Zone, Criticality
 import abc
 
 

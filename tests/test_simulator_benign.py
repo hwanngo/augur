@@ -1,13 +1,13 @@
 from datetime import datetime, timezone
-from futurescope.simulator.config import SimConfig
-from futurescope.simulator.baseline import generate_baseline
-from futurescope.simulator.profiles import default_profiles
-from futurescope.simulator.sinks import JsonlBatchSink
-from futurescope.normalize.registry import normalize_events
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.engine.runner import run_engine
-from futurescope.pipeline import default_topology, default_scenarios
+from augur.simulator.config import SimConfig
+from augur.simulator.baseline import generate_baseline
+from augur.simulator.profiles import default_profiles
+from augur.simulator.sinks import JsonlBatchSink
+from augur.normalize.registry import normalize_events
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.engine.runner import run_engine
+from augur.pipeline import default_topology, default_scenarios
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 
@@ -32,7 +32,7 @@ def test_jsonl_batch_sink_writes_lines(tmp_path):
 
 
 def test_directory_sink_writes_a_file(tmp_path):
-    from futurescope.simulator.sinks import DirectoryBatchSink
+    from augur.simulator.sinks import DirectoryBatchSink
     sink = DirectoryBatchSink(str(tmp_path))
     path = sink.write_batch([{"a": 1}], name="batch-0001")
     import os

@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
-from futurescope.graph.builder import build_graph
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.normalize.ecs import normalize_events
-from futurescope.topology.network import load_topology
-from futurescope.enums import Zone, Criticality
+from augur.graph.builder import build_graph
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.normalize.ecs import normalize_events
+from augur.topology.network import load_topology
+from augur.enums import Zone, Criticality
 
-TOPO = load_topology("src/futurescope/topology/standard_topology.yaml")
+TOPO = load_topology("src/augur/topology/standard_topology.yaml")
 
 
 def _events():

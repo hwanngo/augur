@@ -3,7 +3,7 @@ Robustness tests for linux_auditd normalizer — real-world field variations.
 All tests exercise NEW fallback behaviors; existing tests continue to pass unchanged.
 """
 import pytest
-from futurescope.normalize.linux_auditd import normalize
+from augur.normalize.linux_auditd import normalize
 
 
 # ---------------------------------------------------------------------------

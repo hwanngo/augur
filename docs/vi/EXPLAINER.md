@@ -1,8 +1,8 @@
 [English](../en/EXPLAINER.md) | **Tiếng Việt**
 
-# FutureScope — Giải thích Đơn giản (ELI5)
+# Augur — Giải thích Đơn giản (ELI5)
 
-Một chuyến tham quan thân thiện, dễ hiểu về những gì FutureScope làm, cách nó hoạt động, và cách thêm kịch bản tấn công của riêng bạn. Để xem các tài liệu tham chiếu kỹ thuật chuyên sâu, hãy xem [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), và [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
+Một chuyến tham quan thân thiện, dễ hiểu về những gì Augur làm, cách nó hoạt động, và cách thêm kịch bản tấn công của riêng bạn. Để xem các tài liệu tham chiếu kỹ thuật chuyên sâu, hãy xem [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), và [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
@@ -10,7 +10,7 @@ Một chuyến tham quan thân thiện, dễ hiểu về những gì FutureScope
 
 Hãy tưởng tượng một bảo vệ cầm trên tay **một cuốn sách "kịch bản của tên trộm."** Mỗi kịch bản ghi: *"Tên trộm thường làm 5 việc này theo thứ tự — đầu tiên thử lắc cửa sau, rồi cắt dây báo động, rồi phá két sắt…"*
 
-FutureScope chính là người bảo vệ đó. Nó theo dõi hoạt động máy tính của bạn (nhật ký) và liên tục hỏi: *"Những gì đang xảy ra ngay lúc này có khớp với kịch bản nào trong sách không — và tên trộm đã đi được bao nhiêu bước rồi?"*
+Augur chính là người bảo vệ đó. Nó theo dõi hoạt động máy tính của bạn (nhật ký) và liên tục hỏi: *"Những gì đang xảy ra ngay lúc này có khớp với kịch bản nào trong sách không — và tên trộm đã đi được bao nhiêu bước rồi?"*
 
 Nó **không** kêu "CẢNH BÁO!" ầm ĩ với mọi tiếng động nhỏ. Nó nói: *"Này — 3 trong số 5 bước của kịch bản 'Đánh Cắp Mật Khẩu' vừa xảy ra trên máy tính HR. Đó là 60% đường đến thảm họa. Đây là câu truy vấn chính xác để bạn đi kiểm tra."*
 

@@ -1,6 +1,6 @@
 import json
-from futurescope.auth.store import connect
-from futurescope.alerting.store import AlertStore, Alert, AlertEvent
+from augur.auth.store import connect
+from augur.alerting.store import AlertStore, Alert, AlertEvent
 
 
 def _alert(**kw):

@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
-from futurescope.api.app import create_app
-from futurescope.auth.hashing import hash_password
+from augur.api.app import create_app
+from augur.auth.hashing import hash_password
 
 
 def test_full_pipeline_via_api():

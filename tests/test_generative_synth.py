@@ -1,13 +1,13 @@
 import yaml
-from futurescope.generative.synth import synthesize_trace
-from futurescope.generative.fake import SAMPLE_VALID_YAML
-from futurescope.scenarios.schema import Scenario
-from futurescope.scenarios.loader import load_scenarios
-from futurescope.pipeline import default_topology
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.normalize.ecs import normalize_events
-from futurescope.engine.runner import run_engine
+from augur.generative.synth import synthesize_trace
+from augur.generative.fake import SAMPLE_VALID_YAML
+from augur.scenarios.schema import Scenario
+from augur.scenarios.loader import load_scenarios
+from augur.pipeline import default_topology
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.normalize.ecs import normalize_events
+from augur.engine.runner import run_engine
 
 
 def _scores_full(scenario, events):

@@ -1,6 +1,6 @@
-from futurescope.alerting.notify import route_notifications, rule_matches
-from futurescope.alerting.store import Alert
-from futurescope.engine.scoring import Detection
+from augur.alerting.notify import route_notifications, rule_matches
+from augur.alerting.store import Alert
+from augur.engine.scoring import Detection
 
 SEV_RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 

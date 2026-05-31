@@ -1,4 +1,4 @@
-from futurescope.auth.hashing import hash_password, verify_password, needs_rehash
+from augur.auth.hashing import hash_password, verify_password, needs_rehash
 
 
 def test_hash_is_not_plaintext_and_verifies():

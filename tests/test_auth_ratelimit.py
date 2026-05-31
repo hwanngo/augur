@@ -1,4 +1,4 @@
-from futurescope.auth.ratelimit import RateLimiter
+from augur.auth.ratelimit import RateLimiter
 
 
 def test_locks_out_after_max_failures():

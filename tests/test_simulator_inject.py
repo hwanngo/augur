@@ -1,9 +1,9 @@
 import pytest
 from datetime import datetime, timezone
-from futurescope.simulator.config import Injection
-from futurescope.simulator.inject import validate_injection, render_injection
-from futurescope.simulator.profiles import default_profiles
-from futurescope.pipeline import default_scenarios, default_topology
+from augur.simulator.config import Injection
+from augur.simulator.inject import validate_injection, render_injection
+from augur.simulator.profiles import default_profiles
+from augur.pipeline import default_scenarios, default_topology
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 SCEN = default_scenarios()
@@ -40,10 +40,10 @@ def test_render_injection_targets_host_and_offset():
 def test_injected_chain_fires_the_scenario():
     inj = Injection(scenario_id="SCEN-2026-001", host="HR_User_PC", start_offset_seconds=60)
     events = render_injection(inj, SCEN, TOPO, BASE)
-    from futurescope.normalize.registry import normalize_events
-    from futurescope.graph.networkx_backend import NetworkXBackend
-    from futurescope.graph.builder import build_graph
-    from futurescope.engine.runner import run_engine
+    from augur.normalize.registry import normalize_events
+    from augur.graph.networkx_backend import NetworkXBackend
+    from augur.graph.builder import build_graph
+    from augur.engine.runner import run_engine
     backend = NetworkXBackend()
     build_graph(sorted(normalize_events(events), key=lambda e: e.timestamp), TOPO, backend)
     dets = {d.scenario_id: d for d in run_engine(backend, SCEN, min_proximity=0.0)}

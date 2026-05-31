@@ -1,4 +1,4 @@
-from futurescope.simulator.profiles import MachineProfile, BENIGN_CATALOG, default_profiles
+from augur.simulator.profiles import MachineProfile, BENIGN_CATALOG, default_profiles
 
 
 def test_benign_catalog_has_three_os():

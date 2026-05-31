@@ -7,13 +7,13 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI
 
-from futurescope.alerting.config import AlertConfig
-from futurescope.alerting.router import attach_alerting, scan_state
-from futurescope.alerting.scan import run_scan
-from futurescope.alerting.store import AlertStore
-from futurescope.auth.router import attach_auth
-from futurescope.auth.store import connect
-from futurescope.ingest.jsonl import read_jsonl
+from augur.alerting.config import AlertConfig
+from augur.alerting.router import attach_alerting, scan_state
+from augur.alerting.scan import run_scan
+from augur.alerting.store import AlertStore
+from augur.auth.router import attach_auth
+from augur.auth.store import connect
+from augur.ingest.jsonl import read_jsonl
 
 # events end at ~2026-05-01T10:02:xx
 _EVENT_END = datetime(2026, 5, 1, 10, 3, 0, tzinfo=timezone.utc)
@@ -116,16 +116,16 @@ def test_window_zero_is_default_off(tmp_path):
 
 
 def _astate(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "a.db"))
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "a.db"))
     app = FastAPI()
     state = attach_auth(app)
     return attach_alerting(app, state, scan_source_path="sample_data/acceptance/true_positive.jsonl")
 
 
 def test_scan_state_env_window_60_filters_old_events(tmp_path, monkeypatch):
-    """FUTURESCOPE_SCAN_WINDOW_SECONDS=60 with far-future now → events filtered → created 0."""
-    monkeypatch.setenv("FUTURESCOPE_SCAN_WINDOW_SECONDS", "60")
+    """AUGUR_SCAN_WINDOW_SECONDS=60 with far-future now → events filtered → created 0."""
+    monkeypatch.setenv("AUGUR_SCAN_WINDOW_SECONDS", "60")
     astate = _astate(tmp_path, monkeypatch)
     counts = scan_state(astate, now=_FAR_FUTURE)
     assert counts["created"] == 0, (
@@ -134,8 +134,8 @@ def test_scan_state_env_window_60_filters_old_events(tmp_path, monkeypatch):
 
 
 def test_scan_state_env_window_unset_no_filtering(tmp_path, monkeypatch):
-    """FUTURESCOPE_SCAN_WINDOW_SECONDS unset (or 0) → no filtering → alert created."""
-    monkeypatch.delenv("FUTURESCOPE_SCAN_WINDOW_SECONDS", raising=False)
+    """AUGUR_SCAN_WINDOW_SECONDS unset (or 0) → no filtering → alert created."""
+    monkeypatch.delenv("AUGUR_SCAN_WINDOW_SECONDS", raising=False)
     astate = _astate(tmp_path, monkeypatch)
     # Use a now just after the events so the scan runs normally
     counts = scan_state(astate, now=_EVENT_END)
@@ -143,8 +143,8 @@ def test_scan_state_env_window_unset_no_filtering(tmp_path, monkeypatch):
 
 
 def test_scan_state_env_window_zero_no_filtering(tmp_path, monkeypatch):
-    """FUTURESCOPE_SCAN_WINDOW_SECONDS=0 → disabled → alert created even with far-future now."""
-    monkeypatch.setenv("FUTURESCOPE_SCAN_WINDOW_SECONDS", "0")
+    """AUGUR_SCAN_WINDOW_SECONDS=0 → disabled → alert created even with far-future now."""
+    monkeypatch.setenv("AUGUR_SCAN_WINDOW_SECONDS", "0")
     astate = _astate(tmp_path, monkeypatch)
     counts = scan_state(astate, now=_FAR_FUTURE)
     assert counts["created"] >= 1, f"window=0 → disabled → should create alert, got {counts}"

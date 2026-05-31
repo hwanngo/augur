@@ -1,5 +1,5 @@
-from futurescope.connectors.base import Source, Sink, SinkBase
-from futurescope.engine.scoring import Detection
+from augur.connectors.base import Source, Sink, SinkBase
+from augur.engine.scoring import Detection
 
 
 def _det(sid="SCEN-X", prox=1.0):
@@ -36,8 +36,8 @@ def test_protocols_are_runtime_checkable():
 
 
 import io, json, pytest
-from futurescope.connectors.sources import JsonlSource, DirectorySource, StdinSource
-from futurescope.ingest.jsonl import IngestError
+from augur.connectors.sources import JsonlSource, DirectorySource, StdinSource
+from augur.ingest.jsonl import IngestError
 
 
 def test_jsonl_source_reads_same_as_read_jsonl(tmp_path):
@@ -68,7 +68,7 @@ import json as _json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
-from futurescope.connectors.sinks import StdoutSink, JsonlFileSink, WebhookSink, SlackSink
+from augur.connectors.sinks import StdoutSink, JsonlFileSink, WebhookSink, SlackSink
 
 
 @contextmanager
@@ -118,7 +118,7 @@ def test_slack_sink_posts_text_payload():
     assert received and "text" in received[0] and "SCEN-S" in received[0]["text"]
 
 
-from futurescope.connectors import get_source, get_sink, run_hunt, SOURCES, SINKS
+from augur.connectors import get_source, get_sink, run_hunt, SOURCES, SINKS
 
 
 def test_registry_resolves_and_unknown_raises(tmp_path):
@@ -157,8 +157,8 @@ def test_run_hunt_isolates_failing_sink():
 # New connectors: JiraSink, CortexXsoarSink, HttpSource
 # ---------------------------------------------------------------------------
 
-from futurescope.connectors.sinks import CortexXsoarSink, JiraSink
-from futurescope.connectors.sources import HttpSource
+from augur.connectors.sinks import CortexXsoarSink, JiraSink
+from augur.connectors.sources import HttpSource
 
 
 def _det_critical(sid="SCEN-CRIT"):
@@ -203,7 +203,7 @@ def test_jira_sink_payload_shape():
     fields = received[0]["fields"]
     assert "description" in fields
     assert "labels" in fields
-    assert "futurescope" in fields["labels"]
+    assert "augur" in fields["labels"]
     assert "high" in fields["labels"]   # severity.lower()
 
 
@@ -222,7 +222,7 @@ def test_cortex_xsoar_sink_incident_shape():
         CortexXsoarSink(url).emit(_det("SCEN-XS2"))
     payload = received[0]
     assert "SCEN-XS2" in payload["name"]
-    assert payload["type"] == "FutureScope Detection"
+    assert payload["type"] == "Augur Detection"
     assert "rawJSON" in payload
 
 

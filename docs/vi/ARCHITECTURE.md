@@ -1,6 +1,6 @@
 [English](../en/ARCHITECTURE.md) | **Tiếng Việt**
 
-# FutureScope — Kiến Trúc
+# Augur — Kiến Trúc
 
 Tài liệu này mô tả kiến trúc pipeline đầy đủ, lớp trừu tượng `GraphBackend`, mô hình dữ liệu đồ thị tri thức có thời gian (temporal knowledge graph), các quyết định thiết kế, và điểm nối Phase 2.
 
@@ -10,7 +10,7 @@ Tài liệu liên quan: [ENGINE.vi.md](ENGINE.md) | [DATA_MODEL.vi.md](DATA_MODE
 
 ## Tổng Quan Pipeline
 
-FutureScope là một pipeline đơn chiều. Mỗi giai đoạn là một module độc lập đứng sau một giao diện rõ ràng; không có giai đoạn nào gọi ngược lại giai đoạn trước đó.
+Augur là một pipeline đơn chiều. Mỗi giai đoạn là một module độc lập đứng sau một giao diện rõ ràng; không có giai đoạn nào gọi ngược lại giai đoạn trước đó.
 
 ```
 sample_data/*.jsonl          (hoặc bất kỳ đường dẫn log JSONL nào)
@@ -52,7 +52,7 @@ list[Detection]  (ranked, filtered by min_proximity)
         │
         │  api/app.py  (FastAPI)
         │  GET /api/detections  →  JSON list
-        │  Static files mounted at /  (src/futurescope/web/)
+        │  Static files mounted at /  (src/augur/web/)
         ▼
 Web dashboard  (index.html + app.js, vanilla JS, no build step)
 ```
@@ -105,7 +105,7 @@ Xem [ENGINE.vi.md](ENGINE.md) để biết thuật toán đầy đủ. Tóm tắ
 
 ### `pipeline.py`
 
-- `_select_backend()` kiểm tra biến môi trường `FUTURESCOPE_BACKEND`; trả về `Neo4jBackend` nếu được đặt là `"neo4j"`, ngược lại trả về `NetworkXBackend`.
+- `_select_backend()` kiểm tra biến môi trường `AUGUR_BACKEND`; trả về `Neo4jBackend` nếu được đặt là `"neo4j"`, ngược lại trả về `NetworkXBackend`.
 - `build_backend(paths, topology, backend=None)` tải các sự kiện từ tất cả các đường dẫn, sắp xếp theo timestamp, gọi `build_graph`.
 - `default_topology()` / `default_scenarios()` tải từ `standard_topology.yaml` đóng gói sẵn trong package và thư mục `scenarios/` cấp repo.
 
@@ -113,7 +113,7 @@ Xem [ENGINE.vi.md](ENGINE.md) để biết thuật toán đầy đủ. Tóm tắ
 
 - `create_app(log_paths=None)` xây dựng đồ thị một lần khi khởi động và trả về một ứng dụng FastAPI. Đồ thị không được xây dựng lại theo từng yêu cầu.
 - `_public(d)` loại bỏ bất kỳ khóa nào bắt đầu bằng `_` khỏi kết quả `asdict(Detection)` trước khi trả về JSON.
-- Các tệp tĩnh được gắn kết tại `/` từ `src/futurescope/web/` sử dụng `StaticFiles(html=True)`.
+- Các tệp tĩnh được gắn kết tại `/` từ `src/augur/web/` sử dụng `StaticFiles(html=True)`.
 
 ### `demo.py`
 
@@ -161,9 +161,9 @@ Engine và builder chỉ phụ thuộc vào ABC này. Việc thay thế backend 
 - Các cạnh được lưu trữ dưới dạng các quan hệ được đặt tên (ví dụ: `MATCH (a)-[r:EXHIBITED {ts:$ts}]->(b)`).
 - `host_of` sử dụng duyệt đường dẫn Cypher: `MATCH (p {id:$id})-[:RUNS_ON]->(h:Host)`.
 - `reset()` chạy `MATCH (n) DETACH DELETE n`.
-- Tham số kết nối: `NEO4J_URI` (mặc định `bolt://localhost:7687`), `NEO4J_USER` (mặc định `neo4j`), `NEO4J_PASSWORD` (mặc định `futurescope`).
-- Được kích hoạt bởi `FUTURESCOPE_BACKEND=neo4j`. docker-compose cung cấp Neo4j 5.26 trên cổng 7474/7687.
-- **Không bao giờ được import bởi bộ test mặc định.** Hai integration test trong `tests/test_neo4j_backend.py` được bảo vệ bởi `FUTURESCOPE_NEO4J_TEST=1`.
+- Tham số kết nối: `NEO4J_URI` (mặc định `bolt://localhost:7687`), `NEO4J_USER` (mặc định `neo4j`), `NEO4J_PASSWORD` (mặc định `augur`).
+- Được kích hoạt bởi `AUGUR_BACKEND=neo4j`. docker-compose cung cấp Neo4j 5.26 trên cổng 7474/7687.
+- **Không bao giờ được import bởi bộ test mặc định.** Hai integration test trong `tests/test_neo4j_backend.py` được bảo vệ bởi `AUGUR_NEO4J_TEST=1`.
 
 ---
 

@@ -9,11 +9,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from futurescope.auth.hashing import hash_password
-from futurescope.auth.ratelimit import RateLimiter
-from futurescope.auth.router import attach_auth
-from futurescope.generative.candidates import Candidate
-from futurescope.generative.router import attach_generative
+from augur.auth.hashing import hash_password
+from augur.auth.ratelimit import RateLimiter
+from augur.auth.router import attach_auth
+from augur.generative.candidates import Candidate
+from augur.generative.router import attach_generative
 
 
 # ---------------------------------------------------------------------------
@@ -22,9 +22,9 @@ from futurescope.generative.router import attach_generative
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "g.db"))
-    monkeypatch.setenv("FUTURESCOPE_AI_GENERATOR", "fake")
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "g.db"))
+    monkeypatch.setenv("AUGUR_AI_GENERATOR", "fake")
     app = FastAPI()
     state = attach_auth(app)
     state.users.create_user("admin1", hash_password("password1234"), "admin")

@@ -1,12 +1,12 @@
 from datetime import datetime, timezone
-from futurescope.simulator.config import SimConfig, Injection
-from futurescope.simulator.run import generate_feed
-from futurescope.simulator.profiles import default_profiles
-from futurescope.pipeline import default_scenarios, default_topology
-from futurescope.normalize.registry import normalize_events
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.engine.runner import run_engine
+from augur.simulator.config import SimConfig, Injection
+from augur.simulator.run import generate_feed
+from augur.simulator.profiles import default_profiles
+from augur.pipeline import default_scenarios, default_topology
+from augur.normalize.registry import normalize_events
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.engine.runner import run_engine
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 

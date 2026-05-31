@@ -1,5 +1,5 @@
 import json
-from futurescope.hunt import main
+from augur.hunt import main
 
 
 def test_hunt_cli_writes_jsonl(tmp_path, capsys):

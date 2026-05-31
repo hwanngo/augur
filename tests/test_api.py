@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
-from futurescope.api.app import create_app
-from futurescope.auth.hashing import hash_password
+from augur.api.app import create_app
+from augur.auth.hashing import hash_password
 
 
 @pytest.fixture

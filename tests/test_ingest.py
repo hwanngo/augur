@@ -1,5 +1,5 @@
 import pytest
-from futurescope.ingest.jsonl import read_jsonl, IngestError
+from augur.ingest.jsonl import read_jsonl, IngestError
 
 
 def test_reads_objects_and_skips_blank_lines(tmp_path):

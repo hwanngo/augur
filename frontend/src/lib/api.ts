@@ -1,5 +1,5 @@
 /**
- * FutureScope API wrapper
+ * Augur API wrapper
  * - credentials: 'include' (session cookie)
  * - X-CSRF-Token header on mutations
  * - 401 → clears auth store + redirects to /login

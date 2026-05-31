@@ -1,8 +1,8 @@
 **English** | [Tiếng Việt](../vi/EXPLAINER.md)
 
-# FutureScope — Explained Simply (ELI5)
+# Augur — Explained Simply (ELI5)
 
-A friendly, plain-language tour of what FutureScope does, how it works, and how to add your own attack scenarios. For the deep technical references see [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), and [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
+A friendly, plain-language tour of what Augur does, how it works, and how to add your own attack scenarios. For the deep technical references see [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE.md](ENGINE.md), [DATA_MODEL.md](DATA_MODEL.md), [API.md](API.md), and [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md).
 
 ---
 
@@ -10,7 +10,7 @@ A friendly, plain-language tour of what FutureScope does, how it works, and how 
 
 Imagine a security guard with a **book of "burglar playbooks."** Each playbook says: *"A burglar usually does these 5 things in order — first jiggle the back door, then cut the alarm wire, then open the safe…"*
 
-FutureScope is that guard. It watches your computer activity (logs) and constantly asks: *"Does what's happening right now match any playbook in my book — and how many steps in is the burglar?"*
+Augur is that guard. It watches your computer activity (logs) and constantly asks: *"Does what's happening right now match any playbook in my book — and how many steps in is the burglar?"*
 
 It does **not** scream "ALERT!" at every little noise. It says: *"Hey — 3 of the 5 steps of the 'Steal Passwords' playbook just happened on the HR computer. That's 60% of the way to disaster. Here's the exact query to go check."*
 

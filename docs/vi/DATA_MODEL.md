@@ -1,6 +1,6 @@
 [English](../en/DATA_MODEL.md) | **Tiếng Việt**
 
-# FutureScope — Mô Hình Dữ Liệu
+# Augur — Mô Hình Dữ Liệu
 
 Tài liệu này bao gồm schema sự kiện log thô (JSONL), biểu diễn nội bộ `NormalizedEvent`, các model node và cạnh đồ thị, các zone/asset/criticality của topology, và quy tắc dự phòng host không xác định.
 

@@ -1,6 +1,6 @@
 # tests/test_retention.py
 import pytest
-from futurescope.auth.store import connect, UserStore, SessionStore, AuthEvents
+from augur.auth.store import connect, UserStore, SessionStore, AuthEvents
 
 
 def _conn(tmp_path, name="r.db"):
@@ -78,7 +78,7 @@ def test_prune_auth_events_zero_on_empty(tmp_path):
 
 # ── AlertStore.prune ────────────────────────────────────────────────────────
 
-from futurescope.alerting.store import AlertStore, Alert
+from augur.alerting.store import AlertStore, Alert
 
 
 def _alert(dedup_key, state, updated_at, scenario_id="SCEN-1"):
@@ -121,7 +121,7 @@ def test_alert_prune_removes_resolved_old_alerts(tmp_path):
 
 
 def test_alert_prune_also_deletes_alert_events(tmp_path):
-    from futurescope.alerting.store import AlertEvent
+    from augur.alerting.store import AlertEvent
     conn = _conn(tmp_path)
     s = AlertStore(conn)
     aid = s.create(_alert("k1", "resolved", "2025-01-01T00:00:00+00:00"))
@@ -159,7 +159,7 @@ def test_alert_prune_zero_when_no_eligible(tmp_path):
 
 # ── CandidateStore.prune ────────────────────────────────────────────────────
 
-from futurescope.generative.candidates import CandidateStore, Candidate
+from augur.generative.candidates import CandidateStore, Candidate
 
 
 def _candidate(status, created_at):
@@ -244,7 +244,7 @@ def test_maintenance_prune_smoke(tmp_path):
     """maintenance.main(['prune','--days','30','--db', path]) prints a pruned: line."""
     db_path = str(tmp_path / "maint.db")
     result = subprocess.run(
-        [sys.executable, "-m", "futurescope.maintenance", "prune", "--days", "30", "--db", db_path],
+        [sys.executable, "-m", "augur.maintenance", "prune", "--days", "30", "--db", db_path],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr

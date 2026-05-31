@@ -1,4 +1,4 @@
-module futurescope/collector
+module augur/collector
 
 go 1.26.3
 

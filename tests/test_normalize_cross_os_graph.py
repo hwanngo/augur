@@ -1,7 +1,7 @@
-from futurescope.normalize.registry import normalize_events
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.pipeline import default_topology
+from augur.normalize.registry import normalize_events
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.pipeline import default_topology
 
 
 def test_mixed_os_batch_builds_process_and_file_nodes():

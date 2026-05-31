@@ -5,7 +5,7 @@
 
 ## Context
 
-FutureScope's engine, ingestion, normalization, graph build, and API are written in
+Augur's engine, ingestion, normalization, graph build, and API are written in
 Python. The question was raised whether a "more modern" or better-fitting language
 (Go, Rust, TypeScript) should be used instead.
 

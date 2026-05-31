@@ -1,6 +1,6 @@
 import pytest
-from futurescope.pipeline import default_scenarios
-from futurescope.metrics.coverage import TACTIC_NAMES, mitre_coverage
+from augur.pipeline import default_scenarios
+from augur.metrics.coverage import TACTIC_NAMES, mitre_coverage
 
 
 def test_tactic_names_has_14_entries():

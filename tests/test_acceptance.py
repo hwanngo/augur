@@ -1,6 +1,6 @@
 import pytest
-from futurescope.engine.runner import run_engine
-from futurescope.pipeline import build_backend, default_topology, default_scenarios
+from augur.engine.runner import run_engine
+from augur.pipeline import build_backend, default_topology, default_scenarios
 
 SCN = default_scenarios()
 TOPO = default_topology()

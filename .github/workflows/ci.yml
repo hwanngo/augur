@@ -26,7 +26,7 @@ jobs:
         run: uv run pytest -q
 
       - name: Engine smoke test
-        run: uv run python -m futurescope.demo --no-serve
+        run: uv run python -m augur.demo --no-serve
 
   frontend:
     name: Frontend (Node 22, pnpm)

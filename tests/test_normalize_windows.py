@@ -1,6 +1,6 @@
 import pytest
-from futurescope.normalize.windows_sysmon import normalize
-from futurescope.normalize.model import NormalizedEvent
+from augur.normalize.windows_sysmon import normalize
+from augur.normalize.model import NormalizedEvent
 
 
 def test_process_create():

@@ -1,5 +1,5 @@
-from futurescope.auth.store import connect
-from futurescope.generative.candidates import CandidateStore, Candidate
+from augur.auth.store import connect
+from augur.generative.candidates import CandidateStore, Candidate
 
 
 def test_candidate_lifecycle(tmp_path):

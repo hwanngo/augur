@@ -2,15 +2,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from futurescope.auth.router import attach_auth
-from futurescope.auth.hashing import hash_password
-from futurescope.alerting.router import attach_alerting
+from augur.auth.router import attach_auth
+from augur.auth.hashing import hash_password
+from augur.alerting.router import attach_alerting
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "g.db"))
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "g.db"))
     app = FastAPI()
     state = attach_auth(app)
     state.users.create_user("admin1", hash_password("password1234"), "admin")

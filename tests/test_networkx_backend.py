@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.models import HostNode, ProcessNode, FileNode
-from futurescope.enums import Zone, Criticality
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.models import HostNode, ProcessNode, FileNode
+from augur.enums import Zone, Criticality
 
 T = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc)
 

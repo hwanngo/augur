@@ -1,4 +1,4 @@
-from futurescope.normalize.model import NormalizedEvent, _ext
+from augur.normalize.model import NormalizedEvent, _ext
 
 
 def test_normalized_event_new_optional_fields_default_none():

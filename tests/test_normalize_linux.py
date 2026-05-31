@@ -1,4 +1,4 @@
-from futurescope.normalize.linux_auditd import normalize
+from augur.normalize.linux_auditd import normalize
 
 
 def test_execve_to_process_create():

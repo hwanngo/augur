@@ -10,16 +10,16 @@ test:
 
 # Headless: clean proof on the small 2-attack sample (great for CI / a quick look).
 engine:
-	uv run python -m futurescope.demo --no-serve
+	uv run python -m augur.demo --no-serve
 
 # Dashboard: serve the realistic ~2k-event "enterprise day" corpus (~20+ detections,
 # 11 at 100%) so the console looks like a real SOC feed. Open http://127.0.0.1:8000
 demo:
-	uv run python -m futurescope.demo --logs sample_data/corpus/enterprise_day.jsonl
+	uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
 
 # Dashboard on the minimal 2-attack sample instead (crisp, easy to read).
 demo-min:
-	uv run python -m futurescope.demo
+	uv run python -m augur.demo
 
 # ── Frontend ─────────────────────────────────────────────────────────────────
 # Start the Vite dev server (proxies /api to localhost:8000).
@@ -48,15 +48,15 @@ grpc-demo:
 # Run ONLY Neo4j in Docker, with the engine/demo running locally against it.
 neo4j-local:
 	docker compose up -d neo4j
-	FUTURESCOPE_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m futurescope.demo
+	AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo
 
 clean:
 	rm -rf .pytest_cache **/__pycache__ src/*.egg-info
 
-# Run a hunt: corpus -> engine -> stdout + out/detections.jsonl (see src/futurescope/connectors)
+# Run a hunt: corpus -> engine -> stdout + out/detections.jsonl (see src/augur/connectors)
 hunt:
 	mkdir -p out
-	uv run python -m futurescope.hunt \
+	uv run python -m augur.hunt \
 	  --source jsonl --source-arg path=sample_data/corpus/enterprise_day.jsonl \
 	  --sink stdout --sink jsonl --sink-arg jsonl:path=out/detections.jsonl \
 	  --min-proximity 0.9

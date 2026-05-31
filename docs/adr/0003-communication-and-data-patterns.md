@@ -42,7 +42,7 @@ time (not built now):
 
 ```
 # CloudEvents envelope over the bus (one normalized event)
-{ "specversion": "1.0", "type": "futurescope.event.normalized",
+{ "specversion": "1.0", "type": "augur.event.normalized",
   "source": "collector/sysmon", "id": "...", "time": "2026-05-28T09:14:22Z",
   "data": { /* ECS-style NormalizedEvent */ } }
 

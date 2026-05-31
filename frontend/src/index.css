@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── FutureScope dark design tokens ─────────────────────────────────────── */
+/* ── Augur dark design tokens ─────────────────────────────────────── */
 :root {
   --bg: #0d1117;
   --panel: #161b22;

@@ -1,4 +1,4 @@
-from futurescope.scenarios.loader import load_scenarios
+from augur.scenarios.loader import load_scenarios
 
 SCENARIOS_DIR = "scenarios"
 

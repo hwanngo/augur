@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
-from futurescope.simulator.intents import EventIntent
-from futurescope.simulator.emitters import emit
-from futurescope.normalize.registry import normalize_event
+from augur.simulator.intents import EventIntent
+from augur.simulator.emitters import emit
+from augur.normalize.registry import normalize_event
 
 T = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 

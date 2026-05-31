@@ -1,8 +1,8 @@
 import pytest
 from datetime import datetime, timezone
-from futurescope.simulator.config import SimConfig
-from futurescope.simulator.baseline import generate_baseline
-from futurescope.simulator.profiles import default_profiles
+from augur.simulator.config import SimConfig
+from augur.simulator.baseline import generate_baseline
+from augur.simulator.profiles import default_profiles
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 

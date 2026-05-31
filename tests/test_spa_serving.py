@@ -5,7 +5,7 @@ serves /api/health regardless, and handles deep-link paths like /users.
 import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
-from futurescope.api.app import create_app, _FRONTEND_DIST
+from augur.api.app import create_app, _FRONTEND_DIST
 
 
 @pytest.fixture()
@@ -15,14 +15,14 @@ def spa_dist(tmp_path, monkeypatch):
     dist.mkdir()
     (dist / "index.html").write_text(
         "<!doctype html><html><body><div id='root'></div>"
-        "<title>FutureScope React SPA</title></body></html>"
+        "<title>Augur React SPA</title></body></html>"
     )
     assets = dist / "assets"
     assets.mkdir()
     (assets / "main.js").write_text("// stub js")
 
     # Patch the module-level constant so create_app picks up our stub dist
-    import futurescope.api.app as app_module
+    import augur.api.app as app_module
     monkeypatch.setattr(app_module, "_FRONTEND_DIST", dist)
     # Also clear the legacy web dir so it doesn't interfere
     monkeypatch.setattr(app_module, "_WEB_LEGACY", tmp_path / "nonexistent_web")
@@ -42,7 +42,7 @@ def test_get_root_returns_spa_index(spa_dist):
     client = _client(spa_dist)
     r = client.get("/")
     assert r.status_code == 200
-    assert "FutureScope React SPA" in r.text
+    assert "Augur React SPA" in r.text
 
 
 def test_get_deep_link_returns_spa_index(spa_dist):
@@ -50,7 +50,7 @@ def test_get_deep_link_returns_spa_index(spa_dist):
     client = _client(spa_dist)
     r = client.get("/users")
     assert r.status_code == 200
-    assert "FutureScope React SPA" in r.text
+    assert "Augur React SPA" in r.text
 
 
 def test_get_dashboard_deep_link_returns_spa(spa_dist):
@@ -58,7 +58,7 @@ def test_get_dashboard_deep_link_returns_spa(spa_dist):
     client = _client(spa_dist)
     r = client.get("/dashboard")
     assert r.status_code == 200
-    assert "FutureScope React SPA" in r.text
+    assert "Augur React SPA" in r.text
 
 
 def test_api_health_still_200(spa_dist):

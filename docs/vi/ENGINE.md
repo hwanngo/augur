@@ -1,6 +1,6 @@
 [English](../en/ENGINE.md) | **Tiếng Việt**
 
-# FutureScope — Engine Khớp và Chấm Điểm
+# Augur — Engine Khớp và Chấm Điểm
 
 Tài liệu này đi sâu vào `engine/criteria.py`, `engine/matcher.py`, và `engine/scoring.py`. Nội dung bao gồm khái niệm phần tử được khớp, tất cả các toán tử tiêu chí, thuật toán tiền tố hợp lệ dài nhất từng bước, các bảo đảm tính xác định, công thức proximity kèm ví dụ minh họa, quy tắc xếp hạng, và dấu vết khớp true-positive của SCEN-2026-001.
 

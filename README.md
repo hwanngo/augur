@@ -1,4 +1,4 @@
-# 🛰️ FutureScope
+# 🛰️ Augur
 
 **Proactive Threat Hunting & Risk Validation** — a deterministic, AI-free (Phase 1) platform that answers one question:
 
@@ -28,7 +28,7 @@ AI session guidance for this repo lives in [CLAUDE.md](CLAUDE.md).
 
 ---
 
-## 🎯 What actually makes FutureScope different
+## 🎯 What actually makes Augur different
 
 The differentiator is small and specific: a **deterministic, longest-valid-prefix proximity engine**. Given
 a temporal knowledge graph of activity and a library of ordered attack scenarios, it answers *"how much of
@@ -72,17 +72,17 @@ make demo      # serve dashboard on the realistic ~2k-event corpus → ~23 detec
 Requires **Docker** with Compose v2.
 
 ```bash
-cp .env.example .env     # fill in FUTURESCOPE_SECRET_KEY + FUTURESCOPE_ADMIN_PASSWORD
+cp .env.example .env     # fill in AUGUR_SECRET_KEY + AUGUR_ADMIN_PASSWORD
 make up    # build image + start FastAPI app and Neo4j (detached)
 make down  # stop containers (named volumes persist — users/data survive restarts)
 ```
 
 - App + dashboard: **http://localhost:8000** (log in with the admin from your `.env`)
-- Neo4j browser: **http://localhost:7474** (login: `neo4j` / `futurescope`)
+- Neo4j browser: **http://localhost:7474** (login: `neo4j` / `augur`)
 
 This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, Neo4j backend, **auth on**) and a persistent Neo4j 5.26 instance — all with named volumes. The auth **sqlite** store lives on the `fs_data` volume (users/sessions/audit survive restarts). `make demo` and `make test` remain infra-free on the NetworkX backend — no Docker required.
 
-**Production:** the app **fails closed** without `FUTURESCOPE_SECRET_KEY`, and ships **no default admin password** (first admin = `FUTURESCOPE_ADMIN_USER`/`_PASSWORD`, created once). Put a **TLS-terminating reverse proxy** in front and set `FUTURESCOPE_COOKIE_SECURE=true` so session cookies are HTTPS-only. (You can also manage users on the box with `python -m futurescope.useradmin add|set-password|set-role|disable|list`.)
+**Production:** the app **fails closed** without `AUGUR_SECRET_KEY`, and ships **no default admin password** (first admin = `AUGUR_ADMIN_USER`/`_PASSWORD`, created once). Put a **TLS-terminating reverse proxy** in front and set `AUGUR_COOKIE_SECURE=true` so session cookies are HTTPS-only. (You can also manage users on the box with `python -m augur.useradmin add|set-password|set-role|disable|list`.)
 
 `make engine` proves the system end-to-end on seeded data:
 
@@ -111,15 +111,15 @@ This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, N
 - **Alerting subsystem** — deduplicated, banded, lifecycle-tracked alerts; notify-over-Sinks; a read-only SOC inbox (badge + toast); an autonomous background monitor.
 - **Multi-OS log simulator** — deterministic Windows/Linux/macOS feeds + attack injection, pluggable into the detector (a PoC stand-in for real telemetry).
 - **React SOC console** (Vite + TS, en/vi i18n) served by FastAPI.
-- **Eval/metrics harness** — MITRE coverage, false-positive rate, and per-scenario detectability (`python -m futurescope.metrics`).
+- **Eval/metrics harness** — MITRE coverage, false-positive rate, and per-scenario detectability (`python -m augur.metrics`).
 
 See the [threat model](docs/en/THREAT_MODEL.md) for the platform's own security surfaces.
 
 ## 📂 Layout
 
 ```
-futurescope/
-├── src/futurescope/   # engine · ingest · normalize (multi-OS) · graph · scenarios · topology
+augur/
+├── src/augur/   # engine · ingest · normalize (multi-OS) · graph · scenarios · topology
 │                      # + connectors · auth · api · generative · alerting · simulator · metrics
 ├── scenarios/         # 106 *.yaml attack scenarios across ATT&CK category subfolders (+ cross_os/)
 ├── sample_data/       # per-scenario TP/partial fixtures + enterprise_day.jsonl corpus

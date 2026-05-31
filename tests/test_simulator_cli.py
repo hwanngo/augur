@@ -1,4 +1,4 @@
-from futurescope.simulator.__main__ import main
+from augur.simulator.__main__ import main
 
 
 def test_batch_writes_a_feed_file(tmp_path, capsys):

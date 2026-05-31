@@ -1,6 +1,6 @@
 import pytest
-from futurescope.pipeline import default_scenarios, default_topology
-from futurescope.metrics.detectability import detectability
+from augur.pipeline import default_scenarios, default_topology
+from augur.metrics.detectability import detectability
 
 
 def test_detectability_structure():

@@ -4,7 +4,7 @@
 // 	protoc        v6.31.1
 // source: fsrpc/v1/detector.proto
 
-// FutureScope detection-engine RPC contract (ADR-0003: gRPC for internal request/response).
+// Augur detection-engine RPC contract (ADR-0003: gRPC for internal request/response).
 // A polyglot boundary: a Go collector streams raw log events to the Python engine and
 // receives ranked detections back.
 
@@ -285,7 +285,7 @@ const file_fsrpc_v1_detector_proto_rawDesc = "" +
 	"detections\x18\x01 \x03(\v2\x13.fsrpc.v1.DetectionR\n" +
 	"detections2J\n" +
 	"\bDetector\x12>\n" +
-	"\aAnalyze\x12\x18.fsrpc.v1.AnalyzeRequest\x1a\x19.fsrpc.v1.AnalyzeResponseB+Z)futurescope/collector/gen/fsrpcv1;fsrpcv1b\x06proto3"
+	"\aAnalyze\x12\x18.fsrpc.v1.AnalyzeRequest\x1a\x19.fsrpc.v1.AnalyzeResponseB+Z)augur/collector/gen/fsrpcv1;fsrpcv1b\x06proto3"
 
 var (
 	file_fsrpc_v1_detector_proto_rawDescOnce sync.Once

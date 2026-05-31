@@ -7,8 +7,8 @@ the generated scenario library and its sample data provably consistent.
 import pathlib
 import pytest
 
-from futurescope.pipeline import build_backend, default_topology, default_scenarios
-from futurescope.engine.runner import run_engine
+from augur.pipeline import build_backend, default_topology, default_scenarios
+from augur.engine.runner import run_engine
 
 TP_FILES = sorted(pathlib.Path("sample_data").rglob("*_tp.jsonl"))
 _SCN = {s.scenario_id: s for s in default_scenarios()}

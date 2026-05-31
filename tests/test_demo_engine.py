@@ -1,4 +1,4 @@
-from futurescope.demo import run_headless
+from augur.demo import run_headless
 
 
 def test_run_headless_prints_and_returns_detections(capsys):

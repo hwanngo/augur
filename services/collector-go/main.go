@@ -1,4 +1,4 @@
-// FutureScope log collector (Go) — the first extracted microservice (ADR-0002 order #1).
+// Augur log collector (Go) — the first extracted microservice (ADR-0002 order #1).
 //
 // Reads a JSONL log file, ships the events to the Python detection-engine over gRPC
 // (ADR-0003), and prints the ranked detections it gets back. This is the polyglot seam:
@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"time"
 
-	pb "futurescope/collector/gen/fsrpcv1"
+	pb "augur/collector/gen/fsrpcv1"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"

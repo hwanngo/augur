@@ -1,7 +1,7 @@
 import yaml
-from futurescope.generative.fake import FakeScenarioGenerator, SAMPLE_VALID_YAML, SAMPLE_INVALID_YAML
-from futurescope.generative.base import GenerationRequest
-from futurescope.scenarios.schema import Scenario
+from augur.generative.fake import FakeScenarioGenerator, SAMPLE_VALID_YAML, SAMPLE_INVALID_YAML
+from augur.generative.base import GenerationRequest
+from augur.scenarios.schema import Scenario
 
 
 def test_fake_returns_n_valid_yaml():

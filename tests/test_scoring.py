@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
-from futurescope.engine.scoring import build_detection, rank, Detection
-from futurescope.engine.matcher import Candidate
-from futurescope.graph.models import HostNode
-from futurescope.enums import Zone, Criticality
-from futurescope.scenarios.loader import load_scenarios
+from augur.engine.scoring import build_detection, rank, Detection
+from augur.engine.matcher import Candidate
+from augur.graph.models import HostNode
+from augur.enums import Zone, Criticality
+from augur.scenarios.loader import load_scenarios
 
 SCN = {s.scenario_id: s for s in load_scenarios("scenarios")}
 H = HostNode(id="hr", hostname="HR_User_PC", ip="1", os="o", zone=Zone.User_Endpoint, criticality=Criticality.MEDIUM)

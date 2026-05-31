@@ -1,5 +1,5 @@
 import pytest
-from futurescope.normalize.registry import normalize_event, normalize_events, REGISTRY
+from augur.normalize.registry import normalize_event, normalize_events, REGISTRY
 
 
 def test_absent_source_type_uses_windows_path():

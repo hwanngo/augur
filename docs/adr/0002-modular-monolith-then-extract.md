@@ -5,7 +5,7 @@
 
 ## Context
 
-FutureScope is an integration product: the brief requires pulling logs from SIEM / EDR /
+Augur is an integration product: the brief requires pulling logs from SIEM / EDR /
 Firewall (inbound) and pushing hunting queries to the SOC / SOAR (outbound). That raises
 the question of a microservices architecture where components interact with each other and
 with external systems.

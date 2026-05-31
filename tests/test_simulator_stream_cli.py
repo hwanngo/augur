@@ -1,5 +1,5 @@
 import glob
-from futurescope.simulator.__main__ import main
+from augur.simulator.__main__ import main
 
 
 def test_stream_cli_writes_batches_to_dir(tmp_path):

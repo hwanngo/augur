@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
-from futurescope.engine.runner import run_engine
-from futurescope.pipeline import build_backend, default_topology, default_scenarios
+from augur.engine.runner import run_engine
+from augur.pipeline import build_backend, default_topology, default_scenarios
 from tests.test_matcher import _full_lsass_chain  # reuse helper
 
 

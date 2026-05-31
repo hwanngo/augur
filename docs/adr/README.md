@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-This directory records the significant architecture decisions for FutureScope using
+This directory records the significant architecture decisions for Augur using
 [Michael Nygard's ADR format](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html)
 (Title / Status / Context / Decision / Consequences).
 

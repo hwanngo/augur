@@ -1,4 +1,4 @@
-from futurescope.simulator.__main__ import main
+from augur.simulator.__main__ import main
 
 
 def test_batch_with_yaml_config_injection(tmp_path):

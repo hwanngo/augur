@@ -1,6 +1,6 @@
 **English** | [Tiếng Việt](../vi/ENGINE.md)
 
-# FutureScope — Matching and Scoring Engine
+# Augur — Matching and Scoring Engine
 
 This document is a deep dive into `engine/criteria.py`, `engine/matcher.py`, and `engine/scoring.py`. It covers the matched-element concept, all criterion operators, the longest-valid-prefix algorithm step-by-step, determinism guarantees, the proximity formula with a worked example, the ranking rule, and a trace of the SCEN-2026-001 true-positive match.
 

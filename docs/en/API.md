@@ -1,10 +1,10 @@
 **English** | [Tiếng Việt](../vi/API.md)
 
-# FutureScope — REST API Reference
+# Augur — REST API Reference
 
-The FutureScope API is a FastAPI application defined in `src/futurescope/api/app.py`. It listens on port **8000** (default) at `http://127.0.0.1:8000` when started by `make demo` or `uvicorn`.
+The Augur API is a FastAPI application defined in `src/augur/api/app.py`. It listens on port **8000** (default) at `http://127.0.0.1:8000` when started by `make demo` or `uvicorn`.
 
-The static dashboard (`src/futurescope/web/`) is served at `/` by a `StaticFiles` mount with `html=True`.
+The static dashboard (`src/augur/web/`) is served at `/` by a `StaticFiles` mount with `html=True`.
 
 Related: [ARCHITECTURE.md](ARCHITECTURE.md) | [ENGINE.md](ENGINE.md)
 
@@ -264,7 +264,7 @@ curl http://127.0.0.1:8000/api/topology
 
 ## Static Dashboard
 
-The vanilla-JS dashboard is served from `src/futurescope/web/` via FastAPI's `StaticFiles(html=True)` mount at `/`. Navigating to `http://127.0.0.1:8000` loads `index.html`, which loads `app.js`.
+The vanilla-JS dashboard is served from `src/augur/web/` via FastAPI's `StaticFiles(html=True)` mount at `/`. Navigating to `http://127.0.0.1:8000` loads `index.html`, which loads `app.js`.
 
 `app.js` fetches `/api/detections?min_proximity=<slider_value>` on load and whenever the min-proximity slider changes. Each detection is rendered as a card with:
 
@@ -281,14 +281,14 @@ No build step, no bundler, no node_modules required.
 
 `create_app(log_paths=None)` in `api/app.py`:
 
-- If `log_paths` is not supplied, it reads the `FUTURESCOPE_LOGS` environment variable, falling back to `"sample_data/acceptance/demo.jsonl"`.
+- If `log_paths` is not supplied, it reads the `AUGUR_LOGS` environment variable, falling back to `"sample_data/acceptance/demo.jsonl"`.
 - The graph is built once at startup (`build_backend(log_paths, topology)`). Subsequent `/api/detections` calls re-run the engine against the same graph.
-- To load different log files, restart the server with `--logs` on the CLI or set `FUTURESCOPE_LOGS`.
+- To load different log files, restart the server with `--logs` on the CLI or set `AUGUR_LOGS`.
 
 **Example: load a custom log file**
 
 ```bash
-uv run python -m futurescope.demo --logs /path/to/my_logs.jsonl
+uv run python -m augur.demo --logs /path/to/my_logs.jsonl
 # or headless:
-uv run python -m futurescope.demo --logs /path/to/my_logs.jsonl --no-serve
+uv run python -m augur.demo --logs /path/to/my_logs.jsonl --no-serve
 ```

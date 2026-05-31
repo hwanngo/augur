@@ -1,8 +1,8 @@
 [English](../en/SCENARIO_FORMAT.md) | **Tiếng Việt**
 
-# Định dạng kịch bản FutureScope
+# Định dạng kịch bản Augur
 
-Kịch bản là các tệp YAML nằm trong thư mục `scenarios/`. Mỗi tệp được nạp và xác thực theo một model pydantic nghiêm ngặt (`src/futurescope/scenarios/schema.py`). Tài liệu này là tài liệu tham khảo có thẩm quyền để viết và mở rộng thư viện kịch bản.
+Kịch bản là các tệp YAML nằm trong thư mục `scenarios/`. Mỗi tệp được nạp và xác thực theo một model pydantic nghiêm ngặt (`src/augur/scenarios/schema.py`). Tài liệu này là tài liệu tham khảo có thẩm quyền để viết và mở rộng thư viện kịch bản.
 
 > **Kịch bản so với dữ liệu:** một *kịch bản* là **mẫu bạn săn tìm** (quy tắc — các bước, thời gian, thứ tự, zone), không phải sự kiện thực. Các sự kiện được so khớp với kịch bản chính là nhật ký của bạn (hoặc các fixture `sample_data/*.jsonl`, vốn theo [schema dữ liệu](DATA_MODEL.md)). Để xem giải thích dễ hiểu về sự khác biệt, hãy xem [EXPLAINER.md](EXPLAINER.md).
 

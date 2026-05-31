@@ -1,11 +1,11 @@
 syntax = "proto3";
 
-// FutureScope detection-engine RPC contract (ADR-0003: gRPC for internal request/response).
+// Augur detection-engine RPC contract (ADR-0003: gRPC for internal request/response).
 // A polyglot boundary: a Go collector streams raw log events to the Python engine and
 // receives ranked detections back.
 package fsrpc.v1;
 
-option go_package = "futurescope/collector/gen/fsrpcv1;fsrpcv1";
+option go_package = "augur/collector/gen/fsrpcv1;fsrpcv1";
 
 // A single raw log event, carried as its JSON-object string (one JSONL line).
 // Using an opaque JSON payload keeps the wire contract stable while the ECS event schema

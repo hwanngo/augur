@@ -1,14 +1,14 @@
 from datetime import datetime, timezone
-from futurescope.simulator.config import SimConfig, Injection
-from futurescope.simulator.run import generate_feed
-from futurescope.simulator.stream import stream_feed
-from futurescope.simulator.profiles import default_profiles
-from futurescope.pipeline import default_scenarios, default_topology
-from futurescope.connectors import DirectorySource
-from futurescope.alerting.scan import run_scan
-from futurescope.alerting.store import AlertStore
-from futurescope.alerting.config import AlertConfig
-from futurescope.auth.store import connect
+from augur.simulator.config import SimConfig, Injection
+from augur.simulator.run import generate_feed
+from augur.simulator.stream import stream_feed
+from augur.simulator.profiles import default_profiles
+from augur.pipeline import default_scenarios, default_topology
+from augur.connectors import DirectorySource
+from augur.alerting.scan import run_scan
+from augur.alerting.store import AlertStore
+from augur.alerting.config import AlertConfig
+from augur.auth.store import connect
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)

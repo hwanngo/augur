@@ -1,5 +1,5 @@
-from futurescope.generative.prompt import build_system_prompt, build_user_prompt
-from futurescope.generative.base import GenerationRequest
+from augur.generative.prompt import build_system_prompt, build_user_prompt
+from augur.generative.base import GenerationRequest
 
 
 def test_system_prompt_contains_required_elements():

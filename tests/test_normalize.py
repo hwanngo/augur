@@ -1,5 +1,5 @@
 from datetime import timezone
-from futurescope.normalize.ecs import normalize_event, NormalizedEvent
+from augur.normalize.ecs import normalize_event, NormalizedEvent
 
 
 def test_normalize_process_create():

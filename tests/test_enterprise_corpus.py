@@ -1,8 +1,8 @@
 """The big 'enterprise day' corpus must surface every planted attack at 100%,
 ranked above the partial/benign noise. Guards against regressions in realistic,
 high-volume conditions (sample_data/corpus/enterprise_day.jsonl ~ 2k events)."""
-from futurescope.pipeline import build_backend, default_topology, default_scenarios
-from futurescope.engine.runner import run_engine
+from augur.pipeline import build_backend, default_topology, default_scenarios
+from augur.engine.runner import run_engine
 
 CORPUS = "sample_data/corpus/enterprise_day.jsonl"
 PLANTED = {

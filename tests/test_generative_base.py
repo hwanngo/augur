@@ -1,5 +1,5 @@
-from futurescope.generative.base import GenerationRequest, ScenarioGenerator
-from futurescope.generative.config import load_ai_config
+from augur.generative.base import GenerationRequest, ScenarioGenerator
+from augur.generative.config import load_ai_config
 
 
 def test_generation_request_defaults():
@@ -8,7 +8,7 @@ def test_generation_request_defaults():
 
 
 def test_config_defaults(monkeypatch):
-    monkeypatch.delenv("FUTURESCOPE_AI_MODEL", raising=False)
-    monkeypatch.delenv("FUTURESCOPE_AI_GENERATOR", raising=False)
+    monkeypatch.delenv("AUGUR_AI_MODEL", raising=False)
+    monkeypatch.delenv("AUGUR_AI_GENERATOR", raising=False)
     c = load_ai_config()
     assert c.model == "claude-opus-4-8" and c.generator == "fake" and c.max_n == 10

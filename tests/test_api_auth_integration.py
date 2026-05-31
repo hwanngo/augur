@@ -1,14 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
-from futurescope.api.app import create_app
+from augur.api.app import create_app
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "i.db"))
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "i.db"))
     app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
-    from futurescope.auth.hashing import hash_password
+    from augur.auth.hashing import hash_password
     st = app.state.auth
     st.users.create_user("viewer1", hash_password("password1234"), "viewer")
     return TestClient(app)

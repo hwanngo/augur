@@ -1,12 +1,12 @@
 from datetime import datetime, timezone, timedelta
-from futurescope.engine.matcher import match_scenario, Candidate
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.normalize.ecs import normalize_events
-from futurescope.topology.network import load_topology
-from futurescope.scenarios.loader import load_scenario, load_scenarios
+from augur.engine.matcher import match_scenario, Candidate
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.normalize.ecs import normalize_events
+from augur.topology.network import load_topology
+from augur.scenarios.loader import load_scenario, load_scenarios
 
-TOPO = load_topology("src/futurescope/topology/standard_topology.yaml")
+TOPO = load_topology("src/augur/topology/standard_topology.yaml")
 SCN = {s.scenario_id: s for s in load_scenarios("scenarios")}
 
 

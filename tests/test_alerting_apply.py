@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from dataclasses import replace
-from futurescope.auth.store import connect
-from futurescope.alerting.store import AlertStore, apply_evaluation
-from futurescope.alerting.evaluator import evaluate
-from futurescope.alerting.config import AlertConfig
-from futurescope.engine.scoring import Detection
+from augur.auth.store import connect
+from augur.alerting.store import AlertStore, apply_evaluation
+from augur.alerting.evaluator import evaluate
+from augur.alerting.config import AlertConfig
+from augur.engine.scoring import Detection
 
 CFG = AlertConfig(min_proximity=0.6, auto_resolve_cycles=0)
 T0 = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)

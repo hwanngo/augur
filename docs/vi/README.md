@@ -1,10 +1,10 @@
 [English](../en/README.md) | **Tiếng Việt**
 
-# FutureScope
+# Augur
 
 **Nền tảng săn tìm mối đe dọa chủ động và kiểm chứng rủi ro, hoàn toàn tất định, không dùng AI.**
 
-FutureScope trả lời một câu hỏi duy nhất theo cách tất định và không cần bất kỳ LLM nào: *"Liệu kịch bản thảm họa này có đang âm thầm diễn ra bên trong tổ chức của tôi hay không — và nếu có, thì chính xác đó là kịch bản nào?"* Hệ thống nhận vào nhật ký endpoint thô (JSON Lines), chuẩn hóa chúng theo lược đồ kiểu ECS, và chiếu lên đồ thị tri thức thời gian được bổ sung bởi tô-pô mạng chuẩn. Một thư viện các kịch bản tấn công được định nghĩa sẵn sau đó được đối chiếu với đồ thị bằng thuật toán longest-valid-prefix subsequence, đảm bảo cả ràng buộc cửa sổ thời gian lẫn ràng buộc không gian (host-zone). Mỗi kết quả khớp tạo ra một phát hiện được xếp hạng với điểm proximity, dấu vết từng bước, và các câu truy vấn săn tìm KQL/Sigma sẵn sàng sao chép — được hiển thị qua endpoint JSON FastAPI và dashboard viết bằng vanilla-JS.
+Augur trả lời một câu hỏi duy nhất theo cách tất định và không cần bất kỳ LLM nào: *"Liệu kịch bản thảm họa này có đang âm thầm diễn ra bên trong tổ chức của tôi hay không — và nếu có, thì chính xác đó là kịch bản nào?"* Hệ thống nhận vào nhật ký endpoint thô (JSON Lines), chuẩn hóa chúng theo lược đồ kiểu ECS, và chiếu lên đồ thị tri thức thời gian được bổ sung bởi tô-pô mạng chuẩn. Một thư viện các kịch bản tấn công được định nghĩa sẵn sau đó được đối chiếu với đồ thị bằng thuật toán longest-valid-prefix subsequence, đảm bảo cả ràng buộc cửa sổ thời gian lẫn ràng buộc không gian (host-zone). Mỗi kết quả khớp tạo ra một phát hiện được xếp hạng với điểm proximity, dấu vết từng bước, và các câu truy vấn săn tìm KQL/Sigma sẵn sàng sao chép — được hiển thị qua endpoint JSON FastAPI và dashboard viết bằng vanilla-JS.
 
 Không có lời gọi LLM, không có mô hình xác suất, không có hộp đen suy luận. Mọi kết quả đều hoàn toàn có thể tái tạo và giải thích được khi cung cấp cùng một tệp nhật ký và tệp kịch bản.
 
@@ -14,9 +14,9 @@ Không có lời gọi LLM, không có mô hình xác suất, không có hộp �
 
 Các đội SOC ngày nay đối mặt với hai vấn đề cộng hưởng nhau. Vấn đề thứ nhất là **mệt mỏi cảnh báo**: các công cụ phát hiện thông thường được tối ưu để tạo ra càng nhiều tín hiệu càng tốt, vùi lấp các nhà phân tích trong tiếng ồn và hướng sự chú ý của họ gần như hoàn toàn vào "quá khứ gần" — phân loại sự kiện của hôm qua thay vì săn mối đe dọa của ngày mai. Vấn đề thứ hai là sự vắng mặt của **lăng kính kiểm chứng kill-chain**: ngay cả khi các sự kiện đáng ngờ xuất hiện, cũng không có cơ chế để tự động hỏi liệu những sự kiện đó có phải là bước đầu của một *kịch bản thảm họa cụ thể, có tên gọi* đang diễn ra hay không.
 
-FutureScope được xây dựng để giải quyết cả hai vấn đề cùng một lúc. Triết lý cốt lõi của nó hoàn toàn bác bỏ mô hình tối đa hóa cảnh báo. Thay vì hỏi "sự kiện này có trông đáng ngờ không?", nó hỏi "liệu mẫu kill-chain X có đang tiến triển bên trong mạng này không, và kẻ tấn công đã đi được bao xa?". Mỗi phát hiện đều gắn với một kịch bản có tên, do con người viết; mỗi điểm proximity là thước đo trực tiếp về số bước kill-chain có thứ tự đã được quan sát; mỗi kết quả đều đi kèm các bước khớp chính xác, trên host nào, tại dấu thời gian nào, và bằng chứng nào vẫn còn thiếu.
+Augur được xây dựng để giải quyết cả hai vấn đề cùng một lúc. Triết lý cốt lõi của nó hoàn toàn bác bỏ mô hình tối đa hóa cảnh báo. Thay vì hỏi "sự kiện này có trông đáng ngờ không?", nó hỏi "liệu mẫu kill-chain X có đang tiến triển bên trong mạng này không, và kẻ tấn công đã đi được bao xa?". Mỗi phát hiện đều gắn với một kịch bản có tên, do con người viết; mỗi điểm proximity là thước đo trực tiếp về số bước kill-chain có thứ tự đã được quan sát; mỗi kết quả đều đi kèm các bước khớp chính xác, trên host nào, tại dấu thời gian nào, và bằng chứng nào vẫn còn thiếu.
 
-Tài liệu nhiệm vụ xác định **mục tiêu hoạt động kép** cho FutureScope:
+Tài liệu nhiệm vụ xác định **mục tiêu hoạt động kép** cho Augur:
 
 - **Phát hiện**: Với dữ liệu nhật ký trực tiếp hoặc gần đây, xác định các kịch bản tấn công nào đang tích cực diễn ra, được xếp hạng theo mức độ tiến triển của kill-chain và mức độ nghiêm trọng của kịch bản.
 - **Đánh giá Tư thế Bảo mật**: Tại bất kỳ thời điểm nào — ngay cả khi không có sự cố đang xảy ra — các điểm proximity trên tất cả các kịch bản cho tổ chức một thước đo định lượng về tư thế phơi nhiễm hiện tại. Một kịch bản đang ở mức 40% proximity là ưu tiên săn tìm ngay cả khi chưa có cảnh báo nào kích hoạt.
@@ -33,7 +33,7 @@ Chạy `make engine` với `sample_data/acceptance/demo.jsonl` đi kèm sẽ in 
 
 ```
 ========================================================================
-FutureScope — 2 scenario(s) matched (min_proximity=0.3)
+Augur — 2 scenario(s) matched (min_proximity=0.3)
 ========================================================================
 [CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
            SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
@@ -53,7 +53,7 @@ FutureScope — 2 scenario(s) matched (min_proximity=0.3)
 146 passed, 2 skipped
 ```
 
-2 test bị bỏ qua là các integration test Neo4j theo opt-in (được khóa bởi `FUTURESCOPE_NEO4J_TEST=1`). 146 test đang pass bao phủ toàn bộ bề mặt chấp nhận: true-positive = 100% proximity, khớp một phần = 60% (3/5 bước), dữ liệu bình thường tạo ra không phát hiện nào (bảo vệ FP), vi phạm cửa sổ thời gian chặn các bước tiếp theo mà không phá vỡ các bước trước, và không khớp ràng buộc không gian (sai zone host) chặn đúng toàn bộ phát hiện.
+2 test bị bỏ qua là các integration test Neo4j theo opt-in (được khóa bởi `AUGUR_NEO4J_TEST=1`). 146 test đang pass bao phủ toàn bộ bề mặt chấp nhận: true-positive = 100% proximity, khớp một phần = 60% (3/5 bước), dữ liệu bình thường tạo ra không phát hiện nào (bảo vệ FP), vi phạm cửa sổ thời gian chặn các bước tiếp theo mà không phá vỡ các bước trước, và không khớp ràng buộc không gian (sai zone host) chặn đúng toàn bộ phát hiện.
 
 
 ---
@@ -84,8 +84,8 @@ FutureScope — 2 scenario(s) matched (min_proximity=0.3)
 ### Thiết lập
 
 ```bash
-git clone <repo-url> future-scope
-cd future-scope
+git clone <repo-url> augur
+cd augur
 make install     # runs: uv sync — creates venv, installs project + dev dependencies
 ```
 
@@ -118,7 +118,7 @@ Dashboard hiển thị mỗi kịch bản khớp dưới dạng một thẻ ch�
 ### Trỏ engine vào nhật ký của bạn
 
 ```bash
-uv run python -m futurescope.demo --logs path/to/your.jsonl --min-proximity 0.3
+uv run python -m augur.demo --logs path/to/your.jsonl --min-proximity 0.3
 ```
 
 Thêm `--no-serve` để in kết quả và thoát mà không khởi động web server.
@@ -159,9 +159,9 @@ make logs  # xem log của container app
 `make up` chạy `docker compose up -d --build` và khởi động hai service:
 
 - **app** — FastAPI + dashboard được build từ `Dockerfile` (Python 3.14, uv, extra `neo4j`), xuất bản tại **http://localhost:8000**. Chờ Neo4j khỏe mạnh trước khi khởi động.
-- **neo4j** — Neo4j 5.26, cổng 7474 (trình duyệt) + 7687 (Bolt), named volumes `neo4j_data` và `neo4j_logs` để dữ liệu đồ thị tồn tại qua các chu kỳ `down`/`up`. Đăng nhập trình duyệt: `neo4j` / `futurescope`.
+- **neo4j** — Neo4j 5.26, cổng 7474 (trình duyệt) + 7687 (Bolt), named volumes `neo4j_data` và `neo4j_logs` để dữ liệu đồ thị tồn tại qua các chu kỳ `down`/`up`. Đăng nhập trình duyệt: `neo4j` / `augur`.
 
-Cả hai service đều nằm trên mạng bridge `futurescope` chuyên dụng với `restart: unless-stopped`.
+Cả hai service đều nằm trên mạng bridge `augur` chuyên dụng với `restart: unless-stopped`.
 
 Để chạy Neo4j trong Docker trong khi giữ engine/demo chạy cục bộ:
 
@@ -177,7 +177,7 @@ Việc khớp kịch bản, tính điểm, và API là giống hệt nhau bất 
 
 ## Triết lý
 
-FutureScope **không** phải là công cụ tối đa hóa cảnh báo. Các công cụ phát hiện mối đe dọa thông thường hỏi "sự kiện này có trông đáng ngờ không?". FutureScope hỏi "liệu mẫu kill-chain có đang tiến triển không?". Nó duy trì một tô-pô đã biết là tốt, một thư viện kịch bản tấn công đã được kiểm chứng, và một quy tắc tính điểm đo lường bằng chứng đã tiến triển đến đâu trong mỗi kịch bản. Một nhà phân tích thấy chính xác bước nào đã khớp, trên host nào, tại dấu thời gian nào, và bằng chứng nào vẫn còn thiếu — biến giả thuyết thành danh sách kiểm tra săn tìm có cấu trúc thay vì một bãi dump sự kiện thô.
+Augur **không** phải là công cụ tối đa hóa cảnh báo. Các công cụ phát hiện mối đe dọa thông thường hỏi "sự kiện này có trông đáng ngờ không?". Augur hỏi "liệu mẫu kill-chain có đang tiến triển không?". Nó duy trì một tô-pô đã biết là tốt, một thư viện kịch bản tấn công đã được kiểm chứng, và một quy tắc tính điểm đo lường bằng chứng đã tiến triển đến đâu trong mỗi kịch bản. Một nhà phân tích thấy chính xác bước nào đã khớp, trên host nào, tại dấu thời gian nào, và bằng chứng nào vẫn còn thiếu — biến giả thuyết thành danh sách kiểm tra săn tìm có cấu trúc thay vì một bãi dump sự kiện thô.
 
 ---
 
@@ -220,7 +220,7 @@ Lớp đồ thị được trừu tượng hóa sau `GraphBackend` (ABC trong `g
 | Backend       | Module                          | Khi nào sử dụng                   |
 |---------------|---------------------------------|-----------------------------------|
 | **NetworkX**  | `graph/networkx_backend.py`     | Mặc định — không cần dep bên ngoài  |
-| **Neo4j**     | `graph/neo4j_backend.py`        | Opt-in qua `FUTURESCOPE_BACKEND=neo4j` |
+| **Neo4j**     | `graph/neo4j_backend.py`        | Opt-in qua `AUGUR_BACKEND=neo4j` |
 
 Xem [docs/ARCHITECTURE.vi.md](ARCHITECTURE.md) để biết toàn bộ pipeline và lý do thiết kế.
 
@@ -250,10 +250,10 @@ Các lệnh tương đương trực tiếp (không dùng make):
 
 ```bash
 uv run pytest -q
-uv run python -m futurescope.demo --no-serve
-uv run python -m futurescope.demo
-uv run python -m futurescope.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
-uv run python -m futurescope.demo --logs sample_data/corpus/enterprise_day.jsonl  # corpus ~2k sự kiện ngày SOC
+uv run python -m augur.demo --no-serve
+uv run python -m augur.demo
+uv run python -m augur.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # corpus ~2k sự kiện ngày SOC
 ```
 
 **Không bao giờ dùng `pip` trực tiếp hay `python -m venv`** — dự án được quản lý hoàn toàn bằng `uv`.
@@ -266,7 +266,7 @@ Chạy `make engine` (hoặc `make demo`) với `sample_data/acceptance/demo.jso
 
 ```
 ========================================================================
-FutureScope — 2 scenario(s) matched (min_proximity=0.3)
+Augur — 2 scenario(s) matched (min_proximity=0.3)
 ========================================================================
 [CRITICAL ] Credential Theft via Malicious DLL Injection and LSASS Access
            SCEN-2026-001 — 5/5 steps — 100% — hosts: HR_User_PC
@@ -309,26 +309,26 @@ Chi tiết: [docs/ARCHITECTURE.vi.md](ARCHITECTURE.md) | Tìm hiểu sâu về e
 | `Makefile` | `install`, `test`, `engine`, `demo`, `neo4j-local`, `up`, `down`, `logs`, `clean` |
 | `Dockerfile` | Build image ứng dụng (Python 3.14, uv, extra `neo4j`) |
 | `docker-compose.yml` | Toàn bộ stack app + Neo4j 5.26 với named volumes bền vững |
-| `src/futurescope/enums.py` | `Severity`, `Criticality`, `Zone`, `LinkScope`, `SEVERITY_RANK` |
-| `src/futurescope/topology/network.py` + `standard_topology.yaml` | Mô hình tô-pô, `load_topology()`, `enrich()` |
-| `src/futurescope/scenarios/schema.py` | Mô hình đối tượng kịch bản Pydantic (`extra=forbid` xuyên suốt) |
-| `src/futurescope/scenarios/loader.py` | `load_scenario()` / `load_scenarios()` |
+| `src/augur/enums.py` | `Severity`, `Criticality`, `Zone`, `LinkScope`, `SEVERITY_RANK` |
+| `src/augur/topology/network.py` + `standard_topology.yaml` | Mô hình tô-pô, `load_topology()`, `enrich()` |
+| `src/augur/scenarios/schema.py` | Mô hình đối tượng kịch bản Pydantic (`extra=forbid` xuyên suốt) |
+| `src/augur/scenarios/loader.py` | `load_scenario()` / `load_scenarios()` |
 | `scenarios/<category>/*.yaml` | 104 định nghĩa kịch bản trên 10 thư mục con danh mục ATT&CK |
-| `src/futurescope/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
-| `src/futurescope/normalize/ecs.py` | `NormalizedEvent`, `normalize_event()`, `normalize_events()` |
-| `src/futurescope/graph/models.py` | Dataclass `HostNode`, `ProcessNode`, `FileNode`, `Edge` |
-| `src/futurescope/graph/interface.py` | ABC `GraphBackend` |
-| `src/futurescope/graph/networkx_backend.py` | Backend trong bộ nhớ (mặc định) |
-| `src/futurescope/graph/neo4j_backend.py` | Adapter Cypher Neo4j (opt-in) |
-| `src/futurescope/graph/builder.py` | `build_graph()` — sự kiện + tô-pô → đồ thị |
-| `src/futurescope/engine/criteria.py` | `match_value()`, `node_matches()`, `behavior_edge_matches()`, các bản đồ khóa |
-| `src/futurescope/engine/matcher.py` | `match_scenario()` — thuật toán longest-valid-prefix |
-| `src/futurescope/engine/scoring.py` | `Detection`, `build_detection()`, `rank()` |
-| `src/futurescope/engine/runner.py` | `run_engine()` — chạy tất cả kịch bản → phát hiện được xếp hạng |
-| `src/futurescope/pipeline.py` | `build_backend()`, `_select_backend()` — builder tiện ích |
-| `src/futurescope/api/app.py` | Ứng dụng FastAPI, các endpoint `/api/*`, gắn tĩnh |
-| `src/futurescope/web/index.html` + `app.js` | Dashboard vanilla-JS |
-| `src/futurescope/demo.py` | `run_headless()` + entrypoint CLI `main()` |
+| `src/augur/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
+| `src/augur/normalize/ecs.py` | `NormalizedEvent`, `normalize_event()`, `normalize_events()` |
+| `src/augur/graph/models.py` | Dataclass `HostNode`, `ProcessNode`, `FileNode`, `Edge` |
+| `src/augur/graph/interface.py` | ABC `GraphBackend` |
+| `src/augur/graph/networkx_backend.py` | Backend trong bộ nhớ (mặc định) |
+| `src/augur/graph/neo4j_backend.py` | Adapter Cypher Neo4j (opt-in) |
+| `src/augur/graph/builder.py` | `build_graph()` — sự kiện + tô-pô → đồ thị |
+| `src/augur/engine/criteria.py` | `match_value()`, `node_matches()`, `behavior_edge_matches()`, các bản đồ khóa |
+| `src/augur/engine/matcher.py` | `match_scenario()` — thuật toán longest-valid-prefix |
+| `src/augur/engine/scoring.py` | `Detection`, `build_detection()`, `rank()` |
+| `src/augur/engine/runner.py` | `run_engine()` — chạy tất cả kịch bản → phát hiện được xếp hạng |
+| `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` — builder tiện ích |
+| `src/augur/api/app.py` | Ứng dụng FastAPI, các endpoint `/api/*`, gắn tĩnh |
+| `src/augur/web/index.html` + `app.js` | Dashboard vanilla-JS |
+| `src/augur/demo.py` | `run_headless()` + entrypoint CLI `main()` |
 | `sample_data/*.jsonl` | Bộ dữ liệu test đã được seeded: fixture TP/partial theo từng kịch bản (phân loại theo danh mục) + `enterprise_day.jsonl` (corpus ~2k sự kiện ngày SOC với 11 cuộc tấn công được cài sẵn) |
 | `tests/` | Bộ pytest — 146 pass, 2 skipped |
 | `docs/` | spec, plan, SCENARIO_FORMAT, ARCHITECTURE, ENGINE, DATA_MODEL, API, CONTRIBUTING |
@@ -381,7 +381,7 @@ uv run pytest -q   # same
 uv run pytest -v tests/test_acceptance.py   # acceptance tests only
 ```
 
-Bộ test có **146 test pass, 2 skipped** (2 bị skip là các integration test Neo4j, được khóa bởi `FUTURESCOPE_NEO4J_TEST=1`). Các assertion chấp nhận chính được bộ test chứng minh:
+Bộ test có **146 test pass, 2 skipped** (2 bị skip là các integration test Neo4j, được khóa bởi `AUGUR_NEO4J_TEST=1`). Các assertion chấp nhận chính được bộ test chứng minh:
 
 | Test | Xác nhận |
 |------|----------|
@@ -406,10 +406,10 @@ make down  # docker compose down — named volumes vẫn giữ lại
 make logs  # docker compose logs -f app
 ```
 
-Cấu hình compose khởi động hai service trên mạng bridge `futurescope` chuyên dụng:
+Cấu hình compose khởi động hai service trên mạng bridge `augur` chuyên dụng:
 
-- **app** (http://localhost:8000) — FastAPI + dashboard, được build từ `Dockerfile` (Python 3.14, uv), `FUTURESCOPE_BACKEND=neo4j`, phụ thuộc vào Neo4j khỏe mạnh, `restart: unless-stopped`.
-- **neo4j** (http://localhost:7474 trình duyệt, cổng bolt 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs` để lưu trữ dữ liệu bền vững, thông tin đăng nhập `neo4j`/`futurescope`, `restart: unless-stopped`.
+- **app** (http://localhost:8000) — FastAPI + dashboard, được build từ `Dockerfile` (Python 3.14, uv), `AUGUR_BACKEND=neo4j`, phụ thuộc vào Neo4j khỏe mạnh, `restart: unless-stopped`.
+- **neo4j** (http://localhost:7474 trình duyệt, cổng bolt 7687) — Neo4j 5.26, named volumes `neo4j_data`/`neo4j_logs` để lưu trữ dữ liệu bền vững, thông tin đăng nhập `neo4j`/`augur`, `restart: unless-stopped`.
 
 `GET http://localhost:8000/api/detections` trả về các phát hiện được tính qua backend Neo4j (đã xác minh: SCEN-2026-001 @ 1.0, SCEN-2026-009 @ 0.75).
 
@@ -419,7 +419,7 @@ Cấu hình compose khởi động hai service trên mạng bridge `futurescope`
 make neo4j-local
 ```
 
-Lệnh này khởi động chỉ service neo4j trong Docker (`docker compose up -d neo4j`) và chạy engine/demo cục bộ kết nối vào đó (`FUTURESCOPE_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m futurescope.demo`). Đặt `pipeline._select_backend()` để khởi tạo `Neo4jBackend` thay vì `NetworkXBackend` mặc định. Kết quả khớp kịch bản, tính điểm, và API là giống hệt nhau — chỉ có lớp lưu trữ đồ thị thay đổi.
+Lệnh này khởi động chỉ service neo4j trong Docker (`docker compose up -d neo4j`) và chạy engine/demo cục bộ kết nối vào đó (`AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo`). Đặt `pipeline._select_backend()` để khởi tạo `Neo4jBackend` thay vì `NetworkXBackend` mặc định. Kết quả khớp kịch bản, tính điểm, và API là giống hệt nhau — chỉ có lớp lưu trữ đồ thị thay đổi.
 
 Để cài đặt driver Neo4j cục bộ:
 
@@ -427,7 +427,7 @@ Lệnh này khởi động chỉ service neo4j trong Docker (`docker compose up 
 uv sync --extra neo4j
 ```
 
-Bộ test mặc định **không bao giờ yêu cầu Neo4j**. Hai integration test opt-in nằm trong `tests/test_neo4j_backend.py` và bị bỏ qua trừ khi `FUTURESCOPE_NEO4J_TEST=1`.
+Bộ test mặc định **không bao giờ yêu cầu Neo4j**. Hai integration test opt-in nằm trong `tests/test_neo4j_backend.py` và bị bỏ qua trừ khi `AUGUR_NEO4J_TEST=1`.
 
 ---
 

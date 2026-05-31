@@ -1,6 +1,6 @@
 **English** | [Tiếng Việt](../vi/CONTRIBUTING.md)
 
-# FutureScope — Contributing Guide
+# Augur — Contributing Guide
 
 This document covers the development workflow, testing expectations, how to extend the scenario library, how to add new log sources or behavior markers, the opt-in Neo4j path, and commit conventions.
 
@@ -31,7 +31,7 @@ Optional, for Docker-based workflows:
 
 ```bash
 git clone <repo>
-cd future-scope
+cd augur
 make install   # = uv sync: creates .venv, installs project + dev dependencies
 ```
 
@@ -71,12 +71,12 @@ The acceptance tests in `tests/test_acceptance.py` are the ground truth for engi
 ## Project Layout
 
 ```
-future-scope/
+augur/
 ├── pyproject.toml              # package metadata, deps, pytest config
 ├── Makefile                    # make install | test | engine | demo | neo4j-local | up | down | logs | clean
 ├── Dockerfile                  # App image (Python 3.14, uv, neo4j extra)
 ├── docker-compose.yml          # Full app + Neo4j 5.26 stack (persistent named volumes)
-├── src/futurescope/            # all source code
+├── src/augur/            # all source code
 │   ├── enums.py
 │   ├── topology/
 │   │   ├── network.py
@@ -178,7 +178,7 @@ To add a new behavior marker:
 
 ## Connectors (Sources & Sinks)
 
-FutureScope ships a pluggable connector layer in `src/futurescope/connectors/`. It lets you wire any inbound log stream (a **Source**) to the engine and push detections to any number of outbound targets (a **Sink**), without touching the engine or pipeline.
+Augur ships a pluggable connector layer in `src/augur/connectors/`. It lets you wire any inbound log stream (a **Source**) to the engine and push detections to any number of outbound targets (a **Sink**), without touching the engine or pipeline.
 
 ### Architecture overview
 
@@ -196,7 +196,7 @@ FutureScope ships a pluggable connector layer in `src/futurescope/connectors/`. 
 ```bash
 make hunt
 # equivalent to:
-uv run python -m futurescope.hunt \
+uv run python -m augur.hunt \
   --source jsonl --source-arg path=sample_data/corpus/enterprise_day.jsonl \
   --sink stdout --sink jsonl --sink-arg jsonl:path=out/detections.jsonl \
   --min-proximity 0.9
@@ -205,12 +205,12 @@ uv run python -m futurescope.hunt \
 Available built-in sources: `jsonl`, `directory`, `stdin`.
 Available built-in sinks: `stdout`, `jsonl`, `webhook`, `slack`.
 
-Use `FUTURESCOPE_WEBHOOK_URL` / `FUTURESCOPE_SLACK_WEBHOOK_URL` to configure webhook URLs without command-line arguments.
+Use `AUGUR_WEBHOOK_URL` / `AUGUR_SLACK_WEBHOOK_URL` to configure webhook URLs without command-line arguments.
 
 ### Add a Source
 
 1. Create a class with a `read(self) -> Iterable[dict]` method returning raw log dicts (same format as JSONL input files).
-2. Register it in `SOURCES` in `src/futurescope/connectors/__init__.py`:
+2. Register it in `SOURCES` in `src/augur/connectors/__init__.py`:
    ```python
    SOURCES["mysource"] = MySource
    ```
@@ -219,10 +219,10 @@ Use `FUTURESCOPE_WEBHOOK_URL` / `FUTURESCOPE_SLACK_WEBHOOK_URL` to configure web
 
 ### Add a Sink
 
-1. Subclass `SinkBase` from `futurescope.connectors.base` and implement `emit(self, detection: Detection) -> None`.
+1. Subclass `SinkBase` from `augur.connectors.base` and implement `emit(self, detection: Detection) -> None`.
    - You get `emit_all()` and the context-manager lifecycle (`__enter__` / `__exit__` / `close()`) for free.
    - Override `close()` if you hold open resources (file handles, connections).
-2. Register it in `SINKS` in `src/futurescope/connectors/__init__.py`:
+2. Register it in `SINKS` in `src/augur/connectors/__init__.py`:
    ```python
    SINKS["mysink"] = MySink
    ```
@@ -243,10 +243,10 @@ make down  # docker compose down — stops containers, named volumes persist
 make logs  # docker compose logs -f app — tail app logs
 ```
 
-The compose setup starts two services on a dedicated `futurescope` bridge network:
+The compose setup starts two services on a dedicated `augur` bridge network:
 
-- **app** — FastAPI + dashboard at **http://localhost:8000**, built from `Dockerfile` (Python 3.14, uv, `neo4j` extra), configured with `FUTURESCOPE_BACKEND=neo4j` and `NEO4J_URI=bolt://neo4j:7687`, depends on Neo4j healthy.
-- **neo4j** — Neo4j 5.26 at port 7474 (browser) + 7687 (Bolt), named volumes `neo4j_data`/`neo4j_logs` for data persistence, credentials `neo4j`/`futurescope`.
+- **app** — FastAPI + dashboard at **http://localhost:8000**, built from `Dockerfile` (Python 3.14, uv, `neo4j` extra), configured with `AUGUR_BACKEND=neo4j` and `NEO4J_URI=bolt://neo4j:7687`, depends on Neo4j healthy.
+- **neo4j** — Neo4j 5.26 at port 7474 (browser) + 7687 (Bolt), named volumes `neo4j_data`/`neo4j_logs` for data persistence, credentials `neo4j`/`augur`.
 
 Named volumes mean graph data survives `down`/`up` cycles. Use `docker compose down -v` only if you want to wipe data.
 
@@ -260,16 +260,16 @@ uv sync --extra neo4j
 make neo4j-local
 # Equivalent to:
 # docker compose up -d neo4j
-# FUTURESCOPE_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m futurescope.demo
+# AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo
 ```
 
-Neo4j connection defaults: `bolt://localhost:7687`, user `neo4j`, password `futurescope` (as configured in `docker-compose.yml`). Override with env vars `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
+Neo4j connection defaults: `bolt://localhost:7687`, user `neo4j`, password `augur` (as configured in `docker-compose.yml`). Override with env vars `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 
 ### Running the Neo4j integration tests
 
 ```bash
 # With Neo4j running:
-FUTURESCOPE_NEO4J_TEST=1 uv run pytest tests/test_neo4j_backend.py -v
+AUGUR_NEO4J_TEST=1 uv run pytest tests/test_neo4j_backend.py -v
 ```
 
 These two tests are skipped in all other contexts. They must never be added to the default `make test` run.

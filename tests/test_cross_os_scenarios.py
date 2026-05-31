@@ -1,10 +1,10 @@
-from futurescope.scenarios.loader import load_scenarios
-from futurescope.pipeline import default_topology
-from futurescope.generative.synth import synthesize_trace
-from futurescope.normalize.registry import normalize_events
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.engine.runner import run_engine
+from augur.scenarios.loader import load_scenarios
+from augur.pipeline import default_topology
+from augur.generative.synth import synthesize_trace
+from augur.normalize.registry import normalize_events
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.engine.runner import run_engine
 
 SCN = {s.scenario_id: s for s in load_scenarios("scenarios")}
 

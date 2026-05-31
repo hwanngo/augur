@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
-from futurescope.auth.store import connect
-from futurescope.alerting.store import AlertStore
-from futurescope.alerting.config import AlertConfig
-from futurescope.alerting.scan import run_scan
-from futurescope.ingest.jsonl import read_jsonl
+from augur.auth.store import connect
+from augur.alerting.store import AlertStore
+from augur.alerting.config import AlertConfig
+from augur.alerting.scan import run_scan
+from augur.ingest.jsonl import read_jsonl
 
 NOW = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
 

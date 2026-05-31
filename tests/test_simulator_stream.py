@@ -1,6 +1,6 @@
 import glob
 import json
-from futurescope.simulator.stream import chunk, stream_feed
+from augur.simulator.stream import chunk, stream_feed
 
 
 def test_chunk_splits_into_batches():

@@ -1,12 +1,12 @@
-# FutureScope — Platform Threat Model
+# Augur — Platform Threat Model
 
-> Threat model for the **FutureScope platform itself** (not the threats it detects). Scope: the self-hosted
+> Threat model for the **Augur platform itself** (not the threats it detects). Scope: the self-hosted
 > service — engine, ingestion, web API/UI, auth, the generative (Phase 2) layer, the alerting subsystem,
 > and the log simulator. Written against the actual code; residual risks and recommendations are explicit.
 
 ## System assumptions / deployment posture
 - **Single-tenant, self-hosted**, run by a trusted operator. No multi-tenant isolation is claimed.
-- **TLS is terminated by a reverse proxy** in front of the app; set `FUTURESCOPE_COOKIE_SECURE=true` so
+- **TLS is terminated by a reverse proxy** in front of the app; set `AUGUR_COOKIE_SECURE=true` so
   session cookies are HTTPS-only. The app speaks plain HTTP behind the proxy.
 - The host OS, filesystem, and the sqlite database file are trusted (filesystem ACLs protect them).
 - Operators with `admin` role are trusted; the model defends the boundary *below* admin (viewer/analyst →
@@ -17,7 +17,7 @@
 |---|---|
 | **Engine + scenario library integrity** | Detection correctness. Tampering = missed/false detections. |
 | **Auth store** (`users`, `sessions`, `auth_events`) | Account credentials (argon2id hashes), session tokens. |
-| **`FUTURESCOPE_SECRET_KEY`** | Session integrity. |
+| **`AUGUR_SECRET_KEY`** | Session integrity. |
 | **`ANTHROPIC_API_KEY`** | Billable, and an egress credential (generative layer). |
 | **Alert routing config** (sink definitions in `alert_config`) | May embed webhook tokens/URLs → outbound egress. |
 | **Topology + logs** | Hostnames/zones (mildly sensitive); ingested logs (potentially sensitive customer telemetry). |
@@ -34,7 +34,7 @@
 ## Threats, mitigations, residual risk
 
 ### T1 — Authentication & session abuse  *(boundary 1)*
-- **Mitigations (in code):** argon2id password hashing; server-side session cookies (`HttpOnly`, `SameSite=Strict`, `Secure` in prod); a fresh session id is minted on login (no fixation); per-username rate-limit + lockout; a constant-time dummy-hash verify for unknown/disabled users (login timing-oracle defense); `FUTURESCOPE_SECRET_KEY` **fails closed** in prod; **no default admin password** (env/CLI bootstrap only); CSRF double-submit (`X-CSRF-Token` + `hmac.compare_digest`) on every mutation.
+- **Mitigations (in code):** argon2id password hashing; server-side session cookies (`HttpOnly`, `SameSite=Strict`, `Secure` in prod); a fresh session id is minted on login (no fixation); per-username rate-limit + lockout; a constant-time dummy-hash verify for unknown/disabled users (login timing-oracle defense); `AUGUR_SECRET_KEY` **fails closed** in prod; **no default admin password** (env/CLI bootstrap only); CSRF double-submit (`X-CSRF-Token` + `hmac.compare_digest`) on every mutation.
 - **Residual risk:** the rate-limiter and lockout are **in-process** (single-box only) — a multi-worker/multi-instance deployment under-counts and weakens brute-force protection. No account-lockout notification, no 2FA.
 - **Recommend:** document single-instance-only for the limiter, or move rate-limit/lockout to a shared store; consider optional TOTP for admin.
 
@@ -43,7 +43,7 @@
 - **Residual risk:** low. Worth a periodic audit that no new endpoint ships without a role guard (a test that asserts every `/api` route carries a `Depends`).
 
 ### T3 — Untrusted log ingestion → engine  *(boundary 3)*  ⭐ key surface
-- **Mitigations:** logs are **data, never code** — parsed with `json.loads`/`yaml.safe_load`, normalized into dataclasses, and only *matched against* the graph; no `eval`/`exec`/template execution anywhere in the engine path. Malformed lines raise `IngestError` with a line number. The KQL/Sigma queries in scenarios are **handed to analysts, never executed** by FutureScope.
+- **Mitigations:** logs are **data, never code** — parsed with `json.loads`/`yaml.safe_load`, normalized into dataclasses, and only *matched against* the graph; no `eval`/`exec`/template execution anywhere in the engine path. Malformed lines raise `IngestError` with a line number. The KQL/Sigma queries in scenarios are **handed to analysts, never executed** by Augur.
 - **Residual risk:** **resource exhaustion / DoS.** A very large or pathological log feed builds an unbounded in-memory NetworkX graph; a scenario regex could be catastrophically backtracking (the generative gauntlet rejects over-broad regexes, but hand-authored scenarios are not regex-DoS-checked). No per-feed size/time budget.
 - **Recommend:** cap ingest size/event count per scan; add a regex-safety lint to the scenario loader (timeout or `re2`-style); windowed graph with eviction (see roadmap).
 
@@ -67,7 +67,7 @@
 - **Recommend:** encrypt sink secrets at rest (or reference an external secret store); document that the sqlite file must be on an access-controlled, ideally encrypted, volume.
 
 ### T8 — Monitor drop-feed *(boundary 3 variant)*
-- The 3d monitor reads every file in `FUTURESCOPE_MONITOR_DIR`. Anyone who can write that directory can inject arbitrary "logs" (→ T3 surface) and could fabricate or suppress detections.
+- The 3d monitor reads every file in `AUGUR_MONITOR_DIR`. Anyone who can write that directory can inject arbitrary "logs" (→ T3 surface) and could fabricate or suppress detections.
 - **Recommend:** the drop-dir must be access-controlled to the same trust level as the operator; document this.
 
 ---

@@ -1,6 +1,6 @@
 import pytest
-from futurescope.pipeline import default_scenarios, default_topology
-from futurescope.metrics.falsepos import generate_benign_corpus, false_positive_rate
+from augur.pipeline import default_scenarios, default_topology
+from augur.metrics.falsepos import generate_benign_corpus, false_positive_rate
 
 
 def test_generate_benign_corpus_is_deterministic():

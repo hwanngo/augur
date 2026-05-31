@@ -1,14 +1,14 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from futurescope.auth.router import attach_auth
-from futurescope.auth.hashing import hash_password
+from augur.auth.router import attach_auth
+from augur.auth.hashing import hash_password
 
 
 @pytest.fixture
 def app_state(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "u.db"))
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "u.db"))
     app = FastAPI()
     state = attach_auth(app)
     state.users.create_user("admin1", hash_password("password1234"), "admin")
@@ -62,10 +62,10 @@ def test_csrf_required_for_mutation(app_state):
 
 
 def test_bootstrap_from_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("FUTURESCOPE_ENV", "test")
-    monkeypatch.setenv("FUTURESCOPE_DB", str(tmp_path / "b.db"))
-    monkeypatch.setenv("FUTURESCOPE_ADMIN_USER", "root")
-    monkeypatch.setenv("FUTURESCOPE_ADMIN_PASSWORD", "password1234")
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "b.db"))
+    monkeypatch.setenv("AUGUR_ADMIN_USER", "root")
+    monkeypatch.setenv("AUGUR_ADMIN_PASSWORD", "password1234")
     app = FastAPI(); state = attach_auth(app)
     assert state.users.get_by_username("root").role == "admin"
 

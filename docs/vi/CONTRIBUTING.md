@@ -1,6 +1,6 @@
 [English](../en/CONTRIBUTING.md) | **Tiếng Việt**
 
-# FutureScope — Hướng dẫn đóng góp
+# Augur — Hướng dẫn đóng góp
 
 Tài liệu này trình bày quy trình phát triển, các yêu cầu về kiểm thử, cách mở rộng thư viện kịch bản, cách thêm nguồn log hoặc behavior marker mới, con đường tùy chọn sử dụng Neo4j, và các quy ước commit.
 
@@ -31,7 +31,7 @@ Tùy chọn, cho các quy trình làm việc dựa trên Docker:
 
 ```bash
 git clone <repo>
-cd future-scope
+cd augur
 make install   # = uv sync: tạo .venv, cài project + dev dependencies
 ```
 
@@ -71,12 +71,12 @@ Các bài kiểm thử chấp nhận trong `tests/test_acceptance.py` là nguồ
 ## Cấu trúc dự án
 
 ```
-future-scope/
+augur/
 ├── pyproject.toml              # metadata package, dependencies, cấu hình pytest
 ├── Makefile                    # make install | test | engine | demo | neo4j-local | up | down | logs | clean
 ├── Dockerfile                  # Build image ứng dụng (Python 3.14, uv, extra neo4j)
 ├── docker-compose.yml          # Toàn bộ stack app + Neo4j 5.26 (named volumes bền vững)
-├── src/futurescope/            # toàn bộ mã nguồn
+├── src/augur/            # toàn bộ mã nguồn
 │   ├── enums.py
 │   ├── topology/
 │   │   ├── network.py
@@ -186,10 +186,10 @@ make down  # docker compose down — dừng container, named volumes vẫn giữ
 make logs  # docker compose logs -f app — xem log app
 ```
 
-Cấu hình compose khởi động hai service trên mạng bridge `futurescope` chuyên dụng:
+Cấu hình compose khởi động hai service trên mạng bridge `augur` chuyên dụng:
 
-- **app** — FastAPI + dashboard tại **http://localhost:8000**, được build từ `Dockerfile` (Python 3.14, uv, extra `neo4j`), cấu hình với `FUTURESCOPE_BACKEND=neo4j` và `NEO4J_URI=bolt://neo4j:7687`, phụ thuộc vào Neo4j khỏe mạnh.
-- **neo4j** — Neo4j 5.26 tại cổng 7474 (trình duyệt) + 7687 (Bolt), named volumes `neo4j_data`/`neo4j_logs` để lưu trữ dữ liệu bền vững, thông tin đăng nhập `neo4j`/`futurescope`.
+- **app** — FastAPI + dashboard tại **http://localhost:8000**, được build từ `Dockerfile` (Python 3.14, uv, extra `neo4j`), cấu hình với `AUGUR_BACKEND=neo4j` và `NEO4J_URI=bolt://neo4j:7687`, phụ thuộc vào Neo4j khỏe mạnh.
+- **neo4j** — Neo4j 5.26 tại cổng 7474 (trình duyệt) + 7687 (Bolt), named volumes `neo4j_data`/`neo4j_logs` để lưu trữ dữ liệu bền vững, thông tin đăng nhập `neo4j`/`augur`.
 
 Named volumes đảm bảo dữ liệu đồ thị tồn tại qua các chu kỳ `down`/`up`. Chỉ dùng `docker compose down -v` khi muốn xóa dữ liệu.
 
@@ -203,16 +203,16 @@ uv sync --extra neo4j
 make neo4j-local
 # Tương đương với:
 # docker compose up -d neo4j
-# FUTURESCOPE_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m futurescope.demo
+# AUGUR_BACKEND=neo4j NEO4J_URI=bolt://localhost:7687 uv run --extra neo4j python -m augur.demo
 ```
 
-Mặc định kết nối Neo4j: `bolt://localhost:7687`, user `neo4j`, password `futurescope` (như được cấu hình trong `docker-compose.yml`). Ghi đè bằng các biến môi trường `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
+Mặc định kết nối Neo4j: `bolt://localhost:7687`, user `neo4j`, password `augur` (như được cấu hình trong `docker-compose.yml`). Ghi đè bằng các biến môi trường `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 
 ### Chạy các bài kiểm thử tích hợp Neo4j
 
 ```bash
 # Khi Neo4j đang chạy:
-FUTURESCOPE_NEO4J_TEST=1 uv run pytest tests/test_neo4j_backend.py -v
+AUGUR_NEO4J_TEST=1 uv run pytest tests/test_neo4j_backend.py -v
 ```
 
 Hai bài kiểm thử này bị bỏ qua trong tất cả các ngữ cảnh khác. Chúng không bao giờ được thêm vào lần chạy `make test` mặc định.

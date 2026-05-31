@@ -1,10 +1,10 @@
 import json
-from futurescope.auth.store import connect
-from futurescope.alerting.acfg import AlertConfigStore, build_sink_factory
+from augur.auth.store import connect
+from augur.alerting.acfg import AlertConfigStore, build_sink_factory
 
 
 def test_config_store_seeds_defaults_and_updates(tmp_path, monkeypatch):
-    monkeypatch.delenv("FUTURESCOPE_ALERT_MIN_PROXIMITY", raising=False)
+    monkeypatch.delenv("AUGUR_ALERT_MIN_PROXIMITY", raising=False)
     s = AlertConfigStore(connect(str(tmp_path / "c.db")))
     cfg = s.get()
     assert cfg["min_proximity"] == 0.6 and cfg["auto_resolve_cycles"] == 0

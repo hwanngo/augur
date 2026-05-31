@@ -1,8 +1,8 @@
 **English** | [Tiếng Việt](../vi/SCENARIO_FORMAT.md)
 
-# FutureScope Scenario Format
+# Augur Scenario Format
 
-Scenarios are YAML files that live in the `scenarios/` directory. Each file is loaded and validated against a strict pydantic model (`src/futurescope/scenarios/schema.py`). This document is the authoritative reference for writing and extending the scenario library.
+Scenarios are YAML files that live in the `scenarios/` directory. Each file is loaded and validated against a strict pydantic model (`src/augur/scenarios/schema.py`). This document is the authoritative reference for writing and extending the scenario library.
 
 > **Scenario vs. data:** a *scenario* is the **pattern you hunt for** (rules — steps, timing, order, zones), not real events. The events it is matched against are your logs (or the `sample_data/*.jsonl` fixtures, which model the [data schema](DATA_MODEL.md)). For a plain-language explanation of the difference, see [EXPLAINER.md](EXPLAINER.md#scenario-vs-sample-data--the-two-halves).
 

@@ -5,7 +5,7 @@
 
 ## Context
 
-FutureScope has accumulated several load-bearing architecture choices (language,
+Augur has accumulated several load-bearing architecture choices (language,
 deterministic engine, dual graph backend, the documented Phase-2 seam) and is now
 facing forward-looking ones (language fit, microservices, external integration). These
 decisions and their *reasons* need to live somewhere durable, close to the code, and

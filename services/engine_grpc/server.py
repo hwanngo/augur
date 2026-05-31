@@ -1,4 +1,4 @@
-"""FutureScope detection-engine gRPC server (polyglot service slice — see docs/adr/0003).
+"""Augur detection-engine gRPC server (polyglot service slice — see docs/adr/0003).
 
 Wraps the existing deterministic engine behind a gRPC `Detector.Analyze` RPC so other
 services (e.g. the Go collector in services/collector-go) can stream raw log events in and
@@ -18,11 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fsrpc.v1 import detector_pb2 as pb
 from fsrpc.v1 import detector_pb2_grpc as pbg
 
-from futurescope.normalize.ecs import normalize_events
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.engine.runner import run_engine
-from futurescope.pipeline import default_topology, default_scenarios
+from augur.normalize.ecs import normalize_events
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.engine.runner import run_engine
+from augur.pipeline import default_topology, default_scenarios
 
 _TOPOLOGY = default_topology()
 _SCENARIOS = default_scenarios()
@@ -60,7 +60,7 @@ def serve(port: int = 50051) -> None:
     pbg.add_DetectorServicer_to_server(DetectorServicer(), server)
     server.add_insecure_port(f"[::]:{port}")
     server.start()
-    print(f"FutureScope gRPC detection engine on :{port}  ({len(_SCENARIOS)} scenarios loaded)", flush=True)
+    print(f"Augur gRPC detection engine on :{port}  ({len(_SCENARIOS)} scenarios loaded)", flush=True)
     server.wait_for_termination()
 
 

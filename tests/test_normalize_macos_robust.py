@@ -3,7 +3,7 @@ Robustness tests for macos_esf normalizer — real-world field variations.
 All tests exercise NEW fallback behaviors; existing tests continue to pass unchanged.
 """
 import pytest
-from futurescope.normalize.macos_esf import normalize
+from augur.normalize.macos_esf import normalize
 
 
 # ---------------------------------------------------------------------------

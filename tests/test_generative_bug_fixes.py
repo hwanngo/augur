@@ -1,4 +1,4 @@
-"""Regression tests for the confirmed bugs in src/futurescope/generative/.
+"""Regression tests for the confirmed bugs in src/augur/generative/.
 
 One test per bug, written BEFORE the fix (TDD RED phase).
 
@@ -14,18 +14,18 @@ N4 — dead by_cat/cat="unknown" code in eval.main
 import yaml
 import pytest
 
-from futurescope.generative.fake import SAMPLE_VALID_YAML
-from futurescope.generative.synth import synthesize_trace
-from futurescope.generative.gauntlet import run_gauntlet, _fingerprint
-from futurescope.generative.engine import generate_candidates
-from futurescope.generative.fake import FakeScenarioGenerator
-from futurescope.scenarios.loader import load_scenarios
-from futurescope.scenarios.schema import Scenario
-from futurescope.pipeline import default_topology
-from futurescope.graph.networkx_backend import NetworkXBackend
-from futurescope.graph.builder import build_graph
-from futurescope.normalize.ecs import normalize_events
-from futurescope.engine.runner import run_engine
+from augur.generative.fake import SAMPLE_VALID_YAML
+from augur.generative.synth import synthesize_trace
+from augur.generative.gauntlet import run_gauntlet, _fingerprint
+from augur.generative.engine import generate_candidates
+from augur.generative.fake import FakeScenarioGenerator
+from augur.scenarios.loader import load_scenarios
+from augur.scenarios.schema import Scenario
+from augur.pipeline import default_topology
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.graph.builder import build_graph
+from augur.normalize.ecs import normalize_events
+from augur.engine.runner import run_engine
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Shared helpers
@@ -86,7 +86,7 @@ def test_c2_batch_of_3_has_distinct_ids():
     """generate_candidates over 3 candidates must produce 3 *distinct* SCEN-GEN-NNNN ids."""
     # Use a fake generator that returns 3 structurally-different YAMLs
     # (different technique ids so they pass dedup)
-    from futurescope.generative.base import GenerationRequest
+    from augur.generative.base import GenerationRequest
 
     # Build 3 variants of SAMPLE_VALID_YAML with different MITRE techniques so each
     # can pass the dedup gate (different fingerprint).
@@ -123,7 +123,7 @@ def test_i1_identical_siblings_deduplicated():
     """Four structurally-identical candidates in one batch: only the first should pass dedup,
     the rest must be rejected at stage 'dedup'.
     """
-    from futurescope.generative.base import GenerationRequest
+    from augur.generative.base import GenerationRequest
 
     class AllSameGen:
         def generate(self, request, n):
@@ -186,7 +186,7 @@ def test_n1_existing_dup_still_rejected():
 
 def test_n2_prose_stripped_before_first_doc():
     """A fake LLM response with leading prose must parse cleanly — no prose contamination."""
-    from futurescope.generative.claude import _parse_yaml_candidates
+    from augur.generative.claude import _parse_yaml_candidates
 
     # Case 1: prose + fenced yaml blocks
     prose = "Here are two scenario candidates:\n\n"
@@ -222,7 +222,7 @@ def test_n2_prose_stripped_before_first_doc():
 
 def test_n2_no_fence_single_doc():
     """Response without a code fence returns the raw YAML doc."""
-    from futurescope.generative.claude import _parse_yaml_candidates
+    from augur.generative.claude import _parse_yaml_candidates
 
     raw = "scenario_metadata:\n  scenario_id: X\n  name: Y\n"
     results = _parse_yaml_candidates(raw)
@@ -241,7 +241,7 @@ def test_n3_messages_create_passes_temperature():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] /
-           "src" / "futurescope" / "generative" / "claude.py").read_text()
+           "src" / "augur" / "generative" / "claude.py").read_text()
     tree = ast.parse(src)
 
     # Find all calls to messages.create (or self._client.messages.create)
@@ -271,7 +271,7 @@ def test_n4_dead_code_removed_from_eval_main():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] /
-           "src" / "futurescope" / "generative" / "eval.py").read_text()
+           "src" / "augur" / "generative" / "eval.py").read_text()
 
     # The dead code pattern: cat = "unknown"
     assert 'cat = "unknown"' not in src, (

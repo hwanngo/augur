@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
-from futurescope.scenarios.loader import load_scenario, load_scenarios
-from futurescope.scenarios.schema import Scenario
+from augur.scenarios.loader import load_scenario, load_scenarios
+from augur.scenarios.schema import Scenario
 
 
 def test_load_single_scenario(tmp_path: Path):

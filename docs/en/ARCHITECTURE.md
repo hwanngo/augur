@@ -1,6 +1,6 @@
 **English** | [Tiếng Việt](../vi/ARCHITECTURE.md)
 
-# FutureScope — Architecture
+# Augur — Architecture
 
 This document describes the full pipeline architecture, the `GraphBackend` abstraction, the temporal knowledge graph data model, design decisions, and the Phase 2 seam.
 
@@ -10,7 +10,7 @@ Related documents: [ENGINE.md](ENGINE.md) | [DATA_MODEL.md](DATA_MODEL.md) | [SC
 
 ## Pipeline Overview
 
-FutureScope is a single-direction pipeline. Each stage is a focused module behind a clear interface; no stage calls back into a previous one.
+Augur is a single-direction pipeline. Each stage is a focused module behind a clear interface; no stage calls back into a previous one.
 
 ```
 sample_data/*.jsonl          (or any JSONL log path)
@@ -52,7 +52,7 @@ list[Detection]  (ranked, filtered by min_proximity)
         │
         │  api/app.py  (FastAPI)
         │  GET /api/detections  →  JSON list
-        │  Static files mounted at /  (src/futurescope/web/)
+        │  Static files mounted at /  (src/augur/web/)
         ▼
 Web dashboard  (index.html + app.js, vanilla JS, no build step)
 ```
@@ -105,7 +105,7 @@ See [ENGINE.md](ENGINE.md) for the full algorithm. In brief:
 
 ### `pipeline.py`
 
-- `_select_backend()` checks `FUTURESCOPE_BACKEND` env var; returns `Neo4jBackend` if set to `"neo4j"`, otherwise `NetworkXBackend`.
+- `_select_backend()` checks `AUGUR_BACKEND` env var; returns `Neo4jBackend` if set to `"neo4j"`, otherwise `NetworkXBackend`.
 - `build_backend(paths, topology, backend=None)` loads events from all paths, sorts by timestamp, calls `build_graph`.
 - `default_topology()` / `default_scenarios()` load from the package's bundled `standard_topology.yaml` and the repo-level `scenarios/` directory.
 
@@ -113,7 +113,7 @@ See [ENGINE.md](ENGINE.md) for the full algorithm. In brief:
 
 - `create_app(log_paths=None)` builds the graph once at startup and returns a FastAPI application. The graph is not rebuilt on each request.
 - `_public(d)` strips any key starting with `_` from the `asdict(Detection)` output before returning JSON.
-- Static files are mounted at `/` from `src/futurescope/web/` using `StaticFiles(html=True)`.
+- Static files are mounted at `/` from `src/augur/web/` using `StaticFiles(html=True)`.
 
 ### `demo.py`
 
@@ -161,9 +161,9 @@ The engine and builder depend **only** on this ABC. Swapping backends requires n
 - Edges stored as named relationships (e.g. `MATCH (a)-[r:EXHIBITED {ts:$ts}]->(b)`).
 - `host_of` uses Cypher path traversal: `MATCH (p {id:$id})-[:RUNS_ON]->(h:Host)`.
 - `reset()` runs `MATCH (n) DETACH DELETE n`.
-- Connection parameters: `NEO4J_URI` (default `bolt://localhost:7687`), `NEO4J_USER` (default `neo4j`), `NEO4J_PASSWORD` (default `futurescope`).
-- Activated by `FUTURESCOPE_BACKEND=neo4j`. docker-compose provides Neo4j 5.26 on ports 7474/7687.
-- **Never imported by the default test suite.** The two integration tests in `tests/test_neo4j_backend.py` are guarded by `FUTURESCOPE_NEO4J_TEST=1`.
+- Connection parameters: `NEO4J_URI` (default `bolt://localhost:7687`), `NEO4J_USER` (default `neo4j`), `NEO4J_PASSWORD` (default `augur`).
+- Activated by `AUGUR_BACKEND=neo4j`. docker-compose provides Neo4j 5.26 on ports 7474/7687.
+- **Never imported by the default test suite.** The two integration tests in `tests/test_neo4j_backend.py` are guarded by `AUGUR_NEO4J_TEST=1`.
 
 ---
 

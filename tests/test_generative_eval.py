@@ -1,6 +1,6 @@
-from futurescope.generative.eval import evaluate
-from futurescope.generative.fake import FakeScenarioGenerator
-from futurescope.scenarios.loader import load_scenarios
+from augur.generative.eval import evaluate
+from augur.generative.fake import FakeScenarioGenerator
+from augur.scenarios.loader import load_scenarios
 
 EXISTING = load_scenarios("scenarios")
 _REQUIRED_KEYS = {"schema_valid_rate", "fp_on_benign_rate", "detectability_rate",

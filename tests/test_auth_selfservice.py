@@ -196,6 +196,28 @@ def test_revoke_session_requires_csrf(app_state):
     assert r.status_code == 403
 
 
+def test_me_returns_csrf_usable_for_mutations(app_state):
+    """Regression: a reloaded SPA restores its CSRF token from /me (not only from
+    login). Without /me returning csrf_token, every mutation 403s after a refresh."""
+    client, state = app_state
+    user = state.users.get_by_username("user1")
+    other = state.sessions.create_session(user.id)
+
+    _login(client, "user1")  # establishes the session cookie on the client
+
+    # The reload path: /me must hand back the current session's CSRF token.
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    csrf = me.json().get("csrf_token")
+    assert csrf, "/me must return a non-empty csrf_token for the current session"
+
+    # And that token must authorize a mutation (e.g. revoking another session).
+    r = client.delete(f"/api/auth/sessions/{other.id}",
+                      headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200
+    assert state.sessions.get(other.id) is None
+
+
 # ---------------------------------------------------------------------------
 # audit endpoint
 # ---------------------------------------------------------------------------

@@ -63,8 +63,18 @@ def logout(request: Request, response: Response, _csrf: None = Depends(verify_cs
 
 
 @auth_router.get("/me")
-def me(user=Depends(get_current_user)):
-    return {"id": user.id, "username": user.username, "role": user.role}
+def me(request: Request, user=Depends(get_current_user),
+       state: AuthState = Depends(get_state)):
+    # Return the current session's CSRF token so a reloaded SPA can restore it
+    # (login hands it back the same way). Without this, mutations 403 after a refresh.
+    sid = request.cookies.get(COOKIE_NAME)
+    sess = state.sessions.get(sid) if sid else None
+    return {
+        "id": user.id,
+        "username": user.username,
+        "role": user.role,
+        "csrf_token": sess.csrf_token if sess else None,
+    }
 
 
 @auth_router.post("/change-password")

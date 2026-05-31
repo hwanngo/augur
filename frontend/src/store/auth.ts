@@ -20,6 +20,7 @@ interface MeResponse {
   id: number;
   username: string;
   role: Role;
+  csrf_token: string | null;
 }
 
 interface LoginResponse {
@@ -64,7 +65,7 @@ const useAuthStore = create<AuthState>((set, get) => {
       ensureConfigured();
       try {
         const me = await apiGet<MeResponse>('/api/auth/me');
-        set({ user: me.username, role: me.role, status: 'authed', error: null });
+        set({ user: me.username, role: me.role, csrf: me.csrf_token, status: 'authed', error: null });
       } catch {
         set({ user: null, role: null, csrf: null, status: 'anon', error: null });
       }

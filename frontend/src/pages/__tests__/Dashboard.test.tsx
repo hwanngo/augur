@@ -8,6 +8,12 @@ import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
 import * as csv from '../../lib/csv';
 
+const navigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+  return { ...actual, useNavigate: () => navigate };
+});
+
 const server = setupServer();
 
 const DETECTIONS: Detection[] = [
@@ -50,10 +56,13 @@ beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
   useAuthStore.setState({ user: 'alice', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+  localStorage.clear();
+  navigate.mockClear();
 });
 afterEach(() => {
   server.resetHandlers();
   server.close();
+  localStorage.clear();
 });
 
 function setup() {
@@ -296,5 +305,57 @@ describe('Dashboard', () => {
     await waitFor(() => {
       expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
     });
+  });
+
+  it('saving a filter then recalling it restores severity, zone, minProximity and range', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument());
+
+    // Set a distinctive filter combination
+    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'CRITICAL' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /zone/i }), { target: { value: 'corp' } });
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } });
+    await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
+
+    // Save it under a name
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'crit-corp' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'crit-corp' })).toBeInTheDocument());
+
+    // Mutate the filters away from the saved snapshot
+    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /zone/i }), { target: { value: 'dmz' } });
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } });
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+
+    // Recall the saved filter
+    const recall = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
+    const id = Array.from(recall.options).find((o) => o.text === 'crit-corp')!.value;
+    fireEvent.change(recall, { target: { value: id } });
+
+    // Snapshot restored: severity CRITICAL + zone corp + proximity 0.5 → only S001
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
+    });
+    expect((screen.getByRole('combobox', { name: /severity/i }) as HTMLSelectElement).value).toBe('CRITICAL');
+    expect((screen.getByRole('combobox', { name: /zone/i }) as HTMLSelectElement).value).toBe('corp');
+    expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('0.5');
+  });
+
+  it('each DetectionCard has a View case button that navigates to /alerts?dedup_key=', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument());
+
+    const viewButtons = screen.getAllByRole('button', { name: /view case/i });
+    expect(viewButtons.length).toBeGreaterThan(0);
+    fireEvent.click(viewButtons[0]);
+
+    // S001 hosts ['WS01','DC01'] → sorted 'DC01,WS01'
+    const expectedKey = 'S001|DC01,WS01';
+    expect(navigate).toHaveBeenCalledWith(`/alerts?dedup_key=${encodeURIComponent(expectedKey)}`);
   });
 });

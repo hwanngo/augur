@@ -1,12 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Check, AlertTriangle, Loader2, Minus, Copy } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Eye, Check, AlertTriangle, Loader2, Minus, Copy, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import SlaChip from '../components/SlaChip';
 import ExportCsvButton from '../components/ExportCsvButton';
+import SavedFilters from '../components/SavedFilters';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
@@ -27,6 +29,14 @@ export interface Alert {
 interface AlertEvent { ts: string; actor: string; event: string; detail: string }
 type AlertDetail = Alert & { events: AlertEvent[] };
 type StatusFilter = 'all' | WorkflowStatus;
+
+/** Serialisable saved-filter snapshot for the Alerts page. */
+export interface AlertsFilter {
+  statusFilter: StatusFilter;
+  myQueue: boolean;
+  severity: string;
+  range: TimeRange;
+}
 
 /** Local-clock date stamp (YYYY-MM-DD) for export filenames. */
 function dateStamp(): string {
@@ -113,6 +123,23 @@ export default function AlertsPage() {
   const [detail, setDetail] = useState<AlertDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, show } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const dedupKeyParam = searchParams.get('dedup_key')?.trim() || '';
+
+  const applySavedFilter = useCallback((f: AlertsFilter) => {
+    setStatusFilter(f.statusFilter);
+    setMyQueue(f.myQueue);
+    setSeverity(f.severity);
+    setRange(f.range);
+  }, []);
+
+  const clearDeepLink = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('dedup_key');
+      return next;
+    });
+  }, [setSearchParams]);
 
   const fetchSummary = useCallback(async () => {
     try { setSummary(await apiGet<AlertSummary>('/api/alerts/summary')); }
@@ -128,12 +155,13 @@ export default function AlertsPage() {
       if (severity) params.set('severity', severity);
       if (range.from) params.set('seen_from', range.from);
       if (range.to) params.set('seen_to', range.to);
+      if (dedupKeyParam) params.set('dedup_key', dedupKeyParam);
       const qs = params.toString();
       setItems(await apiGet<Alert[]>('/api/alerts' + (qs ? `?${qs}` : '')));
     } catch (err) {
       show(err instanceof ApiError ? err.message : t('alerts.toasts.failedLoad'), 'error');
     } finally { setLoading(false); }
-  }, [statusFilter, myQueue, severity, range.from, range.to, show, t]);
+  }, [statusFilter, myQueue, severity, range.from, range.to, dedupKeyParam, show, t]);
 
   useEffect(() => { void fetchAlerts(); }, [fetchAlerts]);
   useEffect(() => {
@@ -236,9 +264,34 @@ export default function AlertsPage() {
             <option value="">{t('alerts.filters.allSeverities')}</option>
             {SEVS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+          <SavedFilters<AlertsFilter>
+            scope="alerts"
+            user={user}
+            current={{ statusFilter, myQueue, severity, range }}
+            onApply={applySavedFilter}
+            show={show}
+          />
           <ExportCsvButton onExport={handleExport} disabled={items.length === 0} label={t('common.exportCsv')} />
         </div>
       </div>
+
+      {dedupKeyParam && (
+        <div
+          className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs"
+          style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+          role="status"
+        >
+          <span>{t('alerts.deepLink.banner')}</span>
+          <button
+            type="button"
+            onClick={clearDeepLink}
+            className="btn-ghost px-2 py-1 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+          >
+            <X size={12} aria-hidden />
+            {t('alerts.deepLink.clear')}
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center gap-3 py-12 justify-center">
@@ -281,7 +334,9 @@ export default function AlertsPage() {
                 </tr>
               ))}
               {items.length === 0 && (
-                <tr><td colSpan={11} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>{t('alerts.empty')}</td></tr>
+                <tr><td colSpan={11} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                  {dedupKeyParam ? t('alerts.deepLink.noCase') : t('alerts.empty')}
+                </td></tr>
               )}
             </tbody>
           </table>

@@ -37,10 +37,13 @@ beforeEach(() => {
   server.use(http.get('/api/alerts/summary', () => HttpResponse.json(SUMMARY)));
   useAuthStore.setState({ user: 'an', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+  localStorage.clear();
 });
-afterEach(() => { server.resetHandlers(); server.close(); });
+afterEach(() => { server.resetHandlers(); server.close(); localStorage.clear(); });
 
-function setup() { return render(<MemoryRouter><AlertsPage /></MemoryRouter>); }
+function setup(initialEntry = '/alerts') {
+  return render(<MemoryRouter initialEntries={[initialEntry]}><AlertsPage /></MemoryRouter>);
+}
 
 describe('Alerts page', () => {
   it('renders alert rows', async () => {
@@ -329,5 +332,90 @@ describe('Alerts page', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/acknowledged/i));
+  });
+
+  it('saving a filter then recalling it restores statusFilter, myQueue, severity and range', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+
+    // Set a distinctive filter combination
+    fireEvent.click(screen.getByRole('tab', { name: 'Acknowledged' }));
+    fireEvent.click(screen.getByRole('button', { name: /my queue/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'HIGH' } });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Acknowledged' })).toHaveAttribute('aria-selected', 'true'));
+
+    // Save it
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'my-ack-high' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'my-ack-high' })).toBeInTheDocument());
+
+    // Mutate away
+    fireEvent.click(screen.getByRole('tab', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: /my queue/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Open' })).toHaveAttribute('aria-selected', 'true'));
+
+    // Recall
+    const recall = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
+    const id = Array.from(recall.options).find((o) => o.text === 'my-ack-high')!.value;
+    fireEvent.change(recall, { target: { value: id } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Acknowledged' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('button', { name: /my queue/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect((screen.getByRole('combobox', { name: /severity/i }) as HTMLSelectElement).value).toBe('HIGH');
+  });
+
+  it('deep-link ?dedup_key= forwards the param and shows the linked-case banner', async () => {
+    let sawKey: string | null = null;
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      sawKey = url.searchParams.get('dedup_key');
+      const data = sawKey ? ALERTS.filter((a) => a.id === 'a1') : ALERTS;
+      return HttpResponse.json(data);
+    }));
+    setup('/alerts?dedup_key=SCEN-2026-001%7CHR_User_PC');
+    await waitFor(() => {
+      expect(sawKey).toBe('SCEN-2026-001|HR_User_PC');
+      expect(screen.getByText(/showing 1 linked case/i)).toBeInTheDocument();
+    });
+    // Only the linked row is shown
+    expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument();
+    expect(screen.queryByText('SCEN-2026-188')).not.toBeInTheDocument();
+  });
+
+  it('Clear removes the dedup_key param and restores normal filtering', async () => {
+    const keys: (string | null)[] = [];
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      const k = url.searchParams.get('dedup_key');
+      keys.push(k);
+      const data = k ? ALERTS.filter((a) => a.id === 'a1') : ALERTS;
+      return HttpResponse.json(data);
+    }));
+    setup('/alerts?dedup_key=SCEN-2026-001%7CHR_User_PC');
+    await waitFor(() => expect(screen.getByText(/showing 1 linked case/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^clear$/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/showing 1 linked case/i)).not.toBeInTheDocument();
+      expect(screen.getByText('SCEN-2026-188')).toBeInTheDocument();
+    });
+    // last fetch had no dedup_key
+    expect(keys[keys.length - 1]).toBeNull();
+  });
+
+  it('deep-link with no matching case shows the no-case hint', async () => {
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      return HttpResponse.json(url.searchParams.get('dedup_key') ? [] : ALERTS);
+    }));
+    setup('/alerts?dedup_key=SCEN-NONE%7Cnobody');
+    await waitFor(() => {
+      expect(screen.getByText(/no alert case exists for this detection yet/i)).toBeInTheDocument();
+    });
   });
 });

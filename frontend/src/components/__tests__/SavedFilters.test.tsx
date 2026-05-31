@@ -1,0 +1,84 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import SavedFilters from '../SavedFilters';
+
+interface DemoFilter { severity: string; zone: string }
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+function renderWith(props: Partial<React.ComponentProps<typeof SavedFilters<DemoFilter>>> = {}) {
+  const onApply = vi.fn();
+  const show = vi.fn();
+  render(
+    <SavedFilters<DemoFilter>
+      scope="dashboard"
+      user="alice"
+      current={{ severity: 'CRITICAL', zone: 'corp' }}
+      onApply={onApply}
+      show={show}
+      {...props}
+    />
+  );
+  return { onApply, show };
+}
+
+describe('SavedFilters', () => {
+  it('renders a recall combobox with the scoped accessible name', () => {
+    renderWith();
+    expect(screen.getByRole('combobox', { name: /saved filters/i })).toBeInTheDocument();
+  });
+
+  it('saves the current filter under a typed name and persists it', async () => {
+    const { show } = renderWith();
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    const input = screen.getByRole('textbox', { name: /filter name/i });
+    fireEvent.change(input, { target: { value: 'my-view' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'my-view' })).toBeInTheDocument();
+    });
+    expect(show).toHaveBeenCalledWith('Saved filter "my-view"', 'success');
+  });
+
+  it('does not save when the name is empty', () => {
+    const { show } = renderWith();
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(show).not.toHaveBeenCalled();
+    // only the placeholder option exists
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+  });
+
+  it('recalling a saved filter fires onApply with the stored value', async () => {
+    const { onApply } = renderWith();
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'view-a' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'view-a' })).toBeInTheDocument());
+
+    const select = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
+    const id = Array.from(select.options).find((o) => o.text === 'view-a')!.value;
+    fireEvent.change(select, { target: { value: id } });
+    expect(onApply).toHaveBeenCalledWith({ severity: 'CRITICAL', zone: 'corp' });
+  });
+
+  it('deletes the selected saved filter', async () => {
+    const { show } = renderWith();
+    fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
+    fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'gone' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'gone' })).toBeInTheDocument());
+
+    const select = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
+    const id = Array.from(select.options).find((o) => o.text === 'gone')!.value;
+    fireEvent.change(select, { target: { value: id } });
+
+    fireEvent.click(screen.getByRole('button', { name: /delete saved filter "gone"/i }));
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'gone' })).not.toBeInTheDocument());
+    expect(show).toHaveBeenCalledWith('Filter deleted', 'success');
+  });
+});

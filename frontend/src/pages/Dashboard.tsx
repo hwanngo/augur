@@ -1,13 +1,17 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { apiGet } from '../lib/api';
+import useAuthStore from '../store/auth';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import ExportCsvButton from '../components/ExportCsvButton';
+import SavedFilters from '../components/SavedFilters';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
+import { dedupKey } from '../lib/dedup';
 
 const PAGE_SIZE = 8;
 
@@ -45,6 +49,17 @@ export interface Detection {
   affected_zones: string[];
   hunting_queries: HuntingQuery[];
 }
+
+/** Serialisable saved-filter snapshot for the Dashboard. */
+export interface DashboardFilter {
+  severity: string;
+  zone: string;
+  minProximity: number;
+  range: TimeRange;
+}
+
+/* ──────────────────────────── Toast ─────────────────────────────────────── */
+interface ToastState { message: string; type: 'success' | 'error' }
 
 /* ──────────────────────────── CSV columns ───────────────────────────────── */
 const DETECTION_CSV_COLUMNS: CsvColumn<Detection>[] = [
@@ -103,7 +118,7 @@ function CopyButton({ text }: { text: string }) {
 }
 
 /* ──────────────────────────── Detection card ────────────────────────────── */
-function DetectionCard({ d }: { d: Detection }) {
+function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenCase: (d: Detection) => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const pct = Math.round(d.proximity * 100);
@@ -141,6 +156,15 @@ function DetectionCard({ d }: { d: Detection }) {
           <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--fg)' }}>
             {matched}/{total} &bull; {pct}%
           </span>
+          <button
+            type="button"
+            onClick={() => onOpenCase(d)}
+            className="btn-ghost px-2 py-1 text-xs flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            aria-label={t('dashboard.openCase')}
+          >
+            <ExternalLink size={12} aria-hidden />
+            {t('dashboard.openCase')}
+          </button>
         </div>
       </div>
 
@@ -225,6 +249,8 @@ function DetectionCard({ d }: { d: Detection }) {
 /* ──────────────────────────── Dashboard page ────────────────────────────── */
 export default function Dashboard() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
   const [all, setAll] = useState<Detection[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -233,6 +259,25 @@ export default function Dashboard() {
   const [severity, setSeverity] = useState('');
   const [zone, setZone] = useState('');
   const [range, setRange] = useState<TimeRange>({ preset: 'all', from: null, to: null });
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  const applySavedFilter = useCallback((f: DashboardFilter) => {
+    setSeverity(f.severity);
+    setZone(f.zone);
+    setMinProximity(f.minProximity);
+    setRange(f.range);
+  }, []);
+
+  const openCase = useCallback(
+    (d: Detection) => {
+      navigate(`/alerts?dedup_key=${encodeURIComponent(dedupKey(d.scenario_id, d.affected_hosts))}`);
+    },
+    [navigate]
+  );
 
   // Fetch on mount + whenever the time range changes (windowing re-runs the engine server-side).
   useEffect(() => {
@@ -352,6 +397,15 @@ export default function Dashboard() {
           </span>
         </label>
         {!loading && !fetchError && (
+          <SavedFilters<DashboardFilter>
+            scope="dashboard"
+            user={user}
+            current={{ severity, zone, minProximity, range }}
+            onApply={applySavedFilter}
+            show={showToast}
+          />
+        )}
+        {!loading && !fetchError && (
           <ExportCsvButton onExport={handleExport} disabled={filtered.length === 0} label={t('common.exportCsv')} />
         )}
         </div>
@@ -395,12 +449,27 @@ export default function Dashboard() {
       {/* Cards */}
       <div className="space-y-4">
         {pageItems.map((d) => (
-          <DetectionCard key={d.scenario_id} d={d} />
+          <DetectionCard key={d.scenario_id} d={d} onOpenCase={openCase} />
         ))}
       </div>
 
       {!loading && !fetchError && (
         <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
+      )}
+
+      {toast && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
+          style={{
+            background: toast.type === 'success' ? '#162920' : '#2a1a1a',
+            borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
+            color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
+          }}
+        >
+          {toast.message}
+        </div>
       )}
     </div>
   );

@@ -42,3 +42,23 @@ export function downloadCsv(filename: string, csv: string): void {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+/** Local-clock date stamp (YYYY-MM-DD) for export filenames. */
+export function dateStamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Client-side JSON download (no BOM); mirrors downloadCsv. */
+export function downloadJson(filename: string, obj: unknown): void {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

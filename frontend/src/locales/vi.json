@@ -453,6 +453,7 @@
     "reset": "Đặt lại",
     "loading": "Đang tải…",
     "exportCsv": "Xuất CSV",
+    "exportAttackLayer": "Xuất lớp ATT&CK",
     "closeDialog": "Đóng hộp thoại",
     "forbidden": "Bạn không có quyền xem trang này.",
     "errorFallback": "Đã xảy ra lỗi. Vui lòng làm mới trang.",

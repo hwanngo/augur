@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import CoverageGaps from '../CoverageGaps';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import * as csv from '../../lib/csv';
 
 const server = setupServer();
 
@@ -81,6 +82,25 @@ describe('CoverageGaps page', () => {
     server.use(http.get('/api/coverage_gaps', () => HttpResponse.json(RESP)));
     setup();
     await waitFor(() => expect(screen.getByText(/no Cloud column/i)).toBeInTheDocument());
+  });
+
+  it('Export ATT&CK Layer fetches type=coverage and downloads json', async () => {
+    let capturedUrl = '';
+    server.use(
+      http.get('/api/coverage_gaps', () => HttpResponse.json(RESP)),
+      http.get('/api/navigator_layer', ({ request }) => {
+        capturedUrl = request.url;
+        return HttpResponse.json({ name: 'Augur — Coverage', techniques: [] });
+      })
+    );
+    const spy = vi.spyOn(csv, 'downloadJson').mockImplementation(() => {});
+    setup();
+    await waitFor(() => expect(screen.getByText('Initial Access')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /export att&ck layer/i }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(capturedUrl).toContain('type=coverage');
+    expect(spy.mock.calls[0][0]).toMatch(/^augur-attack-coverage-\d{4}-\d{2}-\d{2}\.json$/);
+    spy.mockRestore();
   });
 
   it('shows loading initially', () => {

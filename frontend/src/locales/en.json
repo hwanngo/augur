@@ -453,6 +453,7 @@
     "reset": "Reset",
     "loading": "Loading…",
     "exportCsv": "Export CSV",
+    "exportAttackLayer": "Export ATT&CK Layer",
     "closeDialog": "Close dialog",
     "forbidden": "You don't have permission to view this page.",
     "errorFallback": "Something went wrong. Please refresh the page.",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { toCsv, downloadCsv, type CsvColumn } from '../csv';
+import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../csv';
 
 interface Row {
   name: string;
@@ -98,5 +98,43 @@ describe('downloadCsv', () => {
     // UTF-8 BOM is EF BB BF, then the ASCII "Name..."
     expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
     expect(String.fromCharCode(bytes[3])).toBe('N');
+  });
+});
+
+describe('dateStamp', () => {
+  it('returns a YYYY-MM-DD local-clock stamp', () => {
+    expect(dateStamp()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('downloadJson', () => {
+  beforeEach(() => {
+    if (typeof URL.createObjectURL !== 'function') URL.createObjectURL = () => 'blob:stub';
+    if (typeof URL.revokeObjectURL !== 'function') URL.revokeObjectURL = () => {};
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('creates and clicks an <a download> then revokes, with an application/json blob', async () => {
+    let captured: Blob | null = null;
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation((b: Blob | MediaSource) => {
+      captured = b as Blob;
+      return 'blob:fake';
+    });
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadJson('augur-test.json', { name: 'x', techniques: [] });
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(captured!.type).toBe('application/json');
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:fake');
+    const text = await new Promise<string>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result as string);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsText(captured!);
+    });
+    expect(JSON.parse(text)).toEqual({ name: 'x', techniques: [] });
   });
 });

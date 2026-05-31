@@ -10,18 +10,11 @@ import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import ExportCsvButton from '../components/ExportCsvButton';
 import SavedFilters from '../components/SavedFilters';
 import { usePagination } from '../lib/usePagination';
-import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
+import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../lib/csv';
 import { dedupKey } from '../lib/dedup';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 
 const PAGE_SIZE = 8;
-
-/** Local-clock date stamp (YYYY-MM-DD) for export filenames. */
-function dateStamp(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface MatchedStep {
@@ -349,6 +342,18 @@ export default function Dashboard() {
     downloadCsv(`augur-detections-${dateStamp()}.csv`, toCsv(filtered, DETECTION_CSV_COLUMNS));
   }, [filtered]);
 
+  const handleExportLayer = useCallback(() => {
+    const params = new URLSearchParams({
+      type: 'detections',
+      min_proximity: String(minProximity),  // [AUDIT #4] slider state, NOT the fetch param (0)
+    });
+    if (range.from) params.set('from', range.from);
+    if (range.to) params.set('to', range.to);
+    apiGet<unknown>(`/api/navigator_layer?${params.toString()}`)
+      .then((layer) => downloadJson(`augur-attack-detections-${dateStamp()}.json`, layer))
+      .catch((err: unknown) => showToast(err instanceof Error ? err.message : 'Export failed', 'error'));
+  }, [minProximity, range.from, range.to, showToast]);
+
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Header */}
@@ -431,6 +436,9 @@ export default function Dashboard() {
         )}
         {!loading && !fetchError && (
           <ExportCsvButton onExport={handleExport} disabled={filtered.length === 0} label={t('common.exportCsv')} />
+        )}
+        {!loading && !fetchError && (
+          <ExportCsvButton onExport={handleExportLayer} disabled={false} label={t('common.exportAttackLayer')} />
         )}
         </div>
       </div>

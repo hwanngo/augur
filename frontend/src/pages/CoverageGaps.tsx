@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
+import ExportCsvButton from '../components/ExportCsvButton';
+import { downloadJson, dateStamp } from '../lib/csv';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface Cell {
@@ -47,15 +49,26 @@ export default function CoverageGaps() {
 
   const empty = !!data && data.os_families.length === 0;
 
+  const handleExportLayer = () => {
+    apiGet<unknown>('/api/navigator_layer?type=coverage')
+      .then((layer) => downloadJson(`augur-attack-coverage-${dateStamp()}.json`, layer))
+      .catch(() => setError(t('coverageGaps.failedLoad')));
+  };
+
   return (
     <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-      <div>
-        <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
-          {t('coverageGaps.title')}
-        </h1>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-          {t('coverageGaps.subtitle')}
-        </p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
+            {t('coverageGaps.title')}
+          </h1>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
+            {t('coverageGaps.subtitle')}
+          </p>
+        </div>
+        {!loading && !error && data && !empty && (
+          <ExportCsvButton onExport={handleExportLayer} disabled={false} label={t('common.exportAttackLayer')} />
+        )}
       </div>
 
       {loading && (

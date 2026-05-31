@@ -249,6 +249,54 @@ hiển thị 14/14 lỗ hổng và làm sai lệch thiết kế.
 | `cells` | `object` | `{ "TAxxxx": { "<family>": { "covered": bool, "count": int } } }` — `covered` đúng khi ≥1 kịch bản của họ đó liệt kê chiến thuật; `count` là số kịch bản bao phủ |
 | `summary` | `object` | `{ os_families, total_cells, covered_cells, gap_cells, coverage_pct }` trên lưới 14×N (`coverage_pct = round(covered_cells/total_cells, 4)`) |
 
+#### `GET /api/navigator_layer`
+
+Tuần tự hóa độ phủ kịch bản hiện tại hoặc các phát hiện trực tiếp thành một **lớp MITRE ATT&CK Navigator**
+(schema **v4.5**) — một tài liệu JSON mà [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/)
+chính thức và các công cụ tương thích mở trực tiếp. Chỉ đọc và mang tính xác định — nó tái sử dụng scenarios
+đã tải (và, với `detections`, đúng đường dẫn chọn nguồn/cửa sổ thời gian của `/api/detections`), không tự
+chạy engine và không lưu trữ gì.
+
+**Vai trò yêu cầu:** `viewer`
+
+**Tham số:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `type` | `str` | `coverage` | `coverage` hoặc `detections`; giá trị khác → `422` |
+| `min_proximity` | `float` | `0.30` | (chỉ `detections`) proximity tối thiểu để một phát hiện đóng góp |
+| `from` | `str` | – | (chỉ `detections`) cận dưới ISO bao gồm; chạy lại engine theo cửa sổ phía máy chủ |
+| `to` | `str` | – | (chỉ `detections`) cận trên ISO bao gồm; cận không phân tích được hoặc đảo ngược → `422` |
+
+Với `type=detections`, việc chọn nguồn giống hệt `/api/detections`: nếu không có `from`/`to` thì dùng tập
+phát hiện đã tính sẵn; ngược lại cửa sổ `[from, to]` được chạy lại và cache, rồi lọc theo `min_proximity`.
+
+**Loại lớp & thang điểm:**
+
+- `coverage` — một kỹ thuật cho mỗi cặp `(tactic, technique)` mà bất kỳ kịch bản nào ánh xạ tới;
+  **score = 100** (nhị phân "được thư viện bao phủ"). `comment` liệt kê các ID kịch bản bao phủ.
+- `detections` — chỉ các kỹ thuật đạt được bởi một phát hiện đã kích hoạt; **score = `round(maxProximity × 100)`**
+  (0–100), lấy proximity lớn nhất trên các phát hiện ánh xạ tới cặp đó.
+
+Các kỹ thuật được khử trùng lặp theo cặp `(tactic, technique)` và sắp xếp theo `(tactic, techniqueID)`, nên
+kết quả ổn định từng byte qua các yêu cầu giống nhau. ID kỹ thuật con (`Txxxx.xxx`) được phát ra nguyên dạng.
+Một phát hiện có `scenario_id` không còn phân giải được, hoặc một tactic ngoài bản đồ 14 shortname, sẽ bị bỏ
+qua một cách phòng vệ.
+
+**Phản hồi `200`:** một đối tượng lớp Navigator v4.5:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `name` | `str` | `Augur — Coverage <ngày>` / `Augur — Detections <ngày>` |
+| `versions` | `object` | `{ "attack": "15", "navigator": "4.9.0", "layer": "4.5" }` |
+| `domain` | `str` | `enterprise-attack` |
+| `description` | `str` | Ghi chú xuất dễ đọc |
+| `techniques` | `list[{techniqueID, tactic, score, comment, enabled}]` | Một mục cho mỗi cặp `(tactic, technique)`; `tactic` là shortname Navigator; `score` theo thang ở trên |
+| `gradient` | `object` | `{ colors, minValue: 0, maxValue: 100 }` |
+| `legendItems` | `list` | Các mục chú giải (coverage vs. dải proximity) |
+| `sorting` | `int` | `0` |
+| `hideDisabled` | `bool` | `false` |
+
 #### `GET /api/metrics`
 
 Trả về các chỉ số đánh giá nền tảng (độ phủ MITRE, tỷ lệ FP, khả năng phát hiện theo kịch bản).

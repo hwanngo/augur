@@ -248,6 +248,55 @@ literal cloud column would always read 14/14 gap and misrepresent the design.
 | `cells` | `object` | `{ "TAxxxx": { "<family>": { "covered": bool, "count": int } } }` — `covered` iff ≥1 scenario of that family lists the tactic; `count` is the covering-scenario count |
 | `summary` | `object` | `{ os_families, total_cells, covered_cells, gap_cells, coverage_pct }` over the 14×N grid (`coverage_pct = round(covered_cells/total_cells, 4)`) |
 
+#### `GET /api/navigator_layer`
+
+Serialises the current scenario coverage or live detections as a **MITRE ATT&CK Navigator layer**
+(schema **v4.5**) — a JSON document the official [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/)
+and compatible tools open directly. Read-only and deterministic — it reuses the loaded scenarios (and, for
+`detections`, the exact `/api/detections` source-selection/windowing path), runs no engine of its own, and
+persists nothing.
+
+**Role required:** `viewer`
+
+**Parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `type` | `str` | `coverage` | `coverage` or `detections`; any other value → `422` |
+| `min_proximity` | `float` | `0.30` | (`detections` only) minimum proximity for a detection to contribute |
+| `from` | `str` | – | (`detections` only) inclusive ISO lower bound; windows the engine server-side |
+| `to` | `str` | – | (`detections` only) inclusive ISO upper bound; unparseable or inverted bounds → `422` |
+
+For `type=detections`, source selection is identical to `/api/detections`: with no `from`/`to` the
+precomputed detection set is used; otherwise the `[from, to]` window is re-run and cached, then filtered by
+`min_proximity`.
+
+**Layer types & score scales:**
+
+- `coverage` — one technique per `(tactic, technique)` pair that any scenario maps to; **score = 100**
+  (binary "covered by the library"). `comment` lists the covering scenario IDs.
+- `detections` — only techniques reached by a fired detection; **score = `round(maxProximity × 100)`**
+  (0–100), taking the maximum proximity across detections that map to the pair.
+
+Techniques are deduplicated per `(tactic, technique)` pair and sorted by `(tactic, techniqueID)`, so the
+output is byte-stable across identical requests. Sub-technique IDs (`Txxxx.xxx`) are emitted as-is. A
+detection whose `scenario_id` no longer resolves, or a tactic outside the 14-tactic shortname map, is
+skipped defensively.
+
+**Response `200`:** a Navigator v4.5 layer object:
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `str` | `Augur — Coverage <date>` / `Augur — Detections <date>` |
+| `versions` | `object` | `{ "attack": "15", "navigator": "4.9.0", "layer": "4.5" }` |
+| `domain` | `str` | `enterprise-attack` |
+| `description` | `str` | Human-readable export note |
+| `techniques` | `list[{techniqueID, tactic, score, comment, enabled}]` | One per `(tactic, technique)` pair; `tactic` is the Navigator shortname; `score` per the scale above |
+| `gradient` | `object` | `{ colors, minValue: 0, maxValue: 100 }` |
+| `legendItems` | `list` | Legend entries (coverage vs. proximity bands) |
+| `sorting` | `int` | `0` |
+| `hideDisabled` | `bool` | `false` |
+
 #### `GET /api/metrics`
 
 Returns platform evaluation metrics (MITRE coverage, FP rate, per-scenario detectability).

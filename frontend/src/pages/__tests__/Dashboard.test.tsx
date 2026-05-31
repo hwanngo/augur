@@ -299,6 +299,29 @@ describe('Dashboard', () => {
     spy.mockRestore();
   });
 
+  it('Export ATT&CK Layer fetches type=detections with the slider min_proximity [AUDIT #4]', async () => {
+    let capturedUrl = '';
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS)),
+      http.get('/api/navigator_layer', ({ request }) => {
+        capturedUrl = request.url;
+        return HttpResponse.json({ name: 'Augur — Detections', techniques: [] });
+      })
+    );
+    const spy = vi.spyOn(csv, 'downloadJson').mockImplementation(() => {});
+    setup();
+    await waitFor(() => expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument());
+    // move the slider to 0.6 — the export must use this, not the fetch param (0)
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0.6' } });
+    fireEvent.click(screen.getByRole('button', { name: /export att&ck layer/i }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(capturedUrl).toContain('type=detections');
+    expect(capturedUrl).toContain('min_proximity=0.6');
+    const [filename] = spy.mock.calls[0];
+    expect(filename).toMatch(/^augur-attack-detections-\d{4}-\d{2}-\d{2}\.json$/);
+    spy.mockRestore();
+  });
+
   it('shows empty state when all detections below threshold', async () => {
     server.use(
       http.get('/api/detections', () => HttpResponse.json(DETECTIONS))

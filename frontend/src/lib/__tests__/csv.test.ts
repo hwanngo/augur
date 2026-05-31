@@ -49,11 +49,9 @@ describe('downloadCsv', () => {
   beforeEach(() => {
     // jsdom does not implement the URL object-URL API; provide stubs to spy on.
     if (typeof URL.createObjectURL !== 'function') {
-      // @ts-expect-error test stub
       URL.createObjectURL = () => 'blob:stub';
     }
     if (typeof URL.revokeObjectURL !== 'function') {
-      // @ts-expect-error test stub
       URL.revokeObjectURL = () => {};
     }
   });

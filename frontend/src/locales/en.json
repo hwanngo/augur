@@ -542,6 +542,17 @@
       "hostMovement": "Host risk movement"
     },
     "col": { "scenario": "Scenario", "prior": "Prior", "current": "Now", "delta": "Δ", "host": "Host", "score": "Score" },
-    "none": "—"
+    "none": "—",
+    "triage": {
+      "title": "Team triage activity",
+      "clockNote": "Operator wall-clock — distinct from the board diff above (corpus event time).",
+      "loading": "Loading triage activity…",
+      "failedLoad": "Failed to load triage activity.",
+      "emptyNoData": "No triage activity recorded yet.",
+      "emptyWindow": "No assignments or resolutions in this window.",
+      "export": "Export triage CSV",
+      "sections": { "newAlerts": "New alerts", "assigned": "Assigned", "resolved": "Resolved", "reopened": "Reopened" },
+      "col": { "scenario": "Scenario", "severity": "Severity", "assignee": "Assignee", "status": "Status", "when": "When" }
+    }
   }
 }

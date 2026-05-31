@@ -542,6 +542,17 @@
       "hostMovement": "Biến động rủi ro máy"
     },
     "col": { "scenario": "Kịch bản", "prior": "Trước", "current": "Hiện tại", "delta": "Δ", "host": "Máy", "score": "Điểm" },
-    "none": "—"
+    "none": "—",
+    "triage": {
+      "title": "Hoạt động phân loại của đội",
+      "clockNote": "Giờ thực của người trực — khác với khác biệt bảng phía trên (giờ sự kiện corpus).",
+      "loading": "Đang tải hoạt động phân loại…",
+      "failedLoad": "Không tải được hoạt động phân loại.",
+      "emptyNoData": "Chưa ghi nhận hoạt động phân loại nào.",
+      "emptyWindow": "Không có giao việc hay xử lý trong khoảng này.",
+      "export": "Xuất CSV phân loại",
+      "sections": { "newAlerts": "Cảnh báo mới", "assigned": "Đã giao", "resolved": "Đã xử lý", "reopened": "Mở lại" },
+      "col": { "scenario": "Kịch bản", "severity": "Mức độ", "assignee": "Người nhận", "status": "Trạng thái", "when": "Thời điểm" }
+    }
   }
 }

@@ -3,6 +3,7 @@ import { ArrowUpRight, ArrowDownRight, Plus, X, AlertTriangle } from 'lucide-rea
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
+import TriagePanel from '../components/TriagePanel';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 interface DetectionDelta {
@@ -168,7 +169,7 @@ export default function Handover() {
           )}
 
           <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('handover.basisNote')}</p>
-          <p className="text-xs italic" style={{ color: 'var(--muted)' }}>{t('handover.triageNote')}</p>
+          <TriagePanel />
         </>
       )}
     </div>

@@ -115,6 +115,21 @@ This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, N
 
 See the [threat model](docs/en/THREAT_MODEL.md) for the platform's own security surfaces.
 
+## 📊 Measured quality (and its honest limits)
+
+Run `python -m augur.metrics` to (re)generate this report. Current numbers:
+
+| Metric | Value | Honest caveat |
+|--------|-------|---------------|
+| **Scenario count** | 106 | — |
+| **MITRE tactic coverage** | **11/14 (78.6%)**, 104 techniques | **Gaps: Collection (TA0009), Resource-Development (TA0042), Reconnaissance (TA0043)** are uncovered. |
+| **False-positive rate** | **0.0** (0 / 3,600 benign events) | Measured against a *generated* multi-OS benign corpus — clean **by construction**. This is **not** evidence against real-world traffic; validating on a real public dataset is the outstanding credibility step. |
+| **Detectability** | **50.9% (54/106)** synthesize a positive trace that fires at 1.0 | **52 scenarios are not auto-synthesizable** — their criteria use regexes/operators the trace synthesizer can't sample, so the injection PoC and the generative gauntlet's detectability gate can only auto-verify ~half the library. (They are not "undetectable" — they need hand-authored TP fixtures or a stronger regex sampler.) |
+
+These are deliberately unflattering where the evidence is thin. The two highest-value follow-ups are
+**(1)** validating false-positive/false-negative rates on real telemetry, and **(2)** raising detectability
+coverage above ~51%.
+
 ## 📂 Layout
 
 ```

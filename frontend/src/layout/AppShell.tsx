@@ -1,7 +1,7 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell } from 'lucide-react';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Menu, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
 import { useAlertSummary } from '../lib/useAlertSummary';
 
@@ -18,6 +18,8 @@ export default function AppShell() {
   const role = useAuthStore((s) => s.role);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Wire navigate into the store for 401 redirects
   setNavigate(navigate);
@@ -26,6 +28,17 @@ export default function AppShell() {
   const { openCount, newCount, clearNew } = useAlertSummary(canSeeAlerts);
 
   useEffect(() => { if (newCount > 0) { const id = setTimeout(clearNew, 6000); return () => clearTimeout(id); } }, [newCount, clearNew]);
+
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => { setDrawerOpen(false); }, [location.pathname]);
+
+  // Close the mobile drawer on Escape.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
 
   const navItems = [
     { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, minRole: 'viewer' as const },
@@ -48,18 +61,41 @@ export default function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden" style={{ background: 'var(--bg)' }}>
-      {/* Sidebar */}
+      {/* Scrim — only below lg, only while the drawer is open */}
+      {drawerOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/60"
+          onClick={() => setDrawerOpen(false)}
+          aria-hidden
+        />
+      )}
+
+      {/* Sidebar — persistent on lg+, off-canvas drawer below lg */}
       <aside
-        className="w-56 flex flex-col flex-shrink-0 border-r"
+        id="app-sidebar"
+        className={
+          'fixed inset-y-0 left-0 z-50 w-64 flex flex-col border-r transform transition-transform duration-200 ease-out ' +
+          'lg:static lg:z-auto lg:w-56 lg:translate-x-0 ' +
+          (drawerOpen ? 'translate-x-0' : '-translate-x-full')
+        }
         style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
         aria-label="Main navigation"
       >
-        {/* Logo */}
+        {/* Logo + (mobile) close */}
         <div className="flex items-center gap-2 px-4 py-4 border-b" style={{ borderColor: 'var(--border)' }}>
           <Shield size={20} style={{ color: 'var(--accent)' }} aria-hidden />
           <span className="font-semibold text-sm tracking-wide" style={{ color: 'var(--fg)' }}>
             {t('nav.appName')}
           </span>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(false)}
+            className="lg:hidden ml-auto p-2 -mr-1 rounded-md transition-colors hover:bg-[#21262d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            style={{ color: 'var(--muted)' }}
+            aria-label={t('nav.closeMenu')}
+          >
+            <X size={18} aria-hidden />
+          </button>
         </div>
 
         {/* Nav */}
@@ -68,8 +104,9 @@ export default function AppShell() {
             <NavLink
               key={item.to}
               to={item.to}
+              onClick={() => setDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 ` +
+                `flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ` +
                 (isActive
                   ? 'bg-[#21262d] text-[var(--accent)]'
                   : 'text-[var(--muted)] hover:bg-[#21262d] hover:text-[var(--fg)]')
@@ -109,7 +146,7 @@ export default function AppShell() {
           <button
             type="button"
             onClick={() => void logout()}
-            className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-xs transition-colors duration-150 cursor-pointer hover:bg-[#21262d]"
+            className="flex items-center gap-2 w-full px-2 py-2 rounded-md text-xs transition-colors duration-150 cursor-pointer hover:bg-[#21262d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
             style={{ color: 'var(--muted)' }}
             aria-label={t('nav.logout')}
           >
@@ -130,7 +167,7 @@ export default function AppShell() {
                 key={code}
                 type="button"
                 onClick={() => void i18n.changeLanguage(code)}
-                className="px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
                 style={{
                   background: currentLang === code ? 'var(--accent)' : 'transparent',
                   color: currentLang === code ? '#0d1117' : 'var(--muted)',
@@ -145,10 +182,34 @@ export default function AppShell() {
         </div>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 min-w-0 overflow-auto">
-        <Outlet />
-      </main>
+      {/* Main column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile top bar (hidden on lg+) */}
+        <header
+          className="lg:hidden flex items-center gap-3 px-4 h-14 border-b flex-shrink-0"
+          style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="p-2 -ml-2 rounded-md transition-colors hover:bg-[#21262d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            style={{ color: 'var(--fg)' }}
+            aria-label={t('nav.openMenu')}
+            aria-expanded={drawerOpen}
+            aria-controls="app-sidebar"
+          >
+            <Menu size={22} aria-hidden />
+          </button>
+          <Shield size={18} style={{ color: 'var(--accent)' }} aria-hidden />
+          <span className="font-semibold text-sm tracking-wide" style={{ color: 'var(--fg)' }}>
+            {t('nav.appName')}
+          </span>
+        </header>
+
+        <main className="flex-1 min-w-0 overflow-auto">
+          <Outlet />
+        </main>
+      </div>
 
       {newCount > 0 && (
         <div role="alert" aria-live="polite"

@@ -147,7 +147,7 @@ export default function Account() {
   };
 
   return (
-    <div className="p-6 max-w-lg mx-auto space-y-6">
+    <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>

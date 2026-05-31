@@ -266,7 +266,7 @@ export default function CandidatesPage() {
   const FILTERS: StatusFilter[] = ['all', 'pending', 'approved', 'rejected'];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
+    <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>{t('candidates.title')}</h1>
@@ -309,8 +309,8 @@ export default function CandidatesPage() {
           />
         </div>
       ) : (
-        <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-          <table className="w-full text-sm" aria-label={t('candidates.title')}>
+        <div className="rounded-xl border overflow-x-auto" style={{ borderColor: 'var(--border)' }}>
+          <table className="w-full min-w-[720px] text-sm" aria-label={t('candidates.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['scenarioId', 'category', 'plausibility', 'status', 'seed', 'createdBy', 'created', 'actions'].map((c) => (

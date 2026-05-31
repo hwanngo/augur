@@ -112,7 +112,7 @@ export default function AlertsPage() {
   const SEVS = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
+    <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div>
         <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>{t('alerts.title')}</h1>
         <p className="text-xs mt-1 max-w-2xl" style={{ color: 'var(--muted)' }}>{t('alerts.subtitle')}</p>
@@ -143,8 +143,8 @@ export default function AlertsPage() {
             style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }} aria-label={t('alerts.loading')} />
         </div>
       ) : (
-        <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-          <table className="w-full text-sm" aria-label={t('alerts.title')}>
+        <div className="rounded-xl border overflow-x-auto" style={{ borderColor: 'var(--border)' }}>
+          <table className="w-full min-w-[720px] text-sm" aria-label={t('alerts.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['severity', 'scenario', 'band', 'proximity', 'hosts', 'state', 'lastSeen', 'count'].map((c) => (

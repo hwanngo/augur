@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import AppShell from '../AppShell';
 import useAuthStore from '../../store/auth';
@@ -38,5 +39,15 @@ describe('AppShell nav', () => {
     setup('admin');
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('admin')).toBeInTheDocument();
+  });
+
+  it('toggles the mobile drawer from the hamburger button', async () => {
+    const u = userEvent.setup();
+    setup('admin');
+    const hamburger = screen.getByRole('button', { name: /open navigation menu/i });
+    expect(hamburger).toHaveAttribute('aria-controls', 'app-sidebar');
+    expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+    await u.click(hamburger);
+    expect(hamburger).toHaveAttribute('aria-expanded', 'true');
   });
 });

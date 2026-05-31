@@ -11,6 +11,8 @@
     "audit": "Audit Log",
     "logout": "Log out",
     "toggleLanguage": "Toggle language",
+    "openMenu": "Open navigation menu",
+    "closeMenu": "Close navigation menu",
     "appName": "Augur"
   },
   "login": {

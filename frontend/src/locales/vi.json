@@ -11,6 +11,8 @@
     "audit": "Nhật ký kiểm tra",
     "logout": "Đăng xuất",
     "toggleLanguage": "Chuyển ngôn ngữ",
+    "openMenu": "Mở menu điều hướng",
+    "closeMenu": "Đóng menu điều hướng",
     "appName": "Augur"
   },
   "login": {

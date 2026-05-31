@@ -307,7 +307,7 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
+    <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
           {t('users.title')}
@@ -333,10 +333,10 @@ export default function UsersPage() {
         </div>
       ) : (
         <div
-          className="rounded-xl border overflow-hidden"
+          className="rounded-xl border overflow-x-auto"
           style={{ borderColor: 'var(--border)' }}
         >
-          <table className="w-full text-sm" aria-label={t('users.title')}>
+          <table className="w-full min-w-[720px] text-sm" aria-label={t('users.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 <Th col="id" label={t('users.table.id')} />

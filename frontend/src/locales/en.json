@@ -52,7 +52,13 @@
     },
     "nextStep": "🎯 Next: {{name}}",
     "lookFor": "look for {{criteria}}",
-    "whyStalled": "⚠ Why it stalled: {{reason}}"
+    "whyStalled": "⚠ Why it stalled: {{reason}}",
+    "momentum": {
+      "rising": "rising",
+      "flat": "flat",
+      "falling": "falling",
+      "label": "Proximity momentum: {{trend}}"
+    }
   },
   "users": {
     "title": "User Management",

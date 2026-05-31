@@ -196,6 +196,84 @@ Endpoint này **chỉ đọc và mang tính bổ sung**: không chạy lượt e
 đường scoring / matcher, nên tính tất định của engine được giữ nguyên. Hai lần gọi giống nhau trả về
 kết quả giống nhau.
 
+#### `GET /api/momentum`
+
+Trả về tín hiệu **đà tiến độ gần (proximity momentum)** cho từng kịch bản, trả lời câu hỏi *"cuộc tấn
+công này còn đang tiến triển ngay lúc này không?"*. Với mỗi kịch bản, nó cho biết độ gần đang *tăng /
+ổn định / giảm* theo thời gian, kèm chuỗi điểm để vẽ sparkline, một giá trị delta và một vận tốc. Chuỗi
+thời gian là **thật**, được dựng từ các lượt chạy engine theo cửa sổ thực trên cùng nguồn corpus — không
+có gì bịa ra, nội suy hay lưu trữ.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Ngưỡng sàn trên độ gần toàn cửa sổ; chọn tập kịch bản đưa vào chuỗi |
+| `steps` | `int` | `6` | Số mốc thời gian (số điểm sparkline); **giới hạn 3–12** |
+| `from` | `str \| null` | `null` | Cận dưới tuyệt đối (ISO 8601) — **chỉ kẹp khoảng lưới (grid span)** (xem dưới) |
+| `to` | `str \| null` | `null` | Cận trên tuyệt đối (ISO 8601) — chỉ kẹp khoảng lưới |
+
+**Vai trò yêu cầu:** `viewer`
+
+**Phản hồi lỗi:**
+- `422 Unprocessable Entity` — dấu thời gian ISO không phân tích được, hoặc cận bị đảo (`from` > `to`)
+
+**Phản hồi `200`:**
+
+```json
+{
+  "from": "1970-01-01T00:00:00+00:00",
+  "to":   "9999-12-31T00:00:00+00:00",
+  "bounds": ["<iso>", "... × N"],
+  "series": [
+    {
+      "scenario_id": "SCEN-WIN-001",
+      "points": [0.25, 0.5, 0.75, 1.0],
+      "trend": "rising",
+      "delta": 0.75,
+      "velocity": 0.25
+    }
+  ]
+}
+```
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `from` / `to` | `str` | Cận yêu cầu (echo lại), ISO 8601 |
+| `bounds` | `list[str]` | `N == steps` cận trên lũy kế, ISO 8601, tăng nghiêm ngặt |
+| `series[].scenario_id` | `str` | Id kịch bản (Dashboard join với `/api/detections`) |
+| `series[].points` | `list[float]` | `round(proximity_tại_mốc_i, 4)`, hoặc `0.0` nếu vắng ở mốc đó (độ dài `N`) |
+| `series[].trend` | `str` | `"rising"` (delta > 0.05) / `"falling"` (delta < −0.05) / `"flat"` |
+| `series[].delta` | `float` | `round(points[-1] - points[0], 4)` |
+| `series[].velocity` | `float` | `round(delta / (N - 1), 4)` |
+
+**Ngữ nghĩa.** Cửa sổ là **lũy kế**: cận dưới của mọi cửa sổ là `_EPOCH_MIN` (epoch); `N` cận trên cách
+đều trên khoảng thời-gian-sự-kiện của corpus `[min_ts, max_ts]` với `t_N == max_ts`
+(`t_i = min_ts + (max_ts − min_ts) × i / N`). Vì sự kiện của một tấn công nhiều bước tích lũy theo thời
+gian, mở rộng cửa sổ làm lộ thêm các bước tiền tố khớp → một đường cong tăng thật. Mỗi `t_i` làm khóa
+cho `_windowed_cached(_EPOCH_MIN, t_i)` dùng chung, có cache LRU (maxsize tăng 16→32 để ≤12 mốc của
+momentum cộng các cửa sổ detection không bị thrash) — nên chi phí là **N lượt engine tổng cộng**, độc
+lập với số kịch bản, không phải N × số kịch bản. Tập kịch bản là kết quả toàn cửa sổ tại `t_N` có độ gần
+≥ `min_proximity`.
+
+Ghi chú trung thực / biên:
+- `from`/`to` **chỉ kẹp khoảng lưới** `[min_ts, max_ts]` (giao với `[from, to]`); cận dưới cửa sổ vẫn là
+  `_EPOCH_MIN` (chuỗi vẫn lũy kế).
+- Nguồn chỉ một dấu thời gian (`min_ts == max_ts`) khiến mọi mốc gộp về `max_ts` → một đường phẳng đầy
+  chiều cao, `trend = "flat"` (tín hiệu trung thực, không phải lỗi); không chia cho 0.
+- Dấu thời gian nguồn "naive" (không offset) được giả định UTC nên phép so sánh theo cửa sổ không bao giờ
+  ném lỗi.
+- Nguồn rỗng trả về `{ "bounds": [], "series": [] }`.
+
+**Tính tất định.** Chỉ dùng cận tuyệt đối — lưới được suy ra từ dấu thời gian sự kiện (cache lúc khởi
+động `corpus_time_span`), **không bao giờ dùng `now`**. Cùng nguồn + cùng `from`/`to`/`steps`/
+`min_proximity` → cùng mốc → cùng kết quả cửa sổ đã cache → chuỗi giống hệt từng byte.
+
+**Đường tích lũy (seam no-op).** Endpoint này tính momentum **trực tiếp** từ các lượt chạy engine theo
+cửa sổ thực; không lưu trữ gì. Seam `alerting/scan.py::record_proximity` vẫn là **no-op** — **monitor
+của alerting (`alerting/monitor.py`) là đường tích lũy sản xuất được ghi nhận** cho một bản dựng
+`proximity_samples` lưu trữ trong tương lai.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

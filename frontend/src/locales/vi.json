@@ -52,7 +52,13 @@
     },
     "nextStep": "🎯 Tiếp theo: {{name}}",
     "lookFor": "tìm {{criteria}}",
-    "whyStalled": "⚠ Vì sao dừng lại: {{reason}}"
+    "whyStalled": "⚠ Vì sao dừng lại: {{reason}}",
+    "momentum": {
+      "rising": "đang tăng",
+      "flat": "ổn định",
+      "falling": "đang giảm",
+      "label": "Đà tiến độ gần: {{trend}}"
+    }
   },
   "users": {
     "title": "Quản lý người dùng",

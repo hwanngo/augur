@@ -422,6 +422,38 @@ describe('Dashboard', () => {
     expect(screen.getAllByText(/Why it stalled/i)).toHaveLength(1);
   });
 
+  it('fetches /api/momentum and renders a sparkline joined by scenario_id', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS)),
+      http.get('/api/momentum', () => HttpResponse.json({
+        from: '1970-01-01T00:00:00+00:00', to: '9999-12-31T00:00:00+00:00',
+        bounds: ['a', 'b', 'c', 'd'],
+        series: [{ scenario_id: 'S001', points: [0.25, 0.5, 0.75, 1.0],
+                   trend: 'rising', delta: 0.75, velocity: 0.25 }],
+      })),
+    );
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    // S001 got momentum joined -> a sparkline appears; cards without a series do not.
+    await waitFor(() => {
+      expect(screen.getAllByTestId('momentum-spark').length).toBe(1);
+    });
+  });
+
+  it('renders cards without a sparkline before momentum resolves (progressive)', async () => {
+    server.use(
+      http.get('/api/detections', () => HttpResponse.json(DETECTIONS)),
+      http.get('/api/momentum', () => HttpResponse.json({ from: '', to: '', bounds: [], series: [] })),
+    );
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('momentum-spark')).not.toBeInTheDocument();
+  });
+
   it('each DetectionCard has a View case button that navigates to /alerts?dedup_key=', async () => {
     server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
     setup();

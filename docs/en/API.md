@@ -195,6 +195,81 @@ Each `top_scenarios` entry is `{ scenario_id, name, severity, proximity }`.
 This endpoint is **read-only and additive**: it runs no engine pass and never imports the scoring /
 matcher path, so engine determinism is preserved. Two identical calls return identical output.
 
+#### `GET /api/momentum`
+
+Returns a per-scenario **proximity-momentum** signal answering *"is this attack still advancing right
+now?"*. For each scenario it reports whether proximity is *rising / flat / falling* across time, plus a
+sparkline-ready point series, a delta and a velocity. The series is a **genuine** time series built from
+real windowed engine runs over the same corpus feed — nothing is invented, interpolated, or persisted.
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Floor on the full-window proximity; selects the scenario set projected into series |
+| `steps` | `int` | `6` | Number of time bounds (sparkline points); **clamped to 3–12** |
+| `from` | `str \| null` | `null` | Absolute lower bound (ISO 8601) — **clamps the grid span only** (see below) |
+| `to` | `str \| null` | `null` | Absolute upper bound (ISO 8601) — clamps the grid span only |
+
+**Role required:** `viewer`
+
+**Error responses:**
+- `422 Unprocessable Entity` — an unparseable ISO timestamp, or inverted bounds (`from` > `to`)
+
+**Response `200`:**
+
+```json
+{
+  "from": "1970-01-01T00:00:00+00:00",
+  "to":   "9999-12-31T00:00:00+00:00",
+  "bounds": ["<iso>", "... × N"],
+  "series": [
+    {
+      "scenario_id": "SCEN-WIN-001",
+      "points": [0.25, 0.5, 0.75, 1.0],
+      "trend": "rising",
+      "delta": 0.75,
+      "velocity": 0.25
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `from` / `to` | `str` | The (echoed) request bounds, ISO 8601 |
+| `bounds` | `list[str]` | The `N == steps` cumulative upper bounds, ISO 8601, strictly ascending |
+| `series[].scenario_id` | `str` | Scenario id (joined onto `/api/detections` by the Dashboard) |
+| `series[].points` | `list[float]` | `round(proximity_at_bound_i, 4)`, or `0.0` if absent at that bound (length `N`) |
+| `series[].trend` | `str` | `"rising"` (delta > 0.05) / `"falling"` (delta < −0.05) / `"flat"` |
+| `series[].delta` | `float` | `round(points[-1] - points[0], 4)` |
+| `series[].velocity` | `float` | `round(delta / (N - 1), 4)` |
+
+**Semantics.** Windows are **cumulative**: every window's lower bound is `_EPOCH_MIN` (epoch); the `N`
+upper bounds are evenly spaced over the corpus event-time span `[min_ts, max_ts]` with `t_N == max_ts`
+(`t_i = min_ts + (max_ts − min_ts) × i / N`). Because a multi-step attack's events accrue over time,
+widening the window reveals more matched prefix steps → a real ascending curve. Each `t_i` keys the
+shared, LRU-cached `_windowed_cached(_EPOCH_MIN, t_i)` (maxsize bumped 16→32 so momentum's ≤12 bounds
+plus detection windows don't thrash) — so the cost is **N engine passes total**, scenario-independent,
+not N × scenarios. The scenario set is the full-window result at `t_N` whose proximity ≥ `min_proximity`.
+
+Honesty / edge notes:
+- `from`/`to` clamp **only the grid span** `[min_ts, max_ts]` (intersected with `[from, to]`); the window
+  lower bound stays `_EPOCH_MIN` (the series remains cumulative).
+- A single-timestamp feed (`min_ts == max_ts`) collapses every bound to `max_ts` → a flat full-height
+  line, `trend = "flat"` (the honest signal, not a bug); no divide-by-zero.
+- Offset-less ("naive") source timestamps are assumed-UTC so the windowed comparison never raises.
+- An empty feed returns `{ "bounds": [], "series": [] }`.
+
+**Determinism.** Absolute bounds only — the grid is derived from event timestamps (startup-cached
+`corpus_time_span`), **never `now`**. Same feed + same `from`/`to`/`steps`/`min_proximity` → identical
+bounds → identical cached windowed results → byte-identical series.
+
+**Accrual path (no-op seam).** This endpoint computes momentum **live** from real windowed engine runs;
+nothing is persisted. The `alerting/scan.py::record_proximity` seam stays a **no-op** — the alerting
+**monitor (`alerting/monitor.py`) is the documented production accrual path** for a future persisted
+`proximity_samples` build.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

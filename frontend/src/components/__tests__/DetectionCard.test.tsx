@@ -19,6 +19,34 @@ const partial: Detection = {
   stall: { kind: 'temporal', step_id: 2, host: 'PC1', delta_seconds: 300, window_seconds: 120 },
 };
 
+const rising: Detection = {
+  ...det,
+  momentum: { points: [0.25, 0.5, 0.75, 1.0], trend: 'rising', delta: 0.75, velocity: 0.25 },
+};
+const flat: Detection = {
+  ...det,
+  momentum: { points: [1, 1, 1], trend: 'flat', delta: 0, velocity: 0 },
+};
+
+describe('DetectionCard momentum', () => {
+  it('renders sparkline + rising arrow + delta% when momentum is present', () => {
+    render(<MemoryRouter><DetectionCard d={rising} onOpenCase={() => {}} /></MemoryRouter>);
+    expect(screen.getByTestId('momentum-spark')).toBeInTheDocument();   // inline <svg>
+    expect(screen.getByLabelText(/rising/i)).toBeInTheDocument();        // arrow aria-label
+    expect(screen.getByText(/\+75%/)).toBeInTheDocument();               // Δ label
+  });
+
+  it('renders nothing momentum-related when the prop is absent (Alerts/Drill unaffected)', () => {
+    render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => {}} /></MemoryRouter>);
+    expect(screen.queryByTestId('momentum-spark')).not.toBeInTheDocument();
+  });
+
+  it('renders the flat arrow for a flat trend', () => {
+    render(<MemoryRouter><DetectionCard d={flat} onOpenCase={() => {}} /></MemoryRouter>);
+    expect(screen.getByLabelText(/flat/i)).toBeInTheDocument();
+  });
+});
+
 describe('DetectionCard', () => {
   it('renders name, scenario id, and proximity %', () => {
     render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => {}} /></MemoryRouter>);

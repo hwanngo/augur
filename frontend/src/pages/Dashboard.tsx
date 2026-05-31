@@ -9,7 +9,7 @@ import Pagination from '../components/Pagination';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import ExportCsvButton from '../components/ExportCsvButton';
 import SavedFilters from '../components/SavedFilters';
-import DetectionCard, { type Detection } from '../components/DetectionCard';
+import DetectionCard, { type Detection, type Momentum } from '../components/DetectionCard';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../lib/csv';
 import { dedupKey } from '../lib/dedup';
@@ -47,6 +47,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const [all, setAll] = useState<Detection[]>([]);
+  const [momentum, setMomentum] = useState<Map<string, Momentum>>(new Map());
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [minProximity, setMinProximity] = useState(0.3);
@@ -89,6 +90,16 @@ export default function Dashboard() {
         setFetchError(err instanceof Error ? err.message : 'Failed to load detections');
         setLoading(false);
       });
+  }, [range.from, range.to]);
+
+  // One /api/momentum fetch per range (mirrors the detections effect); join by scenario_id.
+  useEffect(() => {
+    const params = new URLSearchParams({ min_proximity: '0' });
+    if (range.from) params.set('from', range.from);
+    if (range.to) params.set('to', range.to);
+    apiGet<{ series: (Momentum & { scenario_id: string })[] }>(`/api/momentum?${params.toString()}`)
+      .then((data) => setMomentum(new Map(data.series.map((s) => [s.scenario_id, s]))))
+      .catch(() => setMomentum(new Map()));   // momentum is progressive enhancement; never blocks cards
   }, [range.from, range.to]);
 
   // Zone option union computed client-side from the loaded detections.
@@ -259,7 +270,7 @@ export default function Dashboard() {
       {/* Cards */}
       <div className="space-y-4">
         {pageItems.map((d) => (
-          <DetectionCard key={d.scenario_id} d={d} onOpenCase={openCase} />
+          <DetectionCard key={d.scenario_id} d={{ ...d, momentum: momentum.get(d.scenario_id) }} onOpenCase={openCase} />
         ))}
       </div>
 

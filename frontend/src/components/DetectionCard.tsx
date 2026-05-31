@@ -21,6 +21,12 @@ interface HuntingQuery {
   query?: string;
   query_path?: string;
 }
+export interface Momentum {
+  points: number[];
+  trend: 'rising' | 'flat' | 'falling';
+  delta: number;
+  velocity: number;
+}
 export interface Detection {
   scenario_id: string;
   name: string;
@@ -32,6 +38,7 @@ export interface Detection {
   affected_zones: string[];
   hunting_queries: HuntingQuery[];
   stall?: Stall;
+  momentum?: Momentum;
 }
 
 /* ──────────────────────────── Severity chip ─────────────────────────────── */
@@ -78,6 +85,36 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+/* ──────────────────────────── Momentum badge ────────────────────────────── */
+const MOM_STYLE = {
+  rising:  { arrow: '▲', color: '#3fb950' },      // ▲ green
+  flat:    { arrow: '▬', color: 'var(--muted)' }, // ▬ grey
+  falling: { arrow: '▼', color: '#ffd28a' },      // ▼ amber
+} as const;
+
+function MomentumBadge({ m }: { m: Momentum }) {
+  const { t } = useTranslation();
+  const { arrow, color } = MOM_STYLE[m.trend];
+  const pts = m.points;
+  const max = Math.max(...pts, 1);                 // proximity is 0..1; guard /0
+  const W = 56, H = 16;
+  const poly = pts
+    .map((p, i) => `${(pts.length === 1 ? 0 : (i / (pts.length - 1)) * W).toFixed(1)},${(H - (p / max) * H).toFixed(1)}`)
+    .join(' ');
+  const pct = Math.round(m.delta * 100);
+  return (
+    <span className="flex items-center gap-1.5 text-xs tabular-nums" title={t(`dashboard.momentum.${m.trend}`)}>
+      <span style={{ color }} aria-label={t('dashboard.momentum.label', { trend: t(`dashboard.momentum.${m.trend}`) })}>
+        {arrow}
+      </span>
+      <svg data-testid="momentum-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden role="img">
+        <polyline points={poly} fill="none" stroke={color} strokeWidth={1.5} />
+      </svg>
+      <span style={{ color }}>{pct >= 0 ? `+${pct}` : pct}%</span>
+    </span>
+  );
+}
+
 /* ──────────────────────────── Detection card ────────────────────────────── */
 export default function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenCase: (d: Detection) => void }) {
   const { t } = useTranslation();
@@ -99,6 +136,7 @@ export default function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenC
           {d.name}
         </span>
         <div className="flex items-center gap-2 flex-shrink-0">
+          {d.momentum && <MomentumBadge m={d.momentum} />}
           {/* Proximity bar */}
           <div
             className="w-32 h-2 rounded-full overflow-hidden flex-shrink-0"

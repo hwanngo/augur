@@ -102,6 +102,12 @@ def test_zone_with_no_applicable_scenario_is_no_coverage():
     assert dmz["total_steps"] == 0
 
 
+def test_entry_zone_after_target_yields_no_path():
+    # entry_zone at/deeper than the target on the spine -> forward-only guard (eidx >= tidx) drops it
+    paths = build_attack_paths([], _topo(), _scens(), min_proximity=0.30, entry_zone="Active_Directory")
+    assert paths == []
+
+
 def test_deterministic_ordering():
     dets = [_det("S-DMZ", 0.66, ["DMZ"], ["WEB01"], 2, 3)]
     a = build_attack_paths(dets, _topo(), _scens(), min_proximity=0.30)

@@ -108,3 +108,16 @@ class CandidateStore:
             (status, reviewed_by, now, cid)
         )
         self.conn.commit()
+
+    def prune(self, before_iso: str, *, statuses: tuple[str, ...] = ("approved", "rejected")) -> int:
+        """Delete candidates where status IN statuses AND created_at < before_iso.
+
+        Returns count of rows deleted.
+        """
+        placeholders = ",".join("?" * len(statuses))
+        cur = self.conn.execute(
+            f"DELETE FROM candidates WHERE status IN ({placeholders}) AND created_at < ?",
+            (*statuses, before_iso),
+        )
+        self.conn.commit()
+        return cur.rowcount

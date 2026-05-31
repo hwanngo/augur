@@ -171,6 +171,33 @@ class AlertStore:
             "latest_created_at": latest["m"] or "",
         }
 
+    def prune(self, before_iso: str, *, states: tuple[str, ...] = ("resolved",)) -> int:
+        """Delete alerts where state IN states AND updated_at < before_iso.
+
+        Deletes alert_events rows for the deleted alerts first (no FK cascade).
+        Returns count of alerts deleted.
+        """
+        placeholders = ",".join("?" * len(states))
+        # Find the ids to delete first so we can clean up alert_events
+        rows = self.conn.execute(
+            f"SELECT id FROM alerts WHERE state IN ({placeholders}) AND updated_at < ?",
+            (*states, before_iso),
+        ).fetchall()
+        if not rows:
+            return 0
+        ids = [r["id"] for r in rows]
+        id_placeholders = ",".join("?" * len(ids))
+        # Delete child events first
+        self.conn.execute(
+            f"DELETE FROM alert_events WHERE alert_id IN ({id_placeholders})", ids
+        )
+        # Delete the alerts
+        cur = self.conn.execute(
+            f"DELETE FROM alerts WHERE id IN ({id_placeholders})", ids
+        )
+        self.conn.commit()
+        return cur.rowcount
+
 
 def apply_evaluation(store: "AlertStore", result) -> dict:
     """Persist an EvaluationResult; resolve random ids for new alerts before logging events."""

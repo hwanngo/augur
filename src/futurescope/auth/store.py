@@ -201,6 +201,14 @@ class SessionStore:
                         created_at=r["created_at"], last_seen=r["last_seen"],
                         expires_at=r["expires_at"]) for r in rows]
 
+    def prune_expired(self, now_iso: str) -> int:
+        """Delete sessions whose expires_at < now_iso. Returns rows deleted."""
+        cur = self.conn.execute(
+            "DELETE FROM sessions WHERE expires_at < ?", (now_iso,)
+        )
+        self.conn.commit()
+        return cur.rowcount
+
 
 class AuthEvents:
     def __init__(self, conn: sqlite3.Connection) -> None:
@@ -216,3 +224,11 @@ class AuthEvents:
         rows = self.conn.execute("SELECT * FROM auth_events ORDER BY id DESC LIMIT ?",
                                 (limit,)).fetchall()
         return [dict(r) for r in rows]
+
+    def prune(self, before_iso: str) -> int:
+        """Delete auth_events with ts < before_iso. Returns rows deleted."""
+        cur = self.conn.execute(
+            "DELETE FROM auth_events WHERE ts < ?", (before_iso,)
+        )
+        self.conn.commit()
+        return cur.rowcount

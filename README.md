@@ -22,8 +22,23 @@ Full documentation is available in **English** and **Tiếng Việt**:
 | API reference | [docs/en/API.md](docs/en/API.md) | [docs/vi/API.md](docs/vi/API.md) |
 | Scenario format | [docs/en/SCENARIO_FORMAT.md](docs/en/SCENARIO_FORMAT.md) | [docs/vi/SCENARIO_FORMAT.md](docs/vi/SCENARIO_FORMAT.md) |
 | Contributing | [docs/en/CONTRIBUTING.md](docs/en/CONTRIBUTING.md) | [docs/vi/CONTRIBUTING.md](docs/vi/CONTRIBUTING.md) |
+| 🔐 **Threat model** | [docs/en/THREAT_MODEL.md](docs/en/THREAT_MODEL.md) | — |
 
 AI session guidance for this repo lives in [CLAUDE.md](CLAUDE.md).
+
+---
+
+## 🎯 What actually makes FutureScope different
+
+The differentiator is small and specific: a **deterministic, longest-valid-prefix proximity engine**. Given
+a temporal knowledge graph of activity and a library of ordered attack scenarios, it answers *"how much of
+this kill chain is already present, and exactly which one?"* — as a contiguous-prefix `matched/total`
+score gated by spatial, temporal, and host-relationship constraints. **No LLM, no randomness, no wall-clock**
+in the scoring path; identical inputs always produce identical, explainable results.
+
+Everything else in this repo — auth/RBAC, the connector layer, the generative scenario-authoring assist,
+the alerting subsystem, the multi-OS log simulator, the web console — is **supporting platform** built
+*around* that engine, with a hard invariant that none of it ever changes the engine's behavior.
 
 ---
 
@@ -85,21 +100,31 @@ This brings up the full containerized stack: the FastAPI app (Python 3.14, uv, N
 
 ## 🧭 Highlights
 
-- **Deterministic, debuggable, no LLM** in Phase 1 — a fully controllable baseline.
-- **Standard topology** + **104 schema-validated attack scenarios** across 10 ATT&CK categories spanning the kill chain.
+**The core (the differentiator):**
+- **Deterministic, debuggable, no-LLM engine** — longest-valid-prefix proximity scoring with spatial, temporal, and host-relationship constraints. Identical inputs → identical, explainable results.
+- **106 schema-validated attack scenarios** across ATT&CK categories (incl. 2 native cross-OS scenarios), plus a **multi-OS normalizer** (Windows Sysmon, Linux auditd, macOS ESF) feeding one canonical event model.
 - **Temporal knowledge graph** behind a `GraphBackend` interface — NetworkX (default, infra-free) and Neo4j (opt-in).
-- **Longest-valid-prefix proximity scoring** with spatial, temporal, and host-relationship constraints.
-- **FastAPI + vanilla-JS dashboard** with copyable KQL/Sigma queries.
-- **Phase 2 seam documented** (not built): an LLM emits schema-valid mutation scenarios upstream of the loader, with zero engine changes.
+
+**The platform around it (built, each with zero engine change):**
+- **Auth/RBAC** (argon2id, server-side sessions, CSRF, viewer/analyst/admin) + a **connector layer** (Source/Sink: Slack/Jira/Webhook/XSOAR/JSONL).
+- **Generative scenario-authoring assist** (opt-in `[ai]` extra) — an LLM proposes *candidate* mutation scenarios behind a deterministic guardrail gauntlet + human approval; nothing auto-enters the library.
+- **Alerting subsystem** — deduplicated, banded, lifecycle-tracked alerts; notify-over-Sinks; a read-only SOC inbox (badge + toast); an autonomous background monitor.
+- **Multi-OS log simulator** — deterministic Windows/Linux/macOS feeds + attack injection, pluggable into the detector (a PoC stand-in for real telemetry).
+- **React SOC console** (Vite + TS, en/vi i18n) served by FastAPI.
+- **Eval/metrics harness** — MITRE coverage, false-positive rate, and per-scenario detectability (`python -m futurescope.metrics`).
+
+See the [threat model](docs/en/THREAT_MODEL.md) for the platform's own security surfaces.
 
 ## 📂 Layout
 
 ```
 futurescope/
-├── src/futurescope/   # engine, ingest, normalize, graph, api, web, demo
-├── scenarios/         # 100+ *.yaml attack scenarios across 10 ATT&CK category subfolders
+├── src/futurescope/   # engine · ingest · normalize (multi-OS) · graph · scenarios · topology
+│                      # + connectors · auth · api · generative · alerting · simulator · metrics
+├── scenarios/         # 106 *.yaml attack scenarios across ATT&CK category subfolders (+ cross_os/)
 ├── sample_data/       # per-scenario TP/partial fixtures + enterprise_day.jsonl corpus
-├── tests/             # pytest suite
+├── frontend/          # React + Vite + TS SOC console (en/vi)
+├── tests/             # pytest suite (infra-free by default)
 ├── docs/en · docs/vi  # bilingual documentation
 ├── CLAUDE.md          # AI session guidance
 └── Makefile · pyproject.toml · Dockerfile · docker-compose.yml

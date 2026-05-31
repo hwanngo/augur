@@ -10,6 +10,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 from augur.engine.runner import run_engine
+from augur.engine.diagnose import diagnose_stall
 from augur.graph.builder import build_graph
 from augur.graph.networkx_backend import NetworkXBackend
 from augur.ingest.jsonl import read_jsonl
@@ -34,4 +35,15 @@ def windowed_detections(log_paths, topology, scenarios, *, frm: datetime, to: da
     events = [e for e in events if frm <= e.timestamp <= to]
     backend = NetworkXBackend()
     build_graph(events, topology, backend)
-    return [_public(asdict(d)) for d in run_engine(backend, scenarios, min_proximity=0.0)]
+    scen_by_id = {s.scenario_id: s for s in scenarios}
+    out: list[dict] = []
+    for d in run_engine(backend, scenarios, min_proximity=0.0):
+        pub = _public(asdict(d))
+        # [AUDIT #1] diagnose only k+1 of a sub-100% detection with matched_len >= 1.
+        # [AUDIT #3] folded into this once-per-window builder, not a per-request endpoint.
+        if d.proximity < 1.0 and len(d.matched_steps) >= 1:
+            stall = diagnose_stall(backend, scen_by_id[d.scenario_id], d)
+            if stall is not None:
+                pub["stall"] = stall
+        out.append(pub)
+    return out

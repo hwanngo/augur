@@ -99,3 +99,66 @@ def test_viewer_rbac_enforced(client):
     # unauthenticated request rejected
     r = _get(client, {"min_proximity": 0.0})
     assert r.status_code in (401, 403), r.text
+
+
+# --- F3 (D2): stall exposure parity (startup precompute + windowed) + cache-hit ---------
+
+_PARTIAL_LOGS = ["sample_data/acceptance/no_detection_temporal_gap.jsonl"]
+
+
+@pytest.fixture
+def partial_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUGUR_ENV", "test")
+    monkeypatch.setenv("AUGUR_DB", str(tmp_path / "p.db"))
+    app = create_app(log_paths=_PARTIAL_LOGS)
+    app.state.auth.users.create_user("viewer1", hash_password("password1234"), "viewer")
+    return TestClient(app)
+
+
+def test_full_detection_route_has_no_stall(client):
+    """100% detections from the no-bounds precompute path carry no stall (per spec)."""
+    _login(client)
+    full = _get(client, {"min_proximity": 0.0}).json()
+    win = next(d for d in full if d["scenario_id"] == "SCEN-WIN-001")
+    assert win["proximity"] == 1.0
+    assert "stall" not in win
+
+
+def test_partial_detection_route_carries_stall(partial_client):
+    """Partial detections via the no-bounds precompute path carry a stall dict (parity with windowed)."""
+    _login(partial_client)
+    r = _get(partial_client, {"min_proximity": 0.0})
+    win = next(d for d in r.json() if d["scenario_id"] == "SCEN-WIN-001")
+    assert 0 < win["proximity"] < 1.0
+    assert "stall" in win
+    assert win["stall"]["step_id"] == len(win["matched_steps"]) + 1
+
+
+def test_precompute_and_windowed_stall_parity(partial_client):
+    """The no-bounds precompute path and a full-span windowed query produce identical stall payloads."""
+    _login(partial_client)
+    no_bounds = _get(partial_client, {"min_proximity": 0.0}).json()
+    windowed = _get(partial_client, {"from": "1970-01-01T00:00:00+00:00",
+                                     "to": "9999-12-31T00:00:00+00:00", "min_proximity": 0.0}).json()
+    nb = {d["scenario_id"]: d.get("stall") for d in no_bounds}
+    wd = {d["scenario_id"]: d.get("stall") for d in windowed}
+    assert nb == wd
+
+
+def test_stall_computed_once_per_window_cache_hit(partial_client, monkeypatch):
+    import augur.api.detections as det_mod
+    calls = {"n": 0}
+    real = det_mod.diagnose_stall
+
+    def counting(*a, **k):
+        calls["n"] += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(det_mod, "diagnose_stall", counting)
+    _login(partial_client)
+    p = {"from": "2026-01-01T08:00:00+00:00", "to": "2026-01-01T10:00:00+00:00", "min_proximity": 0.0}
+    _get(partial_client, p)
+    first = calls["n"]
+    assert first > 0                                 # diagnosis ran on the first windowed call
+    _get(partial_client, p)                          # identical bounds → cache hit
+    assert calls["n"] == first                       # not recomputed on the 2nd call

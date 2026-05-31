@@ -49,3 +49,47 @@ def test_determinism_identical_bounds_identical_order():
     a = windowed_detections(_LOGS, _topo(), _scen(), frm=_FROM_GENEROUS, to=_TO_GENEROUS)
     b = windowed_detections(_LOGS, _topo(), _scen(), frm=_FROM_GENEROUS, to=_TO_GENEROUS)
     assert [d["scenario_id"] for d in a] == [d["scenario_id"] for d in b]
+
+
+# --- F3 (D1): stall enrichment folded into the once-per-window builder ---------------
+
+_PARTIAL_LOGS = ["sample_data/acceptance/no_detection_temporal_gap.jsonl"]
+_FROM_WIDE = datetime(2025, 1, 1, tzinfo=timezone.utc)
+_TO_WIDE = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+
+def test_partial_detection_carries_stall():
+    dets = windowed_detections(_PARTIAL_LOGS, _topo(), _scen(), frm=_FROM_WIDE, to=_TO_WIDE)
+    win = next(d for d in dets if d["scenario_id"] == "SCEN-WIN-001")
+    assert 0 < win["proximity"] < 1.0
+    assert "stall" in win and win["stall"] is not None
+    assert win["stall"]["step_id"] == len(win["matched_steps"]) + 1
+    assert win["stall"]["kind"] == "temporal"
+
+
+def test_full_detection_has_no_stall():
+    dets = windowed_detections(_LOGS, _topo(), _scen(), frm=_FROM_GENEROUS, to=_TO_GENEROUS)
+    win = next(d for d in dets if d["scenario_id"] == "SCEN-WIN-001")
+    assert win["proximity"] == 1.0
+    assert "stall" not in win                      # absent for 100% (per spec)
+
+
+def test_stall_enrichment_preserves_ranking_order():
+    """[auditor binding] adding `stall` must not reorder the list run_engine already ranked."""
+    dets = windowed_detections(_PARTIAL_LOGS, _topo(), _scen(), frm=_FROM_WIDE, to=_TO_WIDE)
+    enriched_order = [d["scenario_id"] for d in dets]
+    # the ranking is exactly run_engine's ranking — recompute it the raw way and compare.
+    from augur.engine.runner import run_engine
+    from augur.graph.builder import build_graph
+    from augur.graph.networkx_backend import NetworkXBackend
+    from augur.normalize.ecs import normalize_events
+    from augur.ingest.jsonl import read_jsonl
+    raws = []
+    for p in _PARTIAL_LOGS:
+        raws.extend(read_jsonl(p))
+    events = sorted(normalize_events(raws), key=lambda e: e.timestamp)
+    events = [e for e in events if _FROM_WIDE <= e.timestamp <= _TO_WIDE]
+    b = NetworkXBackend()
+    build_graph(events, _topo(), b)
+    raw_order = [d.scenario_id for d in run_engine(b, _scen(), min_proximity=0.0)]
+    assert enriched_order == raw_order

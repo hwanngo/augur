@@ -2,7 +2,6 @@ import asyncio
 import mimetypes
 import os
 from contextlib import asynccontextmanager
-from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -12,8 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 # Ensure the PWA manifest is served with a correct content type (not octet-stream).
 mimetypes.add_type("application/manifest+json", ".webmanifest")
-from augur.pipeline import build_backend, default_topology, default_scenarios
-from augur.engine.runner import run_engine
+from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role
@@ -80,12 +78,14 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     log_paths = log_paths or [os.environ.get("AUGUR_LOGS", "sample_data/corpus/enterprise_day.jsonl")]
     topology = default_topology()
     scenarios = default_scenarios()
-    backend = build_backend(log_paths, topology)
 
     # The loaded log feed is static, so the full ranked detection list never changes.
     # Compute it ONCE at startup and just filter per request — this keeps /api/detections
     # O(filter) instead of re-running the engine on every call (e.g. a dragged slider).
-    all_detections = [_public(asdict(d)) for d in run_engine(backend, scenarios, min_proximity=0.0)]
+    # Reuse the windowed builder over the full span so the precompute and the windowed path are
+    # byte-identical (including the F3 `stall` enrichment) — single source of truth. [AUDIT #3]
+    all_detections = list(windowed_detections(
+        log_paths, topology, scenarios, frm=_EPOCH_MIN, to=_FAR_FUTURE))
 
     # Per-window detections: the static feed makes a process-lifetime cache always valid.
     # Keyed on (frm_iso, to_iso) absolute ISO strings; topology/scenarios/log_paths via closure.
@@ -164,7 +164,3 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             app.mount("/", StaticFiles(directory=str(web), html=True), name="web")
 
     return app
-
-
-def _public(d: dict) -> dict:
-    return {k: v for k, v in d.items() if not k.startswith("_")}

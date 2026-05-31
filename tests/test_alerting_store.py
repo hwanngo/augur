@@ -230,3 +230,28 @@ def test_summary_extended_by_status(tmp_path):
     assert summ["unassigned_count"] == 2
     assert summ["by_status"] == {"open": 1, "acknowledged": 0, "in_progress": 1,
                                  "resolved": 0, "closed": 1}
+
+
+def test_activity_span_min_max_over_lifecycle_stamps(tmp_path):
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    s.create(_alert(dedup_key="d1", created_at="2026-06-01T08:00:00+00:00",
+                    assigned_at="2026-06-01T09:30:00+00:00", resolved_at=""))
+    s.create(_alert(dedup_key="d2", scenario_id="SCEN-2",
+                    created_at="2026-06-01T10:00:00+00:00",
+                    assigned_at="", resolved_at="2026-06-01T12:15:00+00:00"))
+    lo, hi = s.activity_span()
+    assert lo == "2026-06-01T08:00:00+00:00"
+    assert hi == "2026-06-01T12:15:00+00:00"
+
+
+def test_activity_span_ignores_empty_strings(tmp_path):
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    s.create(_alert(dedup_key="d1", created_at="2026-06-01T08:00:00+00:00",
+                    assigned_at="", resolved_at=""))
+    lo, hi = s.activity_span()
+    assert lo == "2026-06-01T08:00:00+00:00" and hi == "2026-06-01T08:00:00+00:00"
+
+
+def test_activity_span_empty_store_is_none(tmp_path):
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    assert s.activity_span() == (None, None)

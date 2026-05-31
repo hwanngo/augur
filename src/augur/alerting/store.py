@@ -278,6 +278,20 @@ class AlertStore:
             "latest_created_at": latest["m"] or "",
         }
 
+    def activity_span(self) -> tuple[str | None, str | None]:
+        """(min, max) ISO timestamp across all non-empty lifecycle stamps (created_at, assigned_at,
+        resolved_at) over all alerts, or (None, None) if the store has none. Read-only; one aggregate
+        SELECT; no schema change. Feeds the triage-handover default wall-clock window (analogous to
+        corpus_time_span for the board diff)."""
+        row = self.conn.execute(
+            "SELECT MIN(ts) lo, MAX(ts) hi FROM ("
+            "  SELECT created_at ts FROM alerts WHERE created_at <> '' "
+            "  UNION ALL SELECT assigned_at FROM alerts WHERE assigned_at <> '' "
+            "  UNION ALL SELECT resolved_at FROM alerts WHERE resolved_at <> '' "
+            ")"
+        ).fetchone()
+        return (row["lo"], row["hi"])
+
     def prune(self, before_iso: str, *, states: tuple[str, ...] = ("resolved",)) -> int:
         """Delete alerts where state IN states AND updated_at < before_iso.
 

@@ -1,4 +1,4 @@
-"""Augur detection-engine gRPC server (polyglot service slice — see docs/adr/0003).
+"""Augur detection-engine gRPC server (polyglot service slice — see docs/en/ARCHITECTURE.md).
 
 Wraps the existing deterministic engine behind a gRPC `Detector.Analyze` RPC so other
 services (e.g. the Go collector in services/collector-go) can stream raw log events in and

@@ -354,6 +354,35 @@ type-safe firewall. Invalid LLM output raises `ValueError` in the loader and nev
 
 ---
 
+## Design Decisions (Rationale)
+
+The load-bearing structural choices, and *why* they were made:
+
+- **Python as the primary language.** Chosen for the ingest → normalize → graph → engine → API stack for
+  velocity and ecosystem fit. The stage boundaries are kept clean so that, *if* performance ever demands it,
+  the hot path can be offloaded **without a rewrite** — either by pushing graph matching down into Cypher
+  inside Neo4j, or by extracting the high-volume ingest/normalize stage into a Go/Rust service behind the
+  existing event contract. (A Go collector ↔ Python engine gRPC slice in `services/` demonstrates this seam.)
+
+- **A deliberately modular monolith — *not* microservices.** Augur ships as a single deployable, but is
+  built *service-ready*: clean module boundaries (`ingest`/`normalize`/`graph`/`engine`/`api`/…), an
+  abstract `GraphBackend`, and the connector layer below. We extract a module into its own service **only
+  when an explicit trigger fires** — throughput beyond one process, a stage needing independent horizontal
+  scaling, separate team ownership, a justified polyglot rewrite of a hot path, or an isolation/security
+  domain (the opt-in generative LLM is the natural first candidate to isolate). Extracting on principle,
+  before a trigger, is avoided. This keeps the system simple today and the path to distribution open.
+
+- **A pluggable connector layer (Sources & Sinks).** Ingestion and output are decoupled from the engine via
+  `Source` (pull/receive raw events) and `Sink` (push detections/findings) protocols, selected by config/env
+  exactly like the `GraphBackend`. New log vendors (Splunk/Sentinel/Elastic) or destinations
+  (Slack/Jira/XSOAR) are added **without touching the engine**. Today's `connectors/` package implements
+  JSONL/Directory/Stdin/Http sources and Stdout/JSONL/Webhook/Slack/Jira/Cortex-XSOAR sinks.
+
+- **The engine stays pure (the overriding invariant).** Every subsystem above is built so the deterministic
+  scoring path never changes — see [Invariants](#invariants).
+
+---
+
 ## Quick-Start Commands
 
 ```bash

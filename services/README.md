@@ -1,9 +1,9 @@
 # services/ — polyglot microservice slice (Go + gRPC + Python)
 
-A working proof of the architecture in [docs/adr/0002](../docs/adr/0002-modular-monolith-then-extract.md)
-and [docs/adr/0003](../docs/adr/0003-communication-and-data-patterns.md): the first
-extracted service (a **Go collector**, ADR-0002 order #1) talks to the **Python detection
-engine** over **gRPC** (ADR-0003). The Python monolith is unchanged — `engine_grpc/server.py`
+A working proof of the [design decisions](../docs/en/ARCHITECTURE.md#design-decisions-rationale)
+(modular monolith that's service-ready; offload a hot path without a rewrite): the first
+extracted service (a **Go collector**) talks to the **Python detection
+engine** over **gRPC**. The Python monolith is unchanged — `engine_grpc/server.py`
 just exposes the existing engine over the wire.
 
 ```

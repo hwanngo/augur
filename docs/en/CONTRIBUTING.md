@@ -356,7 +356,7 @@ These tests must never be added to the default `make test` run.
 uv sync --extra grpc
 ```
 
-Installs `grpcio` and `grpcio-tools`. Used by the Go collector → Python detection engine gRPC demo (`services/`, see ADR-0003). Run with `make grpc-demo`.
+Installs `grpcio` and `grpcio-tools`. Used by the Go collector → Python detection engine gRPC demo (`services/`, see ARCHITECTURE.md). Run with `make grpc-demo`.
 
 ### `[ai]` — generative scenario candidate layer
 

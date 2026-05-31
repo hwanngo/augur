@@ -65,5 +65,5 @@ class HttpSource:
         return out
 
 
-# Roadmap (not implemented; see docs/adr/0004-connector-layer.md):
+# Roadmap (not implemented; see docs/en/ARCHITECTURE.md (Design Decisions)):
 # SplunkSource, SentinelSource, ElasticSource — vendor SDK Sources, deferred.

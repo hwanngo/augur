@@ -356,7 +356,7 @@ Các bài kiểm thử này không bao giờ được thêm vào lần chạy `m
 uv sync --extra grpc
 ```
 
-Cài đặt `grpcio` và `grpcio-tools`. Được dùng bởi demo Go collector → Python detection engine gRPC (`services/`, xem ADR-0003). Chạy với `make grpc-demo`.
+Cài đặt `grpcio` và `grpcio-tools`. Được dùng bởi demo Go collector → Python detection engine gRPC (`services/`, xem ARCHITECTURE.md). Chạy với `make grpc-demo`.
 
 ### `[ai]` — lớp ứng viên kịch bản generative
 

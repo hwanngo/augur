@@ -277,6 +277,35 @@ Kiểm tra schema (`extra=forbid`, biên dịch regex, thứ tự bước, tính
 
 ---
 
+## Quyết Định Thiết Kế (Lý Do)
+
+Những lựa chọn cấu trúc cốt lõi, và *vì sao*:
+
+- **Python làm ngôn ngữ chính.** Được chọn cho toàn bộ chuỗi ingest → normalize → graph → engine → API vì
+  tốc độ phát triển và hệ sinh thái phù hợp. Ranh giới giữa các giai đoạn được giữ sạch để — *nếu* hiệu năng
+  đòi hỏi — đường nóng (hot path) có thể được tách ra **mà không cần viết lại**: hoặc đẩy việc so khớp đồ thị
+  xuống Cypher chạy trong Neo4j, hoặc tách giai đoạn ingest/normalize lưu lượng cao thành một dịch vụ Go/Rust
+  đứng sau hợp đồng sự kiện hiện có. (Lát cắt gRPC Go collector ↔ Python engine trong `services/` minh hoạ
+  đường nối này.)
+
+- **Một monolith mô-đun có chủ đích — *không phải* microservices.** Augur được triển khai như một deployable
+  duy nhất, nhưng được xây *sẵn sàng tách dịch vụ*: ranh giới mô-đun rõ ràng, `GraphBackend` trừu tượng, và
+  lớp connector bên dưới. Chỉ tách một mô-đun thành dịch vụ riêng **khi có một yếu tố kích hoạt rõ ràng** —
+  lưu lượng vượt một tiến trình, một giai đoạn cần scale ngang độc lập, quyền sở hữu theo nhóm riêng, một
+  bản viết lại đa ngôn ngữ hợp lý cho đường nóng, hoặc một miền cô lập/bảo mật (lớp sinh nội dung LLM tuỳ
+  chọn là ứng viên cô lập đầu tiên). Tách theo nguyên tắc, trước khi có yếu tố kích hoạt, được tránh.
+
+- **Lớp connector cắm-được (Sources & Sinks).** Việc nạp vào và xuất ra được tách khỏi engine qua các
+  protocol `Source` (kéo/nhận sự kiện thô) và `Sink` (đẩy phát hiện/kết quả), được chọn qua config/env y như
+  `GraphBackend`. Nhà cung cấp log mới (Splunk/Sentinel/Elastic) hay đích đến (Slack/Jira/XSOAR) được thêm
+  **mà không chạm vào engine**. Gói `connectors/` hiện thực JSONL/Directory/Stdin/Http sources và
+  Stdout/JSONL/Webhook/Slack/Jira/Cortex-XSOAR sinks.
+
+- **Engine luôn thuần khiết (bất biến quan trọng nhất).** Mọi hệ con phía trên được xây để đường tính điểm
+  tất định không bao giờ thay đổi — xem [Các Bất Biến](#các-bất-biến).
+
+---
+
 ## Lệnh Khởi Động Nhanh
 
 ```bash

@@ -17,7 +17,9 @@ from augur.api.host_risk import compute_host_risk
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
-from augur.auth.deps import require_role
+from augur.auth.deps import require_role, verify_csrf
+from augur.api.drill import run_drill
+from pydantic import BaseModel, ConfigDict
 
 # Absolute bounds used when only one of from/to is supplied (engine never sees "now").
 _EPOCH_MIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -136,6 +138,8 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def list_scenarios(_=Depends(require_role("viewer"))):
         return [{"scenario_id": s.scenario_id, "name": s.name, "severity": s.severity.value,
                  "steps": s.step_count,
+                 "os_family": s.os_family,
+                 "applicable_zones": s.spatial_constraints.applicable_zones,
                  "mitre": [m.model_dump() for m in s.scenario_metadata.mitre_mappings]}
                 for s in scenarios]
 
@@ -166,6 +170,20 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             dets = _windowed_cached(frm.isoformat(), t.isoformat())
         filtered = [d for d in dets if d["proximity"] >= min_proximity]
         return build_navigator_layer(scenarios, layer_type="detections", detections=filtered)
+
+    class _DrillBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        scenario_id: str
+        host: str
+
+    @app.post("/api/drill")
+    def drill(body: _DrillBody,
+              _user=Depends(require_role("analyst")),
+              _csrf: None = Depends(verify_csrf)):
+        try:
+            return run_drill(body.scenario_id, body.host, scenarios, topology)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     from augur.api.metrics_endpoint import platform_metrics
 

@@ -36,3 +36,15 @@ def test_detections_min_proximity_param(client):
 def test_scenarios_and_topology_endpoints(client):
     assert len(client.get("/api/scenarios").json()) == 40   # the v2 library
     assert "assets" in client.get("/api/topology").json()
+
+
+def test_scenarios_view_exposes_os_family_and_applicable_zones(client):
+    r = client.get("/api/scenarios")
+    assert r.status_code == 200
+    rows = r.json()
+    win = next(s for s in rows if s["scenario_id"] == "SCEN-WIN-001")
+    assert win["os_family"] == "windows"
+    assert "User_Endpoint" in win["applicable_zones"]
+    assert isinstance(win["applicable_zones"], list) and win["applicable_zones"]
+    # additive: existing keys untouched
+    assert {"scenario_id", "name", "severity", "steps", "mitre"} <= set(win)

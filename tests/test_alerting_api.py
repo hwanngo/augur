@@ -158,3 +158,253 @@ def test_ack_unknown_alert_id_returns_404(client):
     ha = _auth(client, "analyst1")
     r = client.post("/api/alerts/doesnotexist/ack", headers=ha)
     assert r.status_code == 404, f"expected 404 but got {r.status_code}"
+
+
+# ── Phase B helpers ──────────────────────────────────────────────────────────
+
+def _scan_and_get_aid(client):
+    """Scan (admin) and return the SCEN-WIN-001 alert id."""
+    h = _auth(client, "admin1")
+    client.post("/api/alerts/scan", headers=h)
+    alerts = client.get("/api/alerts").json()
+    return next(a["id"] for a in alerts if a["scenario_id"] == "SCEN-WIN-001")
+
+
+# ── Task 4: extended alert view + request models ─────────────────────────────
+
+def test_alert_view_includes_triage_fields(client):
+    """After a scan, list rows carry the five new triage keys with defaults."""
+    h = _auth(client, "admin1")
+    client.post("/api/alerts/scan", headers=h)
+    alerts = client.get("/api/alerts").json()
+    assert alerts, "expected at least one alert"
+    a = alerts[0]
+    for key in ("assignee", "status", "resolution_note", "assigned_at", "resolved_at"):
+        assert key in a, f"missing key {key!r} in alert view"
+    assert a["assignee"] == ""
+    assert a["status"] == "open"
+    assert a["resolution_note"] == ""
+
+
+# ── Task 5: POST /assign ─────────────────────────────────────────────────────
+
+def test_assign_analyst_with_csrf_200_and_event(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"}, headers=ha)
+    assert r.status_code == 200, r.text
+    assert r.json()["assignee"] == "analyst1"
+    detail = client.get(f"/api/alerts/{aid}").json()
+    assert any(e["event"] == "assigned" and e["detail"] == "analyst1" for e in detail["events"])
+
+
+def test_assign_clears_when_empty(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"}, headers=ha)
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": ""}, headers=ha)
+    assert r.status_code == 200, r.text
+    assert r.json()["assignee"] == ""
+
+
+def test_assign_unknown_user_422(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": "ghost"}, headers=ha)
+    assert r.status_code == 422, r.text
+
+
+def test_assign_disabled_user_422(client):
+    aid = _scan_and_get_aid(client)
+    # disable viewer1 via admin user-admin endpoint
+    h = _auth(client, "admin1")
+    users = client.get("/api/users", headers=h).json()
+    vid = next(u["id"] for u in users if u["username"] == "viewer1")
+    client.patch(f"/api/users/{vid}", json={"disabled": True}, headers=h)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": "viewer1"}, headers=ha)
+    assert r.status_code == 422, r.text
+
+
+def test_assign_unknown_alert_404(client):
+    ha = _auth(client, "analyst1")
+    r = client.post("/api/alerts/nope/assign", json={"assignee": "analyst1"}, headers=ha)
+    assert r.status_code == 404, r.text
+
+
+def test_assign_no_csrf_403(client):
+    aid = _scan_and_get_aid(client)
+    client.post("/api/auth/login", data={"username": "analyst1", "password": "password1234"})
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"})
+    assert r.status_code == 403, r.text
+
+
+def test_assign_viewer_403(client):
+    aid = _scan_and_get_aid(client)
+    hv = _auth(client, "viewer1")
+    r = client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"}, headers=hv)
+    assert r.status_code == 403, r.text
+
+
+def test_assign_extra_field_422(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/assign",
+                    json={"assignee": "analyst1", "bogus": 1}, headers=ha)
+    assert r.status_code == 422, r.text
+
+
+# ── Task 6: POST /status ─────────────────────────────────────────────────────
+
+def test_status_valid_transition_200(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/status", json={"status": "in_progress"}, headers=ha)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "in_progress"
+    detail = client.get(f"/api/alerts/{aid}").json()
+    assert any(e["event"] == "status" for e in detail["events"])
+
+
+def test_status_invalid_value_422(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/status", json={"status": "bogus"}, headers=ha)
+    assert r.status_code == 422, r.text
+
+
+def test_status_terminal_without_note_422(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/status", json={"status": "resolved"}, headers=ha)
+    assert r.status_code == 422, r.text
+    r2 = client.post(f"/api/alerts/{aid}/status",
+                     json={"status": "closed", "note": "  "}, headers=ha)
+    assert r2.status_code == 422, r2.text
+
+
+def test_status_terminal_with_note_200_and_resolved_at(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/status",
+                    json={"status": "resolved", "note": "benign, closed"}, headers=ha)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "resolved"
+    assert body["resolution_note"] == "benign, closed"
+    assert body["resolved_at"] != ""
+    # mirrors legacy state -> resolved (visible in summary)
+    summ = client.get("/api/alerts/summary").json()
+    assert summ["resolved_count"] >= 1
+
+
+def test_status_unknown_alert_404(client):
+    ha = _auth(client, "analyst1")
+    r = client.post("/api/alerts/nope/status", json={"status": "in_progress"}, headers=ha)
+    assert r.status_code == 404, r.text
+
+
+def test_status_no_csrf_403(client):
+    aid = _scan_and_get_aid(client)
+    client.post("/api/auth/login", data={"username": "analyst1", "password": "password1234"})
+    r = client.post(f"/api/alerts/{aid}/status", json={"status": "in_progress"})
+    assert r.status_code == 403, r.text
+
+
+def test_status_viewer_403(client):
+    aid = _scan_and_get_aid(client)
+    hv = _auth(client, "viewer1")
+    r = client.post(f"/api/alerts/{aid}/status", json={"status": "in_progress"}, headers=hv)
+    assert r.status_code == 403, r.text
+
+
+# ── Task 7: POST /comment ────────────────────────────────────────────────────
+
+def test_comment_non_empty_201_in_detail(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/comment", json={"text": "looking into this"}, headers=ha)
+    assert r.status_code == 201, r.text
+    detail = client.get(f"/api/alerts/{aid}").json()
+    assert any(e["event"] == "comment" and e["detail"] == "looking into this"
+               for e in detail["events"])
+
+
+def test_comment_empty_422(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    r = client.post(f"/api/alerts/{aid}/comment", json={"text": ""}, headers=ha)
+    assert r.status_code == 422, r.text
+
+
+def test_comment_unknown_alert_404(client):
+    ha = _auth(client, "analyst1")
+    r = client.post("/api/alerts/nope/comment", json={"text": "x"}, headers=ha)
+    assert r.status_code == 404, r.text
+
+
+def test_comment_no_csrf_403(client):
+    aid = _scan_and_get_aid(client)
+    client.post("/api/auth/login", data={"username": "analyst1", "password": "password1234"})
+    r = client.post(f"/api/alerts/{aid}/comment", json={"text": "x"})
+    assert r.status_code == 403, r.text
+
+
+def test_comment_viewer_403(client):
+    aid = _scan_and_get_aid(client)
+    hv = _auth(client, "viewer1")
+    r = client.post(f"/api/alerts/{aid}/comment", json={"text": "x"}, headers=hv)
+    assert r.status_code == 403, r.text
+
+
+# ── Task 8: list query params ────────────────────────────────────────────────
+
+def test_list_filter_by_status(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    client.post(f"/api/alerts/{aid}/status", json={"status": "in_progress"}, headers=ha)
+    rows = client.get("/api/alerts", params={"status": "in_progress"}).json()
+    assert rows and all(a["status"] == "in_progress" for a in rows)
+    assert any(a["id"] == aid for a in rows)
+    none = client.get("/api/alerts", params={"status": "closed"}).json()
+    assert all(a["id"] != aid for a in none)
+
+
+def test_list_filter_assignee_me(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"}, headers=ha)
+    rows = client.get("/api/alerts", params={"assignee": "me"}).json()
+    assert rows and all(a["assignee"] == "analyst1" for a in rows)
+    assert any(a["id"] == aid for a in rows)
+
+
+def test_list_filter_assignee_verbatim(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    client.post(f"/api/alerts/{aid}/assign", json={"assignee": "analyst1"}, headers=ha)
+    rows = client.get("/api/alerts", params={"assignee": "analyst1"}).json()
+    assert any(a["id"] == aid for a in rows)
+
+
+def test_list_filter_seen_window(client):
+    _scan_and_get_aid(client)
+    _auth(client, "analyst1")
+    # a generous window includes everything
+    wide = client.get("/api/alerts",
+                      params={"seen_from": "1970-01-01T00:00:00+00:00",
+                              "seen_to": "2999-01-01T00:00:00+00:00"}).json()
+    assert len(wide) >= 1
+    # a window entirely in the past excludes everything
+    past = client.get("/api/alerts",
+                      params={"seen_from": "1970-01-01T00:00:00+00:00",
+                              "seen_to": "1971-01-01T00:00:00+00:00"}).json()
+    assert past == []
+
+
+def test_list_unparseable_seen_bound_422(client):
+    _auth(client, "analyst1")
+    r = client.get("/api/alerts", params={"seen_from": "not-a-date"})
+    assert r.status_code == 422, r.text
+    r2 = client.get("/api/alerts", params={"seen_to": "garbage"})
+    assert r2.status_code == 422, r2.text

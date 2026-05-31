@@ -3,16 +3,18 @@ import os
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from augur.auth.deps import AuthState, get_state, require_role, verify_csrf
 from augur.alerting.acfg import AlertConfigStore, build_sink_factory
 from augur.alerting.config import AlertConfig
+from augur.alerting.notify import notify_assignment
 from augur.alerting.scan import run_scan
-from augur.alerting.store import AlertStore
+from augur.alerting.store import AlertStore, _WORKFLOW_STATUSES
 from augur.connectors import JsonlSource
 
 _VALID_SEVERITIES = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+_TERMINAL_STATUSES = {"resolved", "closed"}
 
 alerting_router = APIRouter(prefix="/api/alerts", tags=["alerting"])
 
@@ -58,7 +60,25 @@ def _alert_view(a) -> dict:
             "severity": a.severity, "affected_hosts": a.affected_hosts, "proximity": a.proximity,
             "band": a.band, "state": a.state, "first_seen": a.first_seen, "last_seen": a.last_seen,
             "count": a.count, "notified_band": a.notified_band, "created_at": a.created_at,
+            "assignee": a.assignee, "status": a.status, "resolution_note": a.resolution_note,
+            "assigned_at": a.assigned_at, "resolved_at": a.resolved_at,
             "detection": json.loads(a.detection_json) if a.detection_json else {}}
+
+
+class AssignBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assignee: str = ""
+
+
+class StatusBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str
+    note: str = ""
+
+
+class CommentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1)
 
 
 class _ConfigBody(BaseModel):
@@ -89,10 +109,29 @@ class _ConfigBody(BaseModel):
         return rules
 
 
+def _parse_iso_bound(value: str | None, *, field: str) -> str | None:
+    """Validate an ISO-8601 bound (422 on garbage); return it unchanged for the store filter."""
+    if value is None:
+        return None
+    try:
+        datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"invalid {field}: {value!r}")
+    return value
+
+
 @alerting_router.get("")
 def list_alerts(request: Request, state_f: str | None = Query(None, alias="state"),
-                severity: str | None = Query(None), user=Depends(require_role("analyst"))):
-    return [_alert_view(a) for a in _astate(request).alerts.list(state=state_f, severity=severity)]
+                severity: str | None = Query(None), status_f: str | None = Query(None, alias="status"),
+                assignee: str | None = Query(None), seen_from: str | None = Query(None),
+                seen_to: str | None = Query(None), user=Depends(require_role("analyst"))):
+    if assignee == "me":
+        assignee = user.username
+    seen_from = _parse_iso_bound(seen_from, field="seen_from")
+    seen_to = _parse_iso_bound(seen_to, field="seen_to")
+    rows = _astate(request).alerts.list(state=state_f, severity=severity, status=status_f,
+                                        assignee=assignee, seen_from=seen_from, seen_to=seen_to)
+    return [_alert_view(a) for a in rows]
 
 
 @alerting_router.get("/summary")
@@ -145,6 +184,58 @@ def ack(aid: str, request: Request, user=Depends(require_role("analyst")),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "alert not found")
     st.alerts.set_state(aid, "acknowledged", actor=user.username)
     return {"status": "acknowledged", "id": aid}
+
+
+@alerting_router.post("/{aid}/assign")
+def assign(aid: str, body: AssignBody, request: Request, user=Depends(require_role("analyst")),
+           _csrf: None = Depends(verify_csrf), auth: AuthState = Depends(get_state)):
+    st = _astate(request)
+    a = st.alerts.get(aid)
+    if a is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "alert not found")
+    assignee = body.assignee.strip()
+    if assignee:
+        target = auth.users.get_by_username(assignee)
+        if target is None or target.disabled:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown or disabled user")
+    st.alerts.assign(aid, assignee, actor=user.username)
+    # Best-effort notify-on-assign through the configured sinks/rules (no-op when unconfigured).
+    updated = st.alerts.get(aid)
+    raw = st.cfg.get()
+    notify_assignment(updated, raw.get("rules", []), build_sink_factory(raw.get("sinks", {})))
+    auth.events.log("alert_assigned", username=user.username, ip=_ip(request),
+                    detail=f"{aid}->{assignee}")
+    return _alert_view(updated)
+
+
+@alerting_router.post("/{aid}/status")
+def set_status(aid: str, body: StatusBody, request: Request, user=Depends(require_role("analyst")),
+               _csrf: None = Depends(verify_csrf), auth: AuthState = Depends(get_state)):
+    st = _astate(request)
+    a = st.alerts.get(aid)
+    if a is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "alert not found")
+    if body.status not in _WORKFLOW_STATUSES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"invalid status: {body.status!r}")
+    note = body.note.strip()
+    if body.status in _TERMINAL_STATUSES and not note:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "a resolution note is required to resolve or close")
+    st.alerts.set_status(aid, body.status, actor=user.username, note=note)
+    auth.events.log("alert_status", username=user.username, ip=_ip(request),
+                    detail=f"{aid}->{body.status}")
+    return _alert_view(st.alerts.get(aid))
+
+
+@alerting_router.post("/{aid}/comment", status_code=status.HTTP_201_CREATED)
+def comment(aid: str, body: CommentBody, request: Request, user=Depends(require_role("analyst")),
+            _csrf: None = Depends(verify_csrf)):
+    st = _astate(request)
+    a = st.alerts.get(aid)
+    if a is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "alert not found")
+    st.alerts.add_comment(aid, actor=user.username, text=body.text)
+    return {"ok": True}
 
 
 def attach_alerting(app: FastAPI, state: AuthState, *, scan_source_path: str | None = None) -> _AlertingState:

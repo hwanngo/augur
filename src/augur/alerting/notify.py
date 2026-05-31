@@ -1,5 +1,7 @@
+import json
 import logging
 
+from augur.engine.scoring import Detection
 from augur.enums import SEVERITY_RANK, Severity
 
 _log = logging.getLogger("augur.alerting")
@@ -32,6 +34,42 @@ def _sinks_for(alert, rules: list[dict]) -> list[str]:
 
 
 _SENTINEL = object()  # distinguishes "cached as None" from "not yet looked up"
+
+
+def _detection_from_alert(alert) -> Detection:
+    """Reconstruct a Detection from an Alert + its `detection_json` subset.
+
+    `detection_json` only persists a subset (matched/missing steps, hunting queries,
+    affected_zones); the remaining Detection fields are sourced from the Alert row.
+    Used by notify-on-assign so the existing Sink.emit(detection) contract is satisfied
+    without storing a full Detection. Best-effort — callers swallow failures.
+    """
+    sub = json.loads(alert.detection_json) if alert.detection_json else {}
+    return Detection(
+        scenario_id=alert.scenario_id,
+        name=alert.scenario_name,
+        severity=alert.severity,
+        proximity=alert.proximity,
+        matched_steps=sub.get("matched_steps", []),
+        missing_steps=sub.get("missing_steps", []),
+        affected_hosts=list(alert.affected_hosts),
+        affected_zones=sub.get("affected_zones", []),
+        hunting_queries=sub.get("hunting_queries", []),
+    )
+
+
+def notify_assignment(alert, rules: list[dict], sink_factory) -> int:
+    """Best-effort notify-on-assign: route the alert's reconstructed Detection through sinks.
+
+    Never raises. No-op (returns 0) when no rules/sinks are configured, keeping the default
+    suite infra-free.
+    """
+    try:
+        detection = _detection_from_alert(alert)
+    except Exception as exc:  # reconstruction must never block the assign endpoint
+        _log.warning("notify_assignment: detection reconstruction failed: %s", exc)
+        return 0
+    return route_notifications([(alert, detection)], rules, sink_factory)
 
 
 def route_notifications(pairs, rules: list[dict], sink_factory) -> int:

@@ -8,7 +8,7 @@ from augur.graph.builder import build_graph
 from augur.engine.runner import run_engine
 import scripts.regen_sample_data as regen
 
-SCNS = load_scenarios("scenarios_v2")
+SCNS = load_scenarios("scenarios")
 TOPO = default_topology()
 ANCHOR = "SCEN-WIN-001"
 
@@ -23,7 +23,7 @@ def _run(path):
 
 def test_acceptance_fixtures_behave_per_name(tmp_path):
     out = tmp_path / "acceptance"
-    regen.regen_acceptance("scenarios_v2", str(out))
+    regen.regen_acceptance("scenarios", str(out))
     tp = _run(out / "true_positive.jsonl")
     assert tp.get(ANCHOR) == 1.0
     partial = _run(out / "partial.jsonl")

@@ -140,11 +140,11 @@ def regen_corpus(scenarios_dir: str, out_dir: str) -> dict:
 
 
 def main() -> None:
-    out = "sample_data_v2"
-    n = len(regen_tp_fixtures("scenarios_v2", out))
-    regen_acceptance("scenarios_v2", os.path.join(out, "acceptance"))
-    manifest = regen_corpus("scenarios_v2", os.path.join(out, "corpus"))
-    print(f"regenerated sample_data_v2: {n} TP fixtures, 6 acceptance fixtures, "
+    out = "sample_data"
+    n = len(regen_tp_fixtures("scenarios", out))
+    regen_acceptance("scenarios", os.path.join(out, "acceptance"))
+    manifest = regen_corpus("scenarios", os.path.join(out, "corpus"))
+    print(f"regenerated sample_data: {n} TP fixtures, 6 acceptance fixtures, "
           f"corpus {manifest['events']} events / {len(manifest['injections'])} planted")
 
 

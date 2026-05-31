@@ -8,13 +8,13 @@ from augur.graph.builder import build_graph
 from augur.engine.runner import run_engine
 import scripts.regen_sample_data as regen
 
-SCNS = load_scenarios("scenarios_v2")
+SCNS = load_scenarios("scenarios")
 TOPO = default_topology()
 
 
 def test_corpus_surfaces_its_manifest_and_nothing_benign(tmp_path):
     out = tmp_path / "corpus"
-    manifest = regen.regen_corpus("scenarios_v2", str(out))
+    manifest = regen.regen_corpus("scenarios", str(out))
     raws = [json.loads(l) for l in (out / "enterprise_day.jsonl").read_text().strip().splitlines()]
     raws = [{k: v for k, v in r.items() if k != "_scenario_id"} for r in raws]
     assert len(raws) > len(manifest["injections"])     # benign noise + injected attacks

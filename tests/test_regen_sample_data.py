@@ -10,9 +10,9 @@ import scripts.regen_sample_data as regen
 
 
 def test_regen_writes_native_tp_fixtures_that_fire(tmp_path):
-    scns = load_scenarios("scenarios_v2")
+    scns = load_scenarios("scenarios")
     out = tmp_path / "sample_data_v2"
-    written = regen.regen_tp_fixtures("scenarios_v2", str(out))
+    written = regen.regen_tp_fixtures("scenarios", str(out))
     assert len(written) == len(scns)
     topo = default_topology()
     by_id = {s.scenario_id: s for s in scns}

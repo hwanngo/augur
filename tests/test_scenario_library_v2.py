@@ -7,7 +7,7 @@ from augur.graph.builder import build_graph
 from augur.engine.runner import run_engine
 from augur.pipeline import default_topology
 
-V2_DIR = "scenarios_v2"
+V2_DIR = "scenarios"
 _ID = re.compile(r"^SCEN-(WIN|LNX|MAC|CLD)-\d{3}$")
 TOPO = default_topology()
 

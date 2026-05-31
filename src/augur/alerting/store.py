@@ -23,6 +23,11 @@ class Alert:
     id: str = ""
     created_at: str = ""
     updated_at: str = ""
+    assignee: str = ""
+    status: str = "open"
+    resolution_note: str = ""
+    assigned_at: str = ""
+    resolved_at: str = ""
 
 
 @dataclass
@@ -55,7 +60,12 @@ def _init_alerts_db(conn: sqlite3.Connection) -> None:
           notified_band TEXT NOT NULL DEFAULT '',
           detection_json TEXT NOT NULL DEFAULT '{}',
           created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
+          updated_at TEXT NOT NULL,
+          assignee TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'open',
+          resolution_note TEXT NOT NULL DEFAULT '',
+          assigned_at TEXT NOT NULL DEFAULT '',
+          resolved_at TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_alerts_state ON alerts(state);
         -- Deliberately NO `REFERENCES alerts(id) ON DELETE CASCADE` FK (the spec shows one).
@@ -73,11 +83,45 @@ def _init_alerts_db(conn: sqlite3.Connection) -> None:
         """
     )
     conn.commit()
+    _migrate_alerts_columns(conn)
+
+
+_ALERT_NEW_COLUMNS = (
+    ("assignee", "TEXT NOT NULL DEFAULT ''"),
+    ("status", "TEXT NOT NULL DEFAULT 'open'"),
+    ("resolution_note", "TEXT NOT NULL DEFAULT ''"),
+    ("assigned_at", "TEXT NOT NULL DEFAULT ''"),
+    ("resolved_at", "TEXT NOT NULL DEFAULT ''"),
+)
+
+_WORKFLOW_STATUSES = ("open", "acknowledged", "in_progress", "resolved", "closed")
+
+
+def _migrate_alerts_columns(conn: sqlite3.Connection) -> None:
+    """Additive, idempotent migration for the triage columns (safe on a populated DB).
+
+    PRAGMA-guarded so re-running init is a no-op. sqlite `ADD COLUMN` with a constant
+    default is O(1) metadata-only.
+    """
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
+    for name, decl in _ALERT_NEW_COLUMNS:
+        if name not in existing:
+            conn.execute(f"ALTER TABLE alerts ADD COLUMN {name} {decl}")
+    # status defaults to 'open' for legacy rows; backfill terminal status from legacy state
+    # so a pre-existing 'resolved' alert reads as resolved in the new workflow too.
+    conn.execute(
+        "UPDATE alerts SET status='resolved', resolved_at=updated_at "
+        "WHERE status='open' AND state='resolved' AND resolved_at=''"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_assignee ON alerts(assignee)")
+    conn.commit()
 
 
 _ALERT_COLS = ("id", "dedup_key", "scenario_id", "scenario_name", "severity", "affected_hosts",
                "proximity", "band", "state", "first_seen", "last_seen", "count", "absent_cycles",
-               "notified_band", "detection_json", "created_at", "updated_at")
+               "notified_band", "detection_json", "created_at", "updated_at",
+               "assignee", "status", "resolution_note", "assigned_at", "resolved_at")
 
 
 def _row_to_alert(row: sqlite3.Row) -> Alert:
@@ -88,6 +132,8 @@ def _row_to_alert(row: sqlite3.Row) -> Alert:
         band=row["band"], state=row["state"], first_seen=row["first_seen"], last_seen=row["last_seen"],
         count=row["count"], absent_cycles=row["absent_cycles"], notified_band=row["notified_band"],
         detection_json=row["detection_json"], created_at=row["created_at"], updated_at=row["updated_at"],
+        assignee=row["assignee"], status=row["status"], resolution_note=row["resolution_note"],
+        assigned_at=row["assigned_at"], resolved_at=row["resolved_at"],
     )
 
 
@@ -101,10 +147,12 @@ class AlertStore:
         self.conn.execute(
             "INSERT INTO alerts(id,dedup_key,scenario_id,scenario_name,severity,affected_hosts,proximity,"
             "band,state,first_seen,last_seen,count,absent_cycles,notified_band,detection_json,created_at,"
-            "updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "updated_at,assignee,status,resolution_note,assigned_at,resolved_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (aid, a.dedup_key, a.scenario_id, a.scenario_name, a.severity, json.dumps(a.affected_hosts),
              a.proximity, a.band, a.state, a.first_seen, a.last_seen, a.count, a.absent_cycles,
-             a.notified_band, a.detection_json, a.created_at, a.updated_at),
+             a.notified_band, a.detection_json, a.created_at, a.updated_at,
+             a.assignee, a.status, a.resolution_note, a.assigned_at, a.resolved_at),
         )
         self.conn.commit()
         return aid
@@ -117,13 +165,23 @@ class AlertStore:
         r = self.conn.execute("SELECT * FROM alerts WHERE dedup_key=?", (key,)).fetchone()
         return _row_to_alert(r) if r else None
 
-    def list(self, state: str | None = None, severity: str | None = None) -> list[Alert]:
+    def list(self, state: str | None = None, severity: str | None = None, *,
+             status: str | None = None, assignee: str | None = None,
+             seen_from: str | None = None, seen_to: str | None = None) -> list[Alert]:
         q, params = "SELECT * FROM alerts", []
         clauses = []
         if state:
             clauses.append("state=?"); params.append(state)
         if severity:
             clauses.append("severity=?"); params.append(severity)
+        if status:
+            clauses.append("status=?"); params.append(status)
+        if assignee is not None:
+            clauses.append("assignee=?"); params.append(assignee)
+        if seen_from:
+            clauses.append("last_seen>=?"); params.append(seen_from)
+        if seen_to:
+            clauses.append("last_seen<=?"); params.append(seen_to)
         if clauses:
             q += " WHERE " + " AND ".join(clauses)
         q += " ORDER BY created_at DESC, id DESC"
@@ -132,9 +190,11 @@ class AlertStore:
     def update(self, a: Alert) -> None:
         self.conn.execute(
             "UPDATE alerts SET scenario_name=?,severity=?,affected_hosts=?,proximity=?,band=?,state=?,"
-            "last_seen=?,count=?,absent_cycles=?,notified_band=?,detection_json=?,updated_at=? WHERE id=?",
+            "last_seen=?,count=?,absent_cycles=?,notified_band=?,detection_json=?,updated_at=?,"
+            "assignee=?,status=?,resolution_note=?,assigned_at=?,resolved_at=? WHERE id=?",
             (a.scenario_name, a.severity, json.dumps(a.affected_hosts), a.proximity, a.band, a.state,
-             a.last_seen, a.count, a.absent_cycles, a.notified_band, a.detection_json, a.updated_at, a.id),
+             a.last_seen, a.count, a.absent_cycles, a.notified_band, a.detection_json, a.updated_at,
+             a.assignee, a.status, a.resolution_note, a.assigned_at, a.resolved_at, a.id),
         )
         self.conn.commit()
 
@@ -144,6 +204,40 @@ class AlertStore:
         self.conn.execute("UPDATE alerts SET state=?, updated_at=? WHERE id=?", (state, now, aid))
         event = {"acknowledged": "ack", "resolved": "resolved", "open": "reopened"}.get(state, state)
         self.add_event(AlertEvent(alert_id=aid, ts=now, actor=actor, event=event, detail=detail))
+
+    def assign(self, aid: str, assignee: str, *, actor: str) -> None:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        self.conn.execute(
+            "UPDATE alerts SET assignee=?, assigned_at=?, updated_at=? WHERE id=?",
+            (assignee, now, now, aid),
+        )
+        self.add_event(AlertEvent(alert_id=aid, ts=now, actor=actor, event="assigned", detail=assignee))
+
+    def set_status(self, aid: str, status: str, *, actor: str, note: str = "") -> None:
+        if status not in _WORKFLOW_STATUSES:
+            raise ValueError(f"invalid status: {status!r}")
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        terminal = status in ("resolved", "closed")
+        resolved_at = now if terminal else ""
+        self.conn.execute(
+            "UPDATE alerts SET status=?, resolution_note=?, resolved_at=?, updated_at=? WHERE id=?",
+            (status, note, resolved_at, now, aid),
+        )
+        # Mirror to the legacy engine `state` for the two overlapping values so the open-queue
+        # summary and auto-resolve stay coherent. in_progress/open leave `state` as the engine set it.
+        if status == "acknowledged":
+            self.conn.execute("UPDATE alerts SET state=? WHERE id=?", ("acknowledged", aid))
+        elif terminal:
+            self.conn.execute("UPDATE alerts SET state=? WHERE id=?", ("resolved", aid))
+        detail = f"{status} — {note}" if note else status
+        self.add_event(AlertEvent(alert_id=aid, ts=now, actor=actor, event="status", detail=detail))
+
+    def add_comment(self, aid: str, *, actor: str, text: str) -> None:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        self.add_event(AlertEvent(alert_id=aid, ts=now, actor=actor, event="comment", detail=text))
 
     def add_event(self, e: AlertEvent) -> None:
         self.conn.execute(
@@ -161,12 +255,22 @@ class AlertStore:
     def summary(self) -> dict:
         rows = self.conn.execute("SELECT state, COUNT(*) c FROM alerts GROUP BY state").fetchall()
         by_state = {r["state"]: r["c"] for r in rows}
+        status_rows = self.conn.execute(
+            "SELECT status, COUNT(*) c FROM alerts GROUP BY status").fetchall()
+        by_status_raw = {r["status"]: r["c"] for r in status_rows}
+        by_status = {st: by_status_raw.get(st, 0) for st in _WORKFLOW_STATUSES}
+        unassigned = self.conn.execute(
+            "SELECT COUNT(*) c FROM alerts WHERE assignee=''").fetchone()["c"]
         max_row = self.conn.execute("SELECT MAX(rowid) m FROM alerts").fetchone()
         latest = self.conn.execute("SELECT MAX(created_at) m FROM alerts").fetchone()
         return {
             "open_count": by_state.get("open", 0),
             "acknowledged_count": by_state.get("acknowledged", 0),
             "resolved_count": by_state.get("resolved", 0),
+            "in_progress_count": by_status["in_progress"],
+            "closed_count": by_status["closed"],
+            "unassigned_count": unassigned,
+            "by_status": by_status,
             "max_alert_id": max_row["m"] or 0,
             "latest_created_at": latest["m"] or "",
         }

@@ -4,6 +4,7 @@
     "scenarios": "Scenarios",
     "topology": "Topology",
     "hostRisk": "Host Risk",
+    "coverageGaps": "Coverage Gaps",
     "account": "Account",
     "sessions": "Sessions",
     "users": "Users",
@@ -165,6 +166,18 @@
       "LOW": "Low",
       "CLEAR": "Clear"
     }
+  },
+  "coverageGaps": {
+    "title": "Coverage Gap Matrix",
+    "subtitle": "ATT&CK tactic coverage per deployed OS family",
+    "loading": "Loading coverage matrix…",
+    "failedLoad": "Failed to load coverage matrix",
+    "empty": "No coverage data.",
+    "ariaLabel": "Coverage gap matrix",
+    "summary": "{{covered}} of {{total}} cells covered ({{pct}}%) — {{gaps}} gaps",
+    "covered": "Covered",
+    "gap": "Gap",
+    "cloudNote": "Cloud-stub scenario coverage is folded into the Windows/Linux columns via endpoint telemetry, so there is intentionally no Cloud column — Cloud/SaaS assets on the Topology page are expected here."
   },
   "account": {
     "title": "My Account",

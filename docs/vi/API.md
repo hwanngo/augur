@@ -225,6 +225,30 @@ Trả về thông tin zone và asset từ tầng topology.
 | `zones` | `list[str]` | Tất cả các giá trị enum Zone có trong topology |
 | `assets` | `list` | Các đối tượng asset được tuần tự hóa từ `topology.assets` |
 
+#### `GET /api/coverage_gaps`
+
+Trả về ma trận lỗ hổng phạm vi **chiến thuật × họ hệ điều hành**, cho thấy theo từng họ hệ điều hành đã
+triển khai, kịch bản nào trong 14 chiến thuật ATT&CK mà thư viện kịch bản chưa có độ phủ. Chỉ đọc và mang
+tính xác định — nó tái sử dụng scenarios + topology đã tải, không chạy engine và không lưu trữ gì.
+
+**Vai trò yêu cầu:** `viewer`
+
+**Tham số:** không có (ngoài xác thực).
+
+**Loại trừ Cloud:** các cột là các họ hệ điều hành có trong topology giao với `{windows, linux, macos}`.
+Tài sản Cloud/SaaS cố tình **không tạo ra cột Cloud** — các kịch bản mô phỏng đám mây mang `os_family` là
+`windows`/`linux` (chúng xấp xỉ đám mây qua telemetry điểm cuối), nên một cột cloud theo nghĩa đen sẽ luôn
+hiển thị 14/14 lỗ hổng và làm sai lệch thiết kế.
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `tactics` | `list[{id,name}]` | 14 chiến thuật ATT&CK theo thứ tự chuẩn |
+| `os_families` | `list[str]` | Các họ cột có trong topology ∩ `{windows,linux,macos}` |
+| `cells` | `object` | `{ "TAxxxx": { "<family>": { "covered": bool, "count": int } } }` — `covered` đúng khi ≥1 kịch bản của họ đó liệt kê chiến thuật; `count` là số kịch bản bao phủ |
+| `summary` | `object` | `{ os_families, total_cells, covered_cells, gap_cells, coverage_pct }` trên lưới 14×N (`coverage_pct = round(covered_cells/total_cells, 4)`) |
+
 #### `GET /api/metrics`
 
 Trả về các chỉ số đánh giá nền tảng (độ phủ MITRE, tỷ lệ FP, khả năng phát hiện theo kịch bản).

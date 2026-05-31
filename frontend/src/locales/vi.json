@@ -4,6 +4,7 @@
     "scenarios": "Kịch bản",
     "topology": "Cấu trúc mạng",
     "hostRisk": "Rủi ro máy chủ",
+    "coverageGaps": "Lỗ hổng phạm vi",
     "account": "Tài khoản",
     "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
@@ -165,6 +166,18 @@
       "LOW": "Thấp",
       "CLEAR": "Sạch"
     }
+  },
+  "coverageGaps": {
+    "title": "Ma trận lỗ hổng phạm vi",
+    "subtitle": "Phạm vi chiến thuật ATT&CK theo từng họ hệ điều hành đã triển khai",
+    "loading": "Đang tải ma trận phạm vi…",
+    "failedLoad": "Không tải được ma trận phạm vi",
+    "empty": "Không có dữ liệu phạm vi.",
+    "ariaLabel": "Ma trận lỗ hổng phạm vi",
+    "summary": "{{covered}} trên {{total}} ô được bao phủ ({{pct}}%) — {{gaps}} lỗ hổng",
+    "covered": "Đã bao phủ",
+    "gap": "Lỗ hổng",
+    "cloudNote": "Phạm vi của các kịch bản mô phỏng đám mây được gộp vào cột Windows/Linux thông qua telemetry điểm cuối, nên cố tình không có cột Cloud — các tài sản Cloud/SaaS trên trang Cấu trúc mạng là điều bình thường ở đây."
   },
   "account": {
     "title": "Tài khoản của tôi",

@@ -224,6 +224,30 @@ Returns zone and asset information from the topology layer.
 | `zones` | `list[str]` | All Zone enum values present in the topology |
 | `assets` | `list` | Asset objects as serialised from `topology.assets` |
 
+#### `GET /api/coverage_gaps`
+
+Returns a **tactics × OS-family** coverage-gap matrix exposing, per deployed OS family, which of the 14
+ATT&CK tactics the scenario library has no coverage for. Read-only and deterministic — it reuses the
+loaded scenarios + topology, runs no engine, and persists nothing.
+
+**Role required:** `viewer`
+
+**Parameters:** none (beyond authentication).
+
+**Cloud exclusion:** columns are the OS families present in the topology intersected with
+`{windows, linux, macos}`. Cloud/SaaS assets deliberately produce **no Cloud column** — cloud-stub
+scenarios carry `os_family` of `windows`/`linux` (they approximate cloud via endpoint telemetry), so a
+literal cloud column would always read 14/14 gap and misrepresent the design.
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `tactics` | `list[{id,name}]` | The 14 ATT&CK tactics in canonical order |
+| `os_families` | `list[str]` | Column families present in topology ∩ `{windows,linux,macos}` |
+| `cells` | `object` | `{ "TAxxxx": { "<family>": { "covered": bool, "count": int } } }` — `covered` iff ≥1 scenario of that family lists the tactic; `count` is the covering-scenario count |
+| `summary` | `object` | `{ os_families, total_cells, covered_cells, gap_cells, coverage_pct }` over the 14×N grid (`coverage_pct = round(covered_cells/total_cells, 4)`) |
+
 #### `GET /api/metrics`
 
 Returns platform evaluation metrics (MITRE coverage, FP rate, per-scenario detectability).

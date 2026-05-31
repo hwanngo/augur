@@ -323,13 +323,53 @@ genuine states of the same corpus at two real timestamps.
 **Semantics.** Like momentum, the two engine passes are **cumulative from `_EPOCH_MIN`** (prefix matching
 needs the full pre-boundary history); the `from`/`to` bounds are the **shift edges**, not window floors.
 Both passes hit the shared `_windowed_cached` LRU. A scenario that decays *below* the floor stays
-`decayed` (still matching, weaker); `gone` means it no longer matches at all. **v1 is board-diff only** —
-triage handover (assignments / resolutions during the shift) is deferred to v1.1 with its own wall-clock
-window; the `triage` response key is reserved (absent in v1).
+`decayed` (still matching, weaker); `gone` means it no longer matches at all. This endpoint is the
+**board diff** over corpus-event-time; the **triage diff** (assignments / resolutions during the shift)
+lives on a separate wall-clock endpoint — see `GET /api/triage_handover` below.
 
 **Determinism.** Absolute bounds only, derived from the startup-cached `corpus_time_span`, **never
 `now`**. Same feed + same `from`/`to`/`min_proximity` → byte-identical diff. Read-only and additive — the
 scoring/matcher path is untouched. An empty feed returns a well-formed all-empty diff.
+
+#### `GET /api/triage_handover`
+
+The **triage half** of shift handover — *"what did the team do this shift?"* — over **operator
+wall-clock** time (deliberately distinct from the corpus-event-time board diff in `/api/handover`; the two
+clocks are never mixed in one payload). Partitions the persisted alert lifecycle into buckets within an
+explicit window.
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `from` | `str \| null` | store activity-span min | Wall-clock lower bound (ISO 8601) |
+| `to` | `str \| null` | store activity-span max | Wall-clock upper bound (ISO 8601) |
+
+**Role required:** `viewer`. **Errors:** `422` on unparseable / inverted bounds.
+
+**Response `200`:**
+
+```json
+{
+  "window": { "from": "<iso>|null", "to": "<iso>|null" },
+  "meta": { "basis": "alert-lifecycle-wallclock", "deterministic": true },
+  "triage": {
+    "new_alerts": [{ "alert_id": "...", "scenario_id": "...", "scenario_name": "...",
+                     "severity": "HIGH", "assignee": "", "status": "open",
+                     "ts": "<iso>", "ts_field": "created_at" }],
+    "assigned": [], "resolved": [], "reopened": []
+  },
+  "summary": { "counts": { "new_alerts": 1, "assigned": 0, "resolved": 0, "reopened": 0 } }
+}
+```
+
+`new_alerts` = `created_at` in window; `assigned` = `assigned_at`; `resolved` = `resolved_at`; `reopened`
+= a terminal→non-terminal status transition (from the event log; covers manual `set_status` and engine
+`auto_resolved`/reappearance). Each row's `ts_field` names which lifecycle clock placed it in the bucket.
+An alert assigned **and** resolved in the same window appears in both buckets (two honest facts). The
+default window is the alert-store activity span (`AlertStore.activity_span()`) — deterministic, never
+`now`; an empty store yields `window {from:null,to:null}` and empty buckets. Read-only and additive; the
+engine scoring path is untouched.
 
 #### `GET /api/scenarios`
 

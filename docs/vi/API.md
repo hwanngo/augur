@@ -327,12 +327,52 @@ thật của cùng một corpus tại hai mốc thời gian thật.
 **Ngữ nghĩa.** Như momentum, hai lượt chạy engine **tích lũy từ `_EPOCH_MIN`** (so khớp tiền tố cần toàn
 bộ lịch sử trước mốc); các cận `from`/`to` là **mốc ca trực**, không phải sàn cửa sổ. Cả hai lượt dùng
 chung LRU `_windowed_cached`. Một kịch bản suy giảm *xuống dưới* sàn vẫn là `decayed` (vẫn khớp, yếu hơn);
-`gone` nghĩa là không còn khớp nữa. **v1 chỉ là khác biệt bảng** — bàn giao phân loại (giao việc / xử lý
-trong ca) hoãn sang v1.1 với cửa sổ wall-clock riêng; khóa `triage` được dành sẵn (vắng ở v1).
+`gone` nghĩa là không còn khớp nữa. Endpoint này là **khác biệt bảng** theo giờ sự kiện corpus; **khác
+biệt phân loại** (giao việc / xử lý trong ca) nằm trên một endpoint wall-clock riêng — xem
+`GET /api/triage_handover` bên dưới.
 
 **Tính tất định.** Chỉ dùng cận tuyệt đối, suy ra từ `corpus_time_span` cache lúc khởi động, **không bao
 giờ dùng `now`**. Cùng nguồn + cùng `from`/`to`/`min_proximity` → khác biệt giống hệt từng byte. Chỉ đọc
 và bổ sung — đường tính điểm/so khớp không bị đụng. Nguồn rỗng trả về khác biệt rỗng hợp lệ.
+
+#### `GET /api/triage_handover`
+
+**Nửa phân loại** của bàn giao ca — *"đội đã làm gì trong ca này?"* — theo **giờ thực của người trực**
+(cố ý tách biệt với khác biệt bảng theo giờ sự kiện corpus trong `/api/handover`; hai đồng hồ không bao
+giờ trộn trong một payload). Phân hoạch vòng đời cảnh báo đã lưu thành các nhóm trong một cửa sổ tường minh.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `from` | `str \| null` | min activity-span của store | Cận dưới wall-clock (ISO 8601) |
+| `to` | `str \| null` | max activity-span của store | Cận trên wall-clock (ISO 8601) |
+
+**Vai trò yêu cầu:** `viewer`. **Lỗi:** `422` khi cận không phân tích được / bị đảo.
+
+**Phản hồi `200`:**
+
+```json
+{
+  "window": { "from": "<iso>|null", "to": "<iso>|null" },
+  "meta": { "basis": "alert-lifecycle-wallclock", "deterministic": true },
+  "triage": {
+    "new_alerts": [{ "alert_id": "...", "scenario_id": "...", "scenario_name": "...",
+                     "severity": "HIGH", "assignee": "", "status": "open",
+                     "ts": "<iso>", "ts_field": "created_at" }],
+    "assigned": [], "resolved": [], "reopened": []
+  },
+  "summary": { "counts": { "new_alerts": 1, "assigned": 0, "resolved": 0, "reopened": 0 } }
+}
+```
+
+`new_alerts` = `created_at` trong cửa sổ; `assigned` = `assigned_at`; `resolved` = `resolved_at`;
+`reopened` = một chuyển trạng thái terminal→non-terminal (từ nhật ký sự kiện; gồm `set_status` thủ công và
+`auto_resolved`/tái xuất hiện của engine). `ts_field` của mỗi dòng cho biết đồng hồ vòng đời nào đưa nó vào
+nhóm. Một cảnh báo vừa được giao **và** xử lý trong cùng cửa sổ xuất hiện ở cả hai nhóm (hai sự thật trung
+thực). Cửa sổ mặc định là activity span của store (`AlertStore.activity_span()`) — tất định, không bao giờ
+`now`; store rỗng trả về `window {from:null,to:null}` và các nhóm rỗng. Chỉ đọc và bổ sung; đường tính
+điểm của engine không bị đụng.
 
 #### `GET /api/scenarios`
 

@@ -5,6 +5,7 @@
     "topology": "Cấu trúc mạng",
     "hostRisk": "Rủi ro máy chủ",
     "coverageGaps": "Lỗ hổng phạm vi",
+    "handover": "Bàn giao",
     "drill": "Diễn tập",
     "account": "Tài khoản",
     "sessions": "Phiên đăng nhập",
@@ -519,5 +520,27 @@
     "allZones": "Tất cả vùng",
     "severity": "Mức độ",
     "zone": "Vùng"
+  },
+  "handover": {
+    "title": "Bàn giao ca trực",
+    "subtitle": "Những thay đổi trên bảng giữa hai mốc ca trực.",
+    "loading": "Đang tính khác biệt bàn giao…",
+    "failedLoad": "Không tải được khác biệt bàn giao.",
+    "empty": "Không có thay đổi trên bảng trong khoảng đã chọn.",
+    "basisNote": "Theo cửa sổ corpus · tất định · chỉ đọc (không đụng tới đường tính điểm).",
+    "triageNote": "Bàn giao phân loại (giao việc & xử lý) sẽ có ở bản phát hành sau.",
+    "export": "Xuất CSV",
+    "window": { "from": "Bắt đầu ca", "to": "Kết thúc ca" },
+    "summary": "+{{new}} mới · {{escalated}} leo thang · {{decayed}} suy giảm · {{gone}} biến mất · {{hostsEntered}} máy vào bảng",
+    "sections": {
+      "new": "Phát hiện mới",
+      "escalated": "Leo thang",
+      "decayed": "Suy giảm",
+      "gone": "Biến mất",
+      "hostsEntered": "Máy vào bảng rủi ro",
+      "hostsLeft": "Máy rời bảng rủi ro"
+    },
+    "col": { "scenario": "Kịch bản", "prior": "Trước", "current": "Hiện tại", "delta": "Δ", "host": "Máy", "score": "Điểm" },
+    "none": "—"
   }
 }

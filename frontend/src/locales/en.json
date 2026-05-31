@@ -5,6 +5,7 @@
     "topology": "Topology",
     "hostRisk": "Host Risk",
     "coverageGaps": "Coverage Gaps",
+    "handover": "Handover",
     "drill": "Drill",
     "account": "Account",
     "sessions": "Sessions",
@@ -519,5 +520,27 @@
     "allZones": "All zones",
     "severity": "Severity",
     "zone": "Zone"
+  },
+  "handover": {
+    "title": "Shift Handover",
+    "subtitle": "What changed on the board between the two shift boundaries.",
+    "loading": "Computing handover diff…",
+    "failedLoad": "Failed to load handover diff.",
+    "empty": "No change on the board for the selected window.",
+    "basisNote": "Corpus-windowed · deterministic · read-only (the scoring path is untouched).",
+    "triageNote": "Triage handover (assignments & resolutions) lands in a later release.",
+    "export": "Export CSV",
+    "window": { "from": "Shift start", "to": "Shift end" },
+    "summary": "+{{new}} new · {{escalated}} escalated · {{decayed}} decayed · {{gone}} gone · {{hostsEntered}} hosts entered",
+    "sections": {
+      "new": "New detections",
+      "escalated": "Escalated",
+      "decayed": "Decayed",
+      "gone": "Gone",
+      "hostsEntered": "Hosts entered the board",
+      "hostsLeft": "Hosts left the board"
+    },
+    "col": { "scenario": "Scenario", "prior": "Prior", "current": "Now", "delta": "Δ", "host": "Host", "score": "Score" },
+    "none": "—"
   }
 }

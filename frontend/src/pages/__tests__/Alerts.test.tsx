@@ -419,3 +419,241 @@ describe('Alerts page', () => {
     });
   });
 });
+
+describe('Alerts bulk selection (Task 3.1)', () => {
+  it('renders a header select-all checkbox and per-row checkboxes', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: /select all/i })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /select alert scen-2026-001/i })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /select alert scen-2026-188/i })).toBeInTheDocument();
+  });
+
+  it('selecting a row reveals the bulk bar with the count and Clear empties it', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    // no bulk bar yet
+    expect(screen.queryByRole('region', { name: /bulk actions/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /select alert scen-2026-001/i }));
+    const bar = await screen.findByRole('region', { name: /bulk actions/i });
+    expect(bar).toHaveTextContent(/1 selected/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /clear selection/i }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /bulk actions/i })).not.toBeInTheDocument());
+  });
+
+  it('select-all is indeterminate on a partial selection and checked when all selected', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    const selectAll = screen.getByRole('checkbox', { name: /select all/i }) as HTMLInputElement;
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /select alert scen-2026-001/i }));
+    expect(selectAll.indeterminate).toBe(true);
+    expect(selectAll.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /select alert scen-2026-188/i }));
+    await waitFor(() => {
+      expect(selectAll.indeterminate).toBe(false);
+      expect(selectAll.checked).toBe(true);
+    });
+  });
+
+  it('header select-all toggles every row', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
+    const bar = await screen.findByRole('region', { name: /bulk actions/i });
+    expect(bar).toHaveTextContent(/2 selected/i);
+    expect((screen.getByRole('checkbox', { name: /select alert scen-2026-001/i }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /select alert scen-2026-188/i }) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe('Alerts bulk actions (Task 3.2)', () => {
+  it('bulk Acknowledge posts /ack for each selected id and clears selection', async () => {
+    const acked: string[] = [];
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/:id/ack', ({ params }) => { acked.push(params.id as string); return HttpResponse.json({ ok: true }); }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
+    await screen.findByRole('region', { name: /bulk actions/i });
+    fireEvent.click(screen.getByRole('button', { name: /^acknowledge$/i }));
+    await waitFor(() => expect(acked.sort()).toEqual(['a1', 'a2']));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /bulk actions/i })).not.toBeInTheDocument());
+  });
+
+  it('bulk Assign to me posts /assign with the current user for each id', async () => {
+    const bodies: { id: string; assignee: string }[] = [];
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/:id/assign', async ({ params, request }) => {
+        const b = (await request.json()) as { assignee: string };
+        bodies.push({ id: params.id as string, assignee: b.assignee });
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
+    await screen.findByRole('region', { name: /bulk actions/i });
+    fireEvent.click(screen.getByRole('button', { name: /assign to me/i }));
+    await waitFor(() => expect(bodies.length).toBe(2));
+    expect(bodies.every((b) => b.assignee === 'an')).toBe(true);
+  });
+
+  it('bulk Resolve requires a note: empty note → no calls + error toast', async () => {
+    let statusCalls = 0;
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/:id/status', () => { statusCalls += 1; return HttpResponse.json({ ok: true }); }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
+    await screen.findByRole('region', { name: /bulk actions/i });
+    // open the resolve flow
+    fireEvent.click(screen.getByRole('button', { name: /^resolve$/i }));
+    const note = await screen.findByRole('textbox', { name: /resolution note/i });
+    // submit with empty note
+    fireEvent.click(screen.getByRole('button', { name: /^resolve$/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(statusCalls).toBe(0);
+
+    // now with a note it posts for each id
+    const bodies: { id: string; status: string; note: string }[] = [];
+    server.use(http.post('/api/alerts/:id/status', async ({ params, request }) => {
+      const b = (await request.json()) as { status: string; note: string };
+      bodies.push({ id: params.id as string, status: b.status, note: b.note });
+      return HttpResponse.json({ ok: true });
+    }));
+    fireEvent.change(note, { target: { value: 'triaged benign' } });
+    fireEvent.click(screen.getByRole('button', { name: /^resolve$/i }));
+    await waitFor(() => expect(bodies.length).toBe(2));
+    expect(bodies.every((b) => b.status === 'resolved' && b.note === 'triaged benign')).toBe(true);
+  });
+
+  it('partial failure surfaces a partial toast', async () => {
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/a1/ack', () => HttpResponse.json({ ok: true })),
+      http.post('/api/alerts/a2/ack', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
+    await screen.findByRole('region', { name: /bulk actions/i });
+    fireEvent.click(screen.getByRole('button', { name: /^acknowledge$/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/1 updated, 1 failed/i));
+  });
+});
+
+describe('Alerts keyboard shortcuts (Task 4.1 trigger + 4.2)', () => {
+  it('toolbar shortcuts button opens the help overlay', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /shortcuts/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('? opens the help overlay', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: '?' });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('j / k move the active row', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    const rows = screen.getAllByRole('row').filter((r) => r.hasAttribute('data-active'));
+    // initial active row is index 0
+    expect(rows[0]).toHaveAttribute('data-active', 'true');
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(document, { key: 'j' });
+    await waitFor(() => expect(rows[1]).toHaveAttribute('data-active', 'true'));
+    expect(rows[0]).toHaveAttribute('data-active', 'false');
+
+    fireEvent.keyDown(document, { key: 'k' });
+    await waitFor(() => expect(rows[0]).toHaveAttribute('data-active', 'true'));
+  });
+
+  it('a acknowledges the active alert', async () => {
+    const acked: string[] = [];
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/:id/ack', ({ params }) => { acked.push(params.id as string); return HttpResponse.json({ ok: true }); }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'a' });
+    await waitFor(() => expect(acked).toEqual(['a1']));
+  });
+
+  it('r opens the drawer for the active row', async () => {
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'r' });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('/ focuses the filter control', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: '/' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /severity/i })),
+    );
+  });
+
+  it('typing a in the resolution note does NOT ack or move rows (input guard)', async () => {
+    const acked: string[] = [];
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+      http.post('/api/alerts/:id/ack', ({ params }) => { acked.push(params.id as string); return HttpResponse.json({ ok: true }); }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    // open the drawer + reveal the resolve note
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await screen.findByRole('dialog');
+    fireEvent.change(screen.getByRole('combobox', { name: /set status/i }), { target: { value: 'resolved' } });
+    const note = await screen.findByRole('textbox', { name: /resolution note/i });
+    note.focus();
+    fireEvent.keyDown(note, { key: 'a' });
+    fireEvent.keyDown(note, { key: 'j' });
+    // give any handler a tick
+    await new Promise((r) => setTimeout(r, 0));
+    expect(acked).toEqual([]);
+  });
+
+  it('Ctrl+a is ignored', async () => {
+    const acked: string[] = [];
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.post('/api/alerts/:id/ack', ({ params }) => { acked.push(params.id as string); return HttpResponse.json({ ok: true }); }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'a', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(acked).toEqual([]);
+  });
+});

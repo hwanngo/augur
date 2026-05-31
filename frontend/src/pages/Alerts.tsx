@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Eye, Check, AlertTriangle, Loader2, Minus, Copy, X } from 'lucide-react';
+import { Eye, Check, AlertTriangle, Loader2, Minus, Copy, X, Keyboard } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
@@ -9,6 +9,7 @@ import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import SlaChip from '../components/SlaChip';
 import ExportCsvButton from '../components/ExportCsvButton';
 import SavedFilters from '../components/SavedFilters';
+import ShortcutsHelp from '../components/ShortcutsHelp';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
@@ -126,6 +127,18 @@ export default function AlertsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const dedupKeyParam = searchParams.get('dedup_key')?.trim() || '';
 
+  // --- Bulk selection (Task 3.1/3.2) ---
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [resolving, setResolving] = useState(false);
+  const [bulkNote, setBulkNote] = useState('');
+  const selectAllRef = useRef<HTMLInputElement>(null);
+
+  // --- Keyboard shortcuts (Task 4.1/4.2) ---
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const severityRef = useRef<HTMLSelectElement>(null);
+  const helpTriggerRef = useRef<HTMLButtonElement>(null);
+
   const applySavedFilter = useCallback((f: AlertsFilter) => {
     setStatusFilter(f.statusFilter);
     setMyQueue(f.myQueue);
@@ -221,6 +234,135 @@ export default function AlertsPage() {
     downloadCsv(`augur-alerts-${dateStamp()}.csv`, toCsv(items, ALERT_CSV_COLUMNS));
   }, [items]);
 
+  // --- Selection: clear on filter / list change (stale ids) ---
+  useEffect(() => {
+    setSelected(new Set());
+    setResolving(false);
+    setBulkNote('');
+  }, [statusFilter, myQueue, severity, range.from, range.to, dedupKeyParam]);
+
+  // --- Active-row cursor: clamp + reset on filter change ---
+  useEffect(() => { setActiveIndex(0); }, [statusFilter, myQueue, severity, range.from, range.to, dedupKeyParam]);
+  useEffect(() => {
+    setActiveIndex((i) => (items.length === 0 ? 0 : Math.min(i, items.length - 1)));
+  }, [items.length]);
+
+  // --- Header select-all indeterminate state ---
+  useEffect(() => {
+    const el = selectAllRef.current;
+    if (!el) return;
+    el.indeterminate = selected.size > 0 && selected.size < items.length;
+  }, [selected, items.length]);
+
+  const toggleRow = useCallback((id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+  const toggleAll = useCallback(() => {
+    setSelected((prev) => (prev.size === items.length ? new Set() : new Set(items.map((a) => a.id))));
+  }, [items]);
+  const clearSelection = useCallback(() => {
+    setSelected(new Set());
+    setResolving(false);
+    setBulkNote('');
+  }, []);
+
+  /** Run `op` over every id concurrently; never throws; counts ok/fail. */
+  const runBulk = useCallback(async (ids: string[], op: (id: string) => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      const results = await Promise.allSettled(ids.map(op));
+      const ok = results.filter((r) => r.status === 'fulfilled').length;
+      const fail = results.length - ok;
+      await fetchAlerts();
+      await fetchSummary();
+      if (fail === 0) show(t('alerts.bulk.done', { count: ok }), 'success');
+      else if (ok === 0) show(t('alerts.bulk.failed'), 'error');
+      else show(t('alerts.bulk.partial', { ok, fail }), 'error');
+      clearSelection();
+    } finally { setBusy(false); }
+  }, [fetchAlerts, fetchSummary, show, t, clearSelection]);
+
+  const bulkIds = useMemo(() => items.filter((a) => selected.has(a.id)).map((a) => a.id), [items, selected]);
+  const bulkAck = useCallback(() => void runBulk(bulkIds, (id) => apiPost(`/api/alerts/${id}/ack`)), [runBulk, bulkIds]);
+  const bulkAssign = useCallback(
+    () => void runBulk(bulkIds, (id) => apiPost(`/api/alerts/${id}/assign`, { assignee: user ?? '' })),
+    [runBulk, bulkIds, user],
+  );
+  const bulkResolve = useCallback(() => {
+    if (!resolving) { setResolving(true); return; }
+    const note = bulkNote.trim();
+    if (note === '') { show(t('alerts.detail.resolutionNoteRequired'), 'error'); return; }
+    void runBulk(bulkIds, (id) => apiPost(`/api/alerts/${id}/status`, { status: 'resolved', note }));
+  }, [resolving, bulkNote, show, t, runBulk, bulkIds]);
+
+  // --- Keyboard shortcuts on the Alerts list (Task 4.2) ---
+  const ackById = useCallback(async (id: string, scenarioId: string) => {
+    setBusy(true);
+    try {
+      await apiPost(`/api/alerts/${id}/ack`);
+      show(t('alerts.toasts.acknowledged', { id: scenarioId }));
+      await fetchAlerts();
+    } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedAck'), 'error'); }
+    finally { setBusy(false); }
+  }, [show, t, fetchAlerts]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      // Never hijack typing or browser/OS chords.
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      switch (e.key) {
+        case 'j':
+          if (items.length === 0) return;
+          e.preventDefault();
+          setActiveIndex((i) => Math.min(i + 1, items.length - 1));
+          break;
+        case 'k':
+          if (items.length === 0) return;
+          e.preventDefault();
+          setActiveIndex((i) => Math.max(i - 1, 0));
+          break;
+        case 'a': {
+          if (!canAck) return;
+          const a = items[activeIndex];
+          if (a) { e.preventDefault(); void ackById(a.id, a.scenario_id); }
+          break;
+        }
+        case 'r': {
+          const a = items[activeIndex];
+          if (a) { e.preventDefault(); void loadDetail(a.id); }
+          break;
+        }
+        case '/':
+          e.preventDefault();
+          severityRef.current?.focus();
+          break;
+        case '?':
+          e.preventDefault();
+          setHelpOpen((v) => !v);
+          break;
+        default:
+          break;
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [items, activeIndex, canAck, ackById, loadDetail]);
+
+  // Scroll the active row into view (jsdom has no scrollIntoView — guarded).
+  useEffect(() => {
+    const a = items[activeIndex];
+    if (!a) return;
+    const row = document.querySelector<HTMLElement>(`tr[data-alert-id="${a.id}"]`);
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, items]);
+
   const FILTERS: { value: StatusFilter; label: string }[] = [
     { value: 'all', label: t('alerts.filters.all') },
     { value: 'open', label: t('alerts.filters.open') },
@@ -257,7 +399,7 @@ export default function AlertsPage() {
             {t('alerts.filters.myQueue')}
           </button>
           <TimeRangePicker value={range} onChange={setRange} label={t('common.timeRange.label')} />
-          <select value={severity} onChange={(e) => setSeverity(e.target.value)}
+          <select ref={severityRef} value={severity} onChange={(e) => setSeverity(e.target.value)}
             aria-label={t('alerts.table.severity')}
             className="px-3 py-1.5 text-xs rounded-lg border appearance-none"
             style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
@@ -272,6 +414,12 @@ export default function AlertsPage() {
             show={show}
           />
           <ExportCsvButton onExport={handleExport} disabled={items.length === 0} label={t('common.exportCsv')} />
+          <button ref={helpTriggerRef} type="button" onClick={() => setHelpOpen(true)}
+            className="btn-ghost text-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            aria-label={t('shortcuts.hint')}>
+            <Keyboard size={12} aria-hidden />
+            {t('shortcuts.hint')}
+          </button>
         </div>
       </div>
 
@@ -293,6 +441,34 @@ export default function AlertsPage() {
         </div>
       )}
 
+      {canAck && selected.size > 0 && (
+        <div role="region" aria-label={t('alerts.bulk.label')}
+          className="flex items-center gap-3 flex-wrap rounded-lg border px-3 py-2 sticky top-2 z-10"
+          style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}>
+          <span className="text-xs font-medium" aria-live="polite" style={{ color: 'var(--fg)' }}>
+            {t('alerts.bulk.count', { count: selected.size })}
+          </span>
+          <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={bulkAck}>
+            {t('alerts.bulk.acknowledge')}
+          </button>
+          <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={bulkAssign}>
+            {t('alerts.bulk.assignToMe')}
+          </button>
+          {resolving && (
+            <input type="text" value={bulkNote} autoFocus onChange={(e) => setBulkNote(e.target.value)}
+              aria-label={t('alerts.bulk.notePlaceholder')} placeholder={t('alerts.bulk.notePlaceholder')}
+              className="px-2.5 py-1.5 text-xs rounded-lg border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }} />
+          )}
+          <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={bulkResolve}>
+            {t('alerts.bulk.resolve')}
+          </button>
+          <button type="button" className="btn-ghost text-xs ml-auto" onClick={clearSelection}>
+            {t('alerts.bulk.clear')}
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center gap-3 py-12 justify-center">
           <div className="w-6 h-6 rounded-full border-2 animate-spin"
@@ -303,6 +479,14 @@ export default function AlertsPage() {
           <table className="w-full min-w-[720px] text-sm" aria-label={t('alerts.title')}>
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                {canAck && (
+                  <th scope="col" className="px-3 py-2.5">
+                    <input ref={selectAllRef} type="checkbox"
+                      checked={items.length > 0 && selected.size === items.length}
+                      onChange={toggleAll} aria-label={t('alerts.bulk.selectAll')}
+                      className="accent-[var(--accent)] cursor-pointer" />
+                  </th>
+                )}
                 {['severity', 'scenario', 'band', 'proximity', 'hosts', 'state', 'assignee', 'age', 'lastSeen', 'count'].map((c) => (
                   <th key={c} scope="col" className="px-3 py-2.5 text-left text-xs font-medium" style={{ color: 'var(--muted)' }}>{t(`alerts.table.${c}`)}</th>
                 ))}
@@ -310,8 +494,21 @@ export default function AlertsPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((a) => (
-                <tr key={a.id} className="transition-colors hover:bg-[#1e242c]" style={{ borderBottom: '1px solid var(--border)' }}>
+              {items.map((a, idx) => (
+                <tr key={a.id} data-alert-id={a.id}
+                  data-active={idx === activeIndex ? 'true' : 'false'}
+                  aria-selected={idx === activeIndex}
+                  className="transition-colors hover:bg-[#1e242c] data-[active=true]:bg-[#1e242c]"
+                  style={{ borderBottom: '1px solid var(--border)',
+                    boxShadow: idx === activeIndex ? 'inset 2px 0 0 var(--accent)' : undefined }}>
+                  {canAck && (
+                    <td className="px-3 py-2.5">
+                      <input type="checkbox" checked={selected.has(a.id)}
+                        onChange={() => toggleRow(a.id)}
+                        aria-label={t('alerts.bulk.selectRow', { id: a.scenario_id })}
+                        className="accent-[var(--accent)] cursor-pointer" />
+                    </td>
+                  )}
                   <td className="px-3 py-2.5"><SeverityBadge severity={a.severity} /></td>
                   <td className="px-3 py-2.5">
                     <span className="font-mono text-xs font-medium" style={{ color: 'var(--fg)' }}>{a.scenario_id}</span>
@@ -334,7 +531,7 @@ export default function AlertsPage() {
                 </tr>
               ))}
               {items.length === 0 && (
-                <tr><td colSpan={11} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                <tr><td colSpan={canAck ? 12 : 11} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
                   {dedupKeyParam ? t('alerts.deepLink.noCase') : t('alerts.empty')}
                 </td></tr>
               )}
@@ -349,6 +546,7 @@ export default function AlertsPage() {
         onSetStatus={(s, note) => void setStatus(detail, s, note)}
         onComment={(text) => void addComment(detail, text)}
         onNoteRequired={() => show(t('alerts.detail.resolutionNoteRequired'), 'error')} />}
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} returnFocusRef={helpTriggerRef} />
       <Toast toast={toast} />
     </div>
   );

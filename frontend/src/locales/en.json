@@ -28,6 +28,7 @@
   },
   "dashboard": {
     "title": "Detections",
+    "search": "Search by name, ID, or host…",
     "detectionCount_one": "{{count}} detection at ≥ {{proximity}} proximity",
     "detectionCount_other": "{{count}} detections at ≥ {{proximity}} proximity",
     "minProximity": "Min proximity",
@@ -94,6 +95,7 @@
   },
   "scenarios": {
     "title": "Scenarios",
+    "search": "Search by ID, name, or technique…",
     "table": {
       "id": "ID",
       "name": "Name",
@@ -108,6 +110,7 @@
   },
   "topology": {
     "title": "Network Topology",
+    "search": "Search by host, IP, zone, or role…",
     "loading": "Loading topology…",
     "failedLoad": "Failed to load topology",
     "empty": "No assets found.",
@@ -174,6 +177,7 @@
   },
   "audit": {
     "title": "Audit Log",
+    "search": "Search events, users, or detail…",
     "loading": "Loading audit log…",
     "failedLoad": "Failed to load audit log",
     "empty": "No audit events found.",
@@ -281,6 +285,16 @@
     "loading": "Loading…",
     "closeDialog": "Close dialog",
     "forbidden": "You don't have permission to view this page.",
-    "errorFallback": "Something went wrong. Please refresh the page."
+    "errorFallback": "Something went wrong. Please refresh the page.",
+    "search": "Search",
+    "clearSearch": "Clear search",
+    "pagination": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "pageRange": "{{start}}–{{end}} of {{total}}",
+    "pageOf": "Page {{page}} / {{pageCount}}",
+    "allSeverities": "All severities",
+    "allZones": "All zones",
+    "noMatches": "No matches for the current filters."
   }
 }

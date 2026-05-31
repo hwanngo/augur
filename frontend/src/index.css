@@ -81,6 +81,9 @@ input[type="range"]:focus-visible {
   outline-offset: 4px;
 }
 
+/* Hide the native search clear button — SearchInput provides its own. */
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
 /* ── Utility classes ─────────────────────────────────────────────────────── */
 @layer utilities {
   .tabular-nums {

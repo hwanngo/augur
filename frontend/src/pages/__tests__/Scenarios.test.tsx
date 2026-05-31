@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -59,10 +59,11 @@ describe('Scenarios page', () => {
     server.use(http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)));
     setup();
 
-    await waitFor(() => {
-      expect(screen.getByText('CRITICAL')).toBeInTheDocument();
-      expect(screen.getByText('MEDIUM')).toBeInTheDocument();
-    });
+    // Scope to the table so the severity-filter <option>s (same text) don't collide.
+    await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('CRITICAL')).toBeInTheDocument();
+    expect(table.getByText('MEDIUM')).toBeInTheDocument();
   });
 
   it('renders MITRE technique tags', async () => {

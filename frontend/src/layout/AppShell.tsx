@@ -47,7 +47,7 @@ export default function AppShell() {
   const currentLang = i18n.language?.split('-')[0] ?? 'en';
 
   return (
-    <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="flex h-dvh overflow-hidden" style={{ background: 'var(--bg)' }}>
       {/* Sidebar */}
       <aside
         className="w-56 flex flex-col flex-shrink-0 border-r"
@@ -63,7 +63,7 @@ export default function AppShell() {
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 py-3 space-y-0.5 px-2" aria-label="Sidebar">
+        <nav className="flex-1 min-h-0 overflow-y-auto py-3 space-y-0.5 px-2" aria-label="Sidebar">
           {visibleNav.map((item) => (
             <NavLink
               key={item.to}

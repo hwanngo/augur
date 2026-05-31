@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
+import SearchInput from '../components/SearchInput';
+import Pagination from '../components/Pagination';
+import { usePagination } from '../lib/usePagination';
+
+const PAGE_SIZE = 12;
+const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const;
 
 interface MitreMapping {
   tactic: string;
@@ -35,6 +41,8 @@ export default function Scenarios() {
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('severity');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [query, setQuery] = useState('');
+  const [sevFilter, setSevFilter] = useState('');
 
   useEffect(() => {
     apiGet<Scenario[]>('/api/scenarios')
@@ -50,7 +58,18 @@ export default function Scenarios() {
     else { setSortKey(key); setSortDir('asc'); }
   };
 
-  const sorted = [...scenarios].sort((a, b) => {
+  const q = query.trim().toLowerCase();
+  const filtered = scenarios.filter((s) => {
+    if (sevFilter && s.severity !== sevFilter) return false;
+    if (!q) return true;
+    return (
+      s.scenario_id.toLowerCase().includes(q) ||
+      s.name.toLowerCase().includes(q) ||
+      s.mitre.some((m) => m.technique.toLowerCase().includes(q) || m.tactic.toLowerCase().includes(q))
+    );
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
     let cmp = 0;
     if (sortKey === 'severity') {
       cmp = SEV_ORDER[a.severity] - SEV_ORDER[b.severity];
@@ -61,6 +80,8 @@ export default function Scenarios() {
     }
     return sortDir === 'asc' ? cmp : -cmp;
   });
+
+  const { page, setPage, pageCount, pageItems, total, start, end } = usePagination(sorted, PAGE_SIZE);
 
   function SortIcon({ col }: { col: SortKey }) {
     if (sortKey !== col) return <Minus size={12} className="opacity-30" aria-hidden />;
@@ -86,9 +107,26 @@ export default function Scenarios() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-5">
-      <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
-        {t('scenarios.title')}
-      </h1>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>
+          {t('scenarios.title')}
+        </h1>
+        {!loading && !error && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('scenarios.search')} />
+            <select
+              value={sevFilter}
+              onChange={(e) => setSevFilter(e.target.value)}
+              aria-label={t('scenarios.table.severity')}
+              className="px-3 py-1.5 text-xs rounded-lg border appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+            >
+              <option value="">{t('common.allSeverities')}</option>
+              {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
 
       {loading && (
         <div className="flex items-center gap-3 py-12 justify-center">
@@ -129,7 +167,7 @@ export default function Scenarios() {
               </tr>
             </thead>
             <tbody>
-              {sorted.map((s) => {
+              {pageItems.map((s) => {
                 const { bg, fg } = SEV_STYLE[s.severity];
                 return (
                   <tr
@@ -174,13 +212,17 @@ export default function Scenarios() {
               {sorted.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
-                    {t('scenarios.empty')}
+                    {query || sevFilter ? t('common.noMatches') : t('scenarios.empty')}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && !error && (
+        <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
     </div>
   );

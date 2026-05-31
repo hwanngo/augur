@@ -28,6 +28,7 @@
   },
   "dashboard": {
     "title": "Phát hiện",
+    "search": "Tìm theo tên, ID hoặc máy…",
     "detectionCount_one": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",
     "detectionCount_other": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",
     "minProximity": "Độ gần tối thiểu",
@@ -94,6 +95,7 @@
   },
   "scenarios": {
     "title": "Kịch bản",
+    "search": "Tìm theo ID, tên hoặc kỹ thuật…",
     "table": {
       "id": "ID",
       "name": "Tên",
@@ -108,6 +110,7 @@
   },
   "topology": {
     "title": "Cấu trúc mạng",
+    "search": "Tìm theo máy, IP, vùng hoặc vai trò…",
     "loading": "Đang tải cấu trúc mạng…",
     "failedLoad": "Không tải được cấu trúc mạng",
     "empty": "Không tìm thấy tài sản nào.",
@@ -174,6 +177,7 @@
   },
   "audit": {
     "title": "Nhật ký kiểm tra",
+    "search": "Tìm sự kiện, người dùng hoặc chi tiết…",
     "loading": "Đang tải nhật ký kiểm tra…",
     "failedLoad": "Không tải được nhật ký kiểm tra",
     "empty": "Không tìm thấy sự kiện nào.",
@@ -281,6 +285,16 @@
     "loading": "Đang tải…",
     "closeDialog": "Đóng hộp thoại",
     "forbidden": "Bạn không có quyền xem trang này.",
-    "errorFallback": "Đã xảy ra lỗi. Vui lòng làm mới trang."
+    "errorFallback": "Đã xảy ra lỗi. Vui lòng làm mới trang.",
+    "search": "Tìm kiếm",
+    "clearSearch": "Xóa tìm kiếm",
+    "pagination": "Phân trang",
+    "previous": "Trước",
+    "next": "Sau",
+    "pageRange": "{{start}}–{{end}} trên {{total}}",
+    "pageOf": "Trang {{page}} / {{pageCount}}",
+    "allSeverities": "Tất cả mức độ",
+    "allZones": "Tất cả vùng",
+    "noMatches": "Không có kết quả khớp với bộ lọc hiện tại."
   }
 }

@@ -2,6 +2,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
+import SearchInput from '../components/SearchInput';
+import Pagination from '../components/Pagination';
+import { usePagination } from '../lib/usePagination';
+
+const PAGE_SIZE = 25;
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 export interface AuditEntry {
@@ -56,6 +61,7 @@ export default function Audit() {
   const [limit, setLimit] = useState<Limit>(100);
   const [sortKey, setSortKey] = useState<SortKey>('ts');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [query, setQuery] = useState('');
 
   const fetchAudit = useCallback(async (lim: Limit) => {
     setLoading(true);
@@ -77,12 +83,25 @@ export default function Audit() {
     else { setSortKey(key); setSortDir('asc'); }
   };
 
-  const sorted = [...entries].sort((a, b) => {
+  const q = query.trim().toLowerCase();
+  const filtered = entries.filter((e) => {
+    if (!q) return true;
+    return (
+      e.username.toLowerCase().includes(q) ||
+      e.event.toLowerCase().includes(q) ||
+      e.ip.toLowerCase().includes(q) ||
+      e.detail.toLowerCase().includes(q)
+    );
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
     const av = a[sortKey];
     const bv = b[sortKey];
     const cmp = String(av) < String(bv) ? -1 : String(av) > String(bv) ? 1 : 0;
     return sortDir === 'asc' ? cmp : -cmp;
   });
+
+  const { page, setPage, pageCount, pageItems, total, start, end } = usePagination(sorted, PAGE_SIZE);
 
   function SortIcon({ col }: { col: SortKey }) {
     if (sortKey !== col) return <Minus size={12} className="opacity-30" aria-hidden />;
@@ -113,8 +132,11 @@ export default function Audit() {
           {t('audit.title')}
         </h1>
 
-        {/* Limit selector */}
-        <div className="flex items-center gap-2">
+        {/* Search + limit selector */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {!loading && !error && (
+            <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('audit.search')} />
+          )}
           <label htmlFor="audit-limit" className="text-xs" style={{ color: 'var(--muted)' }}>
             {t('audit.limit')}:
           </label>
@@ -177,7 +199,7 @@ export default function Audit() {
               </tr>
             </thead>
             <tbody>
-              {sorted.map((entry) => (
+              {pageItems.map((entry) => (
                 <tr
                   key={entry.id}
                   className="transition-colors hover:bg-[#1e242c]"
@@ -200,9 +222,20 @@ export default function Audit() {
                   </td>
                 </tr>
               ))}
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                    {t('common.noMatches')}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && !error && entries.length > 0 && (
+        <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
     </div>
   );

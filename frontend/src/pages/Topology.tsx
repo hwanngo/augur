@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
+import SearchInput from '../components/SearchInput';
+import Pagination from '../components/Pagination';
+import { usePagination } from '../lib/usePagination';
+
+const PAGE_SIZE = 12;
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 export interface Asset {
@@ -51,14 +56,17 @@ const CRIT_ORDER: Record<Asset['criticality'], number> = {
 export default function Topology() {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [zones, setZones] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('criticality');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [query, setQuery] = useState('');
+  const [zoneFilter, setZoneFilter] = useState('');
 
   useEffect(() => {
     apiGet<TopologyResponse>('/api/topology')
-      .then((data) => { setAssets(data.assets); setLoading(false); })
+      .then((data) => { setAssets(data.assets); setZones(data.zones ?? []); setLoading(false); })
       .catch((err: unknown) => {
         setError(err instanceof ApiError ? err.message : t('topology.failedLoad'));
         setLoading(false);
@@ -70,7 +78,20 @@ export default function Topology() {
     else { setSortKey(key); setSortDir('asc'); }
   };
 
-  const sorted = [...assets].sort((a, b) => {
+  const q = query.trim().toLowerCase();
+  const filtered = assets.filter((a) => {
+    if (zoneFilter && a.zone !== zoneFilter) return false;
+    if (!q) return true;
+    return (
+      a.hostname.toLowerCase().includes(q) ||
+      a.ip.toLowerCase().includes(q) ||
+      a.os.toLowerCase().includes(q) ||
+      a.role.toLowerCase().includes(q) ||
+      a.zone.toLowerCase().includes(q)
+    );
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
     let cmp = 0;
     if (sortKey === 'criticality') {
       cmp = CRIT_ORDER[a.criticality] - CRIT_ORDER[b.criticality];
@@ -79,6 +100,8 @@ export default function Topology() {
     }
     return sortDir === 'asc' ? cmp : -cmp;
   });
+
+  const { page, setPage, pageCount, pageItems, total, start, end } = usePagination(sorted, PAGE_SIZE);
 
   function SortIcon({ col }: { col: SortKey }) {
     if (sortKey !== col) return <Minus size={12} className="opacity-30" aria-hidden />;
@@ -115,6 +138,21 @@ export default function Topology() {
             </p>
           )}
         </div>
+        {!loading && !error && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('topology.search')} />
+            <select
+              value={zoneFilter}
+              onChange={(e) => setZoneFilter(e.target.value)}
+              aria-label={t('topology.table.zone')}
+              className="px-3 py-1.5 text-xs rounded-lg border appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+            >
+              <option value="">{t('common.allZones')}</option>
+              {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+            </select>
+          </div>
+        )}
       </div>
 
       {loading && (
@@ -163,7 +201,7 @@ export default function Topology() {
               </tr>
             </thead>
             <tbody>
-              {sorted.map((asset) => (
+              {pageItems.map((asset) => (
                 <tr
                   key={asset.hostname}
                   className="transition-colors hover:bg-[#1e242c]"
@@ -189,9 +227,20 @@ export default function Topology() {
                   </td>
                 </tr>
               ))}
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-8 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                    {t('common.noMatches')}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && !error && assets.length > 0 && (
+        <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
     </div>
   );

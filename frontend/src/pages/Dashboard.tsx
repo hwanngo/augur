@@ -2,6 +2,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet } from '../lib/api';
+import SearchInput from '../components/SearchInput';
+import Pagination from '../components/Pagination';
+import { usePagination } from '../lib/usePagination';
+
+const PAGE_SIZE = 8;
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface MatchedStep {
@@ -202,6 +207,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [minProximity, setMinProximity] = useState(0.3);
+  const [query, setQuery] = useState('');
 
   // Fetch ONCE on mount
   useEffect(() => {
@@ -216,8 +222,19 @@ export default function Dashboard() {
       });
   }, []);
 
-  // Client-side filter
-  const filtered = all.filter((d) => d.proximity >= minProximity);
+  // Client-side filter: proximity slider + free-text search
+  const q = query.trim().toLowerCase();
+  const filtered = all.filter((d) => {
+    if (d.proximity < minProximity) return false;
+    if (!q) return true;
+    return (
+      d.name.toLowerCase().includes(q) ||
+      d.scenario_id.toLowerCase().includes(q) ||
+      d.affected_hosts.some((h) => h.toLowerCase().includes(q))
+    );
+  });
+
+  const { page, setPage, pageCount, pageItems, total, start, end } = usePagination(filtered, PAGE_SIZE);
 
   const handleSlider = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setMinProximity(Number(e.target.value));
@@ -241,7 +258,11 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Slider */}
+        {/* Search + slider */}
+        <div className="flex items-center gap-3 flex-wrap">
+        {!loading && !fetchError && (
+          <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('dashboard.search')} />
+        )}
         <label className="flex items-center gap-3 flex-shrink-0" htmlFor="min-proximity">
           <span className="text-xs" style={{ color: 'var(--muted)' }}>
             {t('dashboard.minProximity')}
@@ -261,6 +282,7 @@ export default function Dashboard() {
             {minProximity.toFixed(2)}
           </span>
         </label>
+        </div>
       </div>
 
       {/* Loading */}
@@ -293,17 +315,21 @@ export default function Dashboard() {
       {!loading && !fetchError && filtered.length === 0 && (
         <div className="text-center py-16">
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            {t('dashboard.emptyState')}
+            {q ? t('common.noMatches') : t('dashboard.emptyState')}
           </p>
         </div>
       )}
 
       {/* Cards */}
       <div className="space-y-4">
-        {filtered.map((d) => (
+        {pageItems.map((d) => (
           <DetectionCard key={d.scenario_id} d={d} />
         ))}
       </div>
+
+      {!loading && !fetchError && (
+        <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
+      )}
     </div>
   );
 }

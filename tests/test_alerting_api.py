@@ -402,6 +402,33 @@ def test_list_filter_seen_window(client):
     assert past == []
 
 
+def test_list_filter_by_dedup_key(client):
+    aid = _scan_and_get_aid(client)
+    ha = _auth(client, "analyst1")
+    # discover the dedup_key for the SCEN-WIN-001 alert via the store-derived view
+    alerts = client.get("/api/alerts").json()
+    target = next(a for a in alerts if a["id"] == aid)
+    key = f"{target['scenario_id']}|{','.join(sorted(target['affected_hosts']))}"
+    rows = client.get("/api/alerts", params={"dedup_key": key}).json()
+    assert len(rows) == 1 and rows[0]["id"] == aid
+    # unknown key -> empty
+    assert client.get("/api/alerts", params={"dedup_key": "SCEN-NONE|x"}).json() == []
+
+
+def test_list_blank_dedup_key_ignored(client):
+    _scan_and_get_aid(client)
+    _auth(client, "analyst1")
+    full = client.get("/api/alerts").json()
+    blank = client.get("/api/alerts", params={"dedup_key": "   "}).json()
+    assert len(blank) == len(full) and len(full) >= 1
+
+
+def test_list_dedup_key_viewer_403(client):
+    hv = _auth(client, "viewer1")
+    r = client.get("/api/alerts", params={"dedup_key": "SCEN-1|x"}, headers=hv)
+    assert r.status_code == 403, r.text
+
+
 def test_list_unparseable_seen_bound_422(client):
     _auth(client, "analyst1")
     r = client.get("/api/alerts", params={"seen_from": "not-a-date"})

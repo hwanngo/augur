@@ -6,6 +6,8 @@ import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import SlaChip from '../components/SlaChip';
+import ExportCsvButton from '../components/ExportCsvButton';
+import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
 
@@ -25,6 +27,29 @@ export interface Alert {
 interface AlertEvent { ts: string; actor: string; event: string; detail: string }
 type AlertDetail = Alert & { events: AlertEvent[] };
 type StatusFilter = 'all' | WorkflowStatus;
+
+/** Local-clock date stamp (YYYY-MM-DD) for export filenames. */
+function dateStamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const ALERT_CSV_COLUMNS: CsvColumn<Alert>[] = [
+  { header: 'id', value: (a) => a.id },
+  { header: 'scenario_id', value: (a) => a.scenario_id },
+  { header: 'scenario_name', value: (a) => a.scenario_name },
+  { header: 'severity', value: (a) => a.severity },
+  { header: 'band', value: (a) => a.band },
+  { header: 'proximity', value: (a) => a.proximity },
+  { header: 'status', value: (a) => a.status },
+  { header: 'assignee', value: (a) => a.assignee },
+  { header: 'affected_hosts', value: (a) => a.affected_hosts.join('; ') },
+  { header: 'first_seen', value: (a) => a.first_seen },
+  { header: 'last_seen', value: (a) => a.last_seen },
+  { header: 'count', value: (a) => a.count },
+  { header: 'resolved_at', value: (a) => a.resolved_at },
+];
 
 const ROLE_RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
 const SEV_COLOR: Record<string, { bg: string; fg: string }> = {
@@ -164,6 +189,10 @@ export default function AlertsPage() {
     finally { setBusy(false); }
   };
 
+  const handleExport = useCallback(() => {
+    downloadCsv(`augur-alerts-${dateStamp()}.csv`, toCsv(items, ALERT_CSV_COLUMNS));
+  }, [items]);
+
   const FILTERS: { value: StatusFilter; label: string }[] = [
     { value: 'all', label: t('alerts.filters.all') },
     { value: 'open', label: t('alerts.filters.open') },
@@ -207,6 +236,7 @@ export default function AlertsPage() {
             <option value="">{t('alerts.filters.allSeverities')}</option>
             {SEVS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+          <ExportCsvButton onExport={handleExport} disabled={items.length === 0} label={t('common.exportCsv')} />
         </div>
       </div>
 

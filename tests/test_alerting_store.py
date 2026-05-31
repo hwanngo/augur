@@ -192,6 +192,23 @@ def test_list_filters_by_seen_window(tmp_path):
     assert {a.dedup_key for a in s.list(seen_to="2026-02-01T00:00:00+00:00")} == {"d1", "d2"}
 
 
+def test_list_filter_by_dedup_key(tmp_path):
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    s.create(_alert(dedup_key="SCEN-1|hostA"))
+    s.create(_alert(dedup_key="SCEN-2|hostB", scenario_id="SCEN-2"))
+    assert [a.dedup_key for a in s.list(dedup_key="SCEN-1|hostA")] == ["SCEN-1|hostA"]
+    assert s.list(dedup_key="nope") == []
+
+
+def test_list_dedup_key_composes_with_status(tmp_path):
+    s = AlertStore(connect(str(tmp_path / "a.db")))
+    s.create(_alert(dedup_key="SCEN-1|hostA", status="open"))
+    s.create(_alert(dedup_key="SCEN-2|hostB", scenario_id="SCEN-2", status="in_progress"))
+    # AND together: the dedup_key matches but the status does not -> empty
+    assert s.list(dedup_key="SCEN-1|hostA", status="in_progress") == []
+    assert [a.dedup_key for a in s.list(dedup_key="SCEN-1|hostA", status="open")] == ["SCEN-1|hostA"]
+
+
 def test_list_existing_filters_still_work(tmp_path):
     s = AlertStore(connect(str(tmp_path / "a.db")))
     s.create(_alert(dedup_key="d1", state="open", severity="CRITICAL"))

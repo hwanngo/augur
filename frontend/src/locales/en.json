@@ -40,6 +40,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyToClipboard": "Copy to clipboard",
+    "openCase": "View case",
     "filters": {
       "severity": "Severity",
       "zone": "Zone",
@@ -354,7 +355,50 @@
     "sla": {
       "label": "Open for {{duration}}",
       "resolvedIn": "Resolved in {{duration}}"
+    },
+    "bulk": {
+      "label": "Bulk actions",
+      "count": "{{count}} selected",
+      "selectAll": "Select all alerts",
+      "selectRow": "Select alert {{id}}",
+      "acknowledge": "Acknowledge",
+      "assignToMe": "Assign to me",
+      "resolve": "Resolve",
+      "clear": "Clear selection",
+      "notePlaceholder": "Resolution note",
+      "done_one": "{{count}} alert updated",
+      "done_other": "{{count}} alerts updated",
+      "partial": "{{ok}} updated, {{fail}} failed",
+      "failed": "Bulk action failed"
+    },
+    "deepLink": {
+      "banner": "Showing 1 linked case",
+      "clear": "Clear",
+      "open": "Open alert",
+      "noCase": "No alert case exists for this detection yet."
     }
+  },
+  "savedFilters": {
+    "recall": "Saved filters",
+    "none": "Saved filters…",
+    "save": "Save filter",
+    "namePlaceholder": "Filter name",
+    "saved": "Saved filter \"{{name}}\"",
+    "deleted": "Filter deleted",
+    "delete": "Delete saved filter \"{{name}}\"",
+    "confirmName": "Save",
+    "cancel": "Cancel"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "hint": "? for shortcuts",
+    "navDown": "Next alert",
+    "navUp": "Previous alert",
+    "ack": "Acknowledge alert",
+    "resolve": "Open resolve",
+    "focusFilters": "Focus filters",
+    "help": "Toggle this help",
+    "close": "Close"
   },
   "common": {
     "cancel": "Cancel",
@@ -364,6 +408,7 @@
     "confirm": "Confirm",
     "reset": "Reset",
     "loading": "Loading…",
+    "exportCsv": "Export CSV",
     "closeDialog": "Close dialog",
     "forbidden": "You don't have permission to view this page.",
     "errorFallback": "Something went wrong. Please refresh the page.",

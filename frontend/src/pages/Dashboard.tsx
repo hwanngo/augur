@@ -5,9 +5,18 @@ import { apiGet } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
+import ExportCsvButton from '../components/ExportCsvButton';
 import { usePagination } from '../lib/usePagination';
+import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 
 const PAGE_SIZE = 8;
+
+/** Local-clock date stamp (YYYY-MM-DD) for export filenames. */
+function dateStamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface MatchedStep {
@@ -36,6 +45,18 @@ export interface Detection {
   affected_zones: string[];
   hunting_queries: HuntingQuery[];
 }
+
+/* ──────────────────────────── CSV columns ───────────────────────────────── */
+const DETECTION_CSV_COLUMNS: CsvColumn<Detection>[] = [
+  { header: 'scenario_id', value: (d) => d.scenario_id },
+  { header: 'name', value: (d) => d.name },
+  { header: 'severity', value: (d) => d.severity },
+  { header: 'proximity', value: (d) => d.proximity },
+  { header: 'matched_steps', value: (d) => d.matched_steps.length },
+  { header: 'total_steps', value: (d) => d.matched_steps.length + d.missing_steps.length },
+  { header: 'affected_hosts', value: (d) => d.affected_hosts.join('; ') },
+  { header: 'affected_zones', value: (d) => d.affected_zones.join('; ') },
+];
 
 /* ──────────────────────────── Severity chip ─────────────────────────────── */
 const SEV_STYLE: Record<Detection['severity'], { bg: string; fg: string }> = {
@@ -255,6 +276,10 @@ export default function Dashboard() {
     setMinProximity(Number(e.target.value));
   }, []);
 
+  const handleExport = useCallback(() => {
+    downloadCsv(`augur-detections-${dateStamp()}.csv`, toCsv(filtered, DETECTION_CSV_COLUMNS));
+  }, [filtered]);
+
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Header */}
@@ -326,6 +351,9 @@ export default function Dashboard() {
             {minProximity.toFixed(2)}
           </span>
         </label>
+        {!loading && !fetchError && (
+          <ExportCsvButton onExport={handleExport} disabled={filtered.length === 0} label={t('common.exportCsv')} />
+        )}
         </div>
       </div>
 

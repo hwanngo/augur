@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import AlertsPage, { type Alert } from '../Alerts';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import * as csv from '../../lib/csv';
 
 const server = setupServer();
 const ALERTS: Alert[] = [
@@ -289,6 +290,30 @@ describe('Alerts page', () => {
       expect(body).toEqual({ text: 'looks like a drill' });
       expect(screen.getByRole('alert')).toHaveTextContent(/comment added/i);
     });
+  });
+
+  it('Export CSV button is present and exports the current items', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
+    const spy = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => {});
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    const btn = screen.getByRole('button', { name: /export csv/i });
+    expect(btn).toBeEnabled();
+    fireEvent.click(btn);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [filename, content] = spy.mock.calls[0];
+    expect(filename).toMatch(/^augur-alerts-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(content).toContain('scenario_id');
+    expect(content).toContain('SCEN-2026-001');
+    expect(content).toContain('SCEN-2026-188');
+    spy.mockRestore();
+  });
+
+  it('Export CSV button is disabled when there are no alerts', async () => {
+    server.use(http.get('/api/alerts', () => HttpResponse.json([])));
+    setup();
+    await waitFor(() => expect(screen.getByText(/no alerts/i)).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /export csv/i })).toBeDisabled();
   });
 
   it('acknowledges an open alert', async () => {

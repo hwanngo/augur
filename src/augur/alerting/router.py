@@ -124,13 +124,16 @@ def _parse_iso_bound(value: str | None, *, field: str) -> str | None:
 def list_alerts(request: Request, state_f: str | None = Query(None, alias="state"),
                 severity: str | None = Query(None), status_f: str | None = Query(None, alias="status"),
                 assignee: str | None = Query(None), seen_from: str | None = Query(None),
-                seen_to: str | None = Query(None), user=Depends(require_role("analyst"))):
+                seen_to: str | None = Query(None), dedup_key: str | None = Query(None),
+                user=Depends(require_role("analyst"))):
     if assignee == "me":
         assignee = user.username
     seen_from = _parse_iso_bound(seen_from, field="seen_from")
     seen_to = _parse_iso_bound(seen_to, field="seen_to")
+    dedup_key = dedup_key.strip() if dedup_key and dedup_key.strip() else None
     rows = _astate(request).alerts.list(state=state_f, severity=severity, status=status_f,
-                                        assignee=assignee, seen_from=seen_from, seen_to=seen_to)
+                                        assignee=assignee, seen_from=seen_from, seen_to=seen_to,
+                                        dedup_key=dedup_key)
     return [_alert_view(a) for a in rows]
 
 

@@ -4,6 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import AppShell from '../AppShell';
 import useAuthStore from '../../store/auth';
 import i18n from '../../i18n';
+import en from '../../locales/en.json';
+import vi from '../../locales/vi.json';
+
+function flatKeys(obj: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(obj).flatMap(([k, v]) => {
+    const key = prefix ? `${prefix}.${k}` : k;
+    return v && typeof v === 'object'
+      ? flatKeys(v as Record<string, unknown>, key)
+      : [key];
+  });
+}
 
 beforeEach(() => {
   // Reset to English before each test
@@ -18,6 +29,14 @@ function setup() {
     </MemoryRouter>
   );
 }
+
+describe('Locale parity (en/vi)', () => {
+  it('en and vi have an identical set of keys', () => {
+    const enKeys = flatKeys(en as Record<string, unknown>).sort();
+    const viKeys = flatKeys(vi as Record<string, unknown>).sort();
+    expect(viKeys).toEqual(enKeys);
+  });
+});
 
 describe('Language switcher', () => {
   it('renders nav in English by default', () => {

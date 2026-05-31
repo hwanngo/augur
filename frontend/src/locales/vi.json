@@ -40,6 +40,7 @@
     "copy": "Sao chép",
     "copied": "Đã sao chép",
     "copyToClipboard": "Sao chép vào clipboard",
+    "openCase": "Xem hồ sơ",
     "filters": {
       "severity": "Mức độ",
       "zone": "Vùng",
@@ -354,7 +355,50 @@
     "sla": {
       "label": "Đang mở {{duration}}",
       "resolvedIn": "Giải quyết trong {{duration}}"
+    },
+    "bulk": {
+      "label": "Hành động hàng loạt",
+      "count": "Đã chọn {{count}}",
+      "selectAll": "Chọn tất cả cảnh báo",
+      "selectRow": "Chọn cảnh báo {{id}}",
+      "acknowledge": "Xác nhận",
+      "assignToMe": "Giao cho tôi",
+      "resolve": "Giải quyết",
+      "clear": "Bỏ chọn",
+      "notePlaceholder": "Ghi chú giải quyết",
+      "done_one": "Đã cập nhật {{count}} cảnh báo",
+      "done_other": "Đã cập nhật {{count}} cảnh báo",
+      "partial": "Đã cập nhật {{ok}}, thất bại {{fail}}",
+      "failed": "Hành động hàng loạt thất bại"
+    },
+    "deepLink": {
+      "banner": "Đang hiển thị 1 hồ sơ liên kết",
+      "clear": "Xóa",
+      "open": "Mở cảnh báo",
+      "noCase": "Chưa có hồ sơ cảnh báo cho phát hiện này."
     }
+  },
+  "savedFilters": {
+    "recall": "Bộ lọc đã lưu",
+    "none": "Bộ lọc đã lưu…",
+    "save": "Lưu bộ lọc",
+    "namePlaceholder": "Tên bộ lọc",
+    "saved": "Đã lưu bộ lọc \"{{name}}\"",
+    "deleted": "Đã xóa bộ lọc",
+    "delete": "Xóa bộ lọc đã lưu \"{{name}}\"",
+    "confirmName": "Lưu",
+    "cancel": "Hủy"
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "hint": "? để xem phím tắt",
+    "navDown": "Cảnh báo tiếp theo",
+    "navUp": "Cảnh báo trước",
+    "ack": "Xác nhận cảnh báo",
+    "resolve": "Mở giải quyết",
+    "focusFilters": "Lấy nét bộ lọc",
+    "help": "Bật/tắt trợ giúp này",
+    "close": "Đóng"
   },
   "common": {
     "cancel": "Hủy",
@@ -364,6 +408,7 @@
     "confirm": "Xác nhận",
     "reset": "Đặt lại",
     "loading": "Đang tải…",
+    "exportCsv": "Xuất CSV",
     "closeDialog": "Đóng hộp thoại",
     "forbidden": "Bạn không có quyền xem trang này.",
     "errorFallback": "Đã xảy ra lỗi. Vui lòng làm mới trang.",

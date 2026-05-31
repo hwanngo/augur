@@ -167,7 +167,8 @@ class AlertStore:
 
     def list(self, state: str | None = None, severity: str | None = None, *,
              status: str | None = None, assignee: str | None = None,
-             seen_from: str | None = None, seen_to: str | None = None) -> list[Alert]:
+             seen_from: str | None = None, seen_to: str | None = None,
+             dedup_key: str | None = None) -> list[Alert]:
         q, params = "SELECT * FROM alerts", []
         clauses = []
         if state:
@@ -182,6 +183,8 @@ class AlertStore:
             clauses.append("last_seen>=?"); params.append(seen_from)
         if seen_to:
             clauses.append("last_seen<=?"); params.append(seen_to)
+        if dedup_key:
+            clauses.append("dedup_key=?"); params.append(dedup_key)
         if clauses:
             q += " WHERE " + " AND ".join(clauses)
         q += " ORDER BY created_at DESC, id DESC"

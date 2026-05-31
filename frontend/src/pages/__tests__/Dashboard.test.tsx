@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import Dashboard, { type Detection } from '../Dashboard';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import * as csv from '../../lib/csv';
 
 const server = setupServer();
 
@@ -212,6 +213,59 @@ describe('Dashboard', () => {
       expect(Number.isNaN(Date.parse(last.from as string))).toBe(false);
       expect(Number.isNaN(Date.parse(last.to as string))).toBe(false);
     });
+  });
+
+  it('Export CSV button is present and enabled when there are detections', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    const btn = screen.getByRole('button', { name: /export csv/i });
+    expect(btn).toBeEnabled();
+  });
+
+  it('Export CSV button is disabled when the filtered view is empty', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    // push the slider above every proximity so the filtered list is empty
+    const slider = screen.getByRole('slider');
+    fireEvent.change(slider, { target: { value: '1' } });
+    fireEvent.change(slider, { target: { value: '0.95' } });
+    // S001 is at 1.0; bump just past it -> nothing
+    fireEvent.change(slider, { target: { value: '1' } });
+    fireEvent.change(slider, { target: { value: '0.99' } });
+    // severity filter to an empty combination guarantees zero rows
+    const sev = screen.getByRole('combobox', { name: /severity/i });
+    fireEvent.change(sev, { target: { value: 'LOW' } });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /export csv/i })).toBeDisabled();
+    });
+  });
+
+  it('Export CSV downloads the filtered detections', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    const spy = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => {});
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+    });
+    // restrict to CRITICAL so only S001 is in `filtered`
+    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'CRITICAL' } });
+    await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [filename, content] = spy.mock.calls[0];
+    expect(filename).toMatch(/^augur-detections-\d{4}-\d{2}-\d{2}\.csv$/);
+    // header + the one CRITICAL row, not the MEDIUM/LOW rows
+    expect(content).toContain('scenario_id');
+    expect(content).toContain('S001');
+    expect(content).not.toContain('S002');
+    spy.mockRestore();
   });
 
   it('shows empty state when all detections below threshold', async () => {

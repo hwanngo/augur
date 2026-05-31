@@ -252,4 +252,4 @@ If `topology.lookup(hostname)` returns `None`:
 - `HostNode` is created with `zone=Zone.Unknown`, `criticality=Criticality.UNKNOWN`, `ip="0.0.0.0"`, `os="unknown"`.
 - The spatial gate `_spatial_ok()` in `engine/matcher.py` rejects all hosts with `zone == Zone.Unknown` (it never equals any `applicable_zones` entry, which can only contain the five real zone strings).
 - Events from unknown hosts are stored in the graph but cannot match any scenario step.
-- This is what makes the `spatial_violation.jsonl` acceptance test deterministic: events placed on a DMZ host cannot satisfy the `["Internal_Server", "User_Endpoint"]` spatial constraint of SCEN-2026-001.
+- This is what makes the `no_detection_wrong_zone.jsonl` acceptance test deterministic: events placed on a DMZ host cannot satisfy the `["Internal_Server", "User_Endpoint"]` spatial constraint of SCEN-2026-001.

@@ -65,12 +65,12 @@ Các tệp trong `sample_data/` không phải là một bản demo lớn duy nh�
 
 | Tệp | Mục đích thiết kế |
 |------|----------------------------|
-| `true_positive.jsonl` | một cuộc tấn công hoàn chỉnh → kịch bản khớp **100%** |
-| `partial.jsonl` | chỉ 3 trong 5 bước đầu → **60%** |
-| `benign.jsonl` | hoạt động văn phòng bình thường (Chrome, DLL có ký) → **không phát hiện** (không báo động sai) |
-| `temporal_violation.jsonl` | bước cuối xảy ra quá muộn → chuỗi **dừng ở 80%** (chứng minh cửa sổ thời gian hoạt động) |
-| `spatial_violation.jsonl` | cùng cuộc tấn công trên máy sai zone → **bị chặn** (chứng minh ràng buộc vị trí hoạt động) |
-| `demo.jsonl` | một hỗn hợp thực tế (tấn công thực + ransomware + nhiễu lành tính) → những gì `make demo` hiển thị |
+| `full_detection.jsonl` | một cuộc tấn công hoàn chỉnh → kịch bản khớp **100%** |
+| `partial_detection.jsonl` | chỉ 3 trong 5 bước đầu → **60%** |
+| `no_detection_benign.jsonl` | hoạt động văn phòng bình thường (Chrome, DLL có ký) → **không phát hiện** (không báo động sai) |
+| `no_detection_temporal_gap.jsonl` | bước cuối xảy ra quá muộn → chuỗi **dừng ở 80%** (chứng minh cửa sổ thời gian hoạt động) |
+| `no_detection_wrong_zone.jsonl` | cùng cuộc tấn công trên máy sai zone → **bị chặn** (chứng minh ràng buộc vị trí hoạt động) |
+| `demo_multi_os.jsonl` | một hỗn hợp thực tế (tấn công thực + ransomware + nhiễu lành tính) → những gì `make demo` hiển thị |
 | `enterprise_day.jsonl` | một ngày SOC thực tế ~2k sự kiện: 11 cuộc tấn công được cài sẵn trong nhiễu lành tính → những gì `make demo --logs sample_data/corpus/enterprise_day.jsonl` có thể hiển thị |
 
 Vậy **kịch bản là các câu hỏi** ("*cuộc tấn công này* có đang xảy ra không?") và **dữ liệu mẫu đại diện cho nhật ký thực của bạn**, mà các câu hỏi được đặt ra đối với đó. Khi triển khai thực tế, bạn giữ lại các kịch bản và thay dữ liệu mẫu bằng nguồn dữ liệu SIEM/EDR thực của mình.

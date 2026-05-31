@@ -213,8 +213,8 @@ def test_enrich_intent_does_not_overwrite_real_path():
 # ---------------------------------------------------------------------------
 
 def test_true_positive_no_junk_tokens():
-    """After regen, true_positive.jsonl must have no xcomsvcsx or proc.exe."""
-    p = pathlib.Path("sample_data/acceptance/true_positive.jsonl")
+    """After regen, full_detection.jsonl must have no xcomsvcsx or proc.exe."""
+    p = pathlib.Path("sample_data/acceptance/full_detection.jsonl")
     if not p.exists():
         pytest.skip("fixture not found")
     content = p.read_text()
@@ -223,18 +223,18 @@ def test_true_positive_no_junk_tokens():
 
 
 def test_true_positive_has_real_tokens():
-    """After regen, true_positive.jsonl must have comsvcs + MiniDump tokens."""
-    p = pathlib.Path("sample_data/acceptance/true_positive.jsonl")
+    """After regen, full_detection.jsonl must have comsvcs + MiniDump tokens."""
+    p = pathlib.Path("sample_data/acceptance/full_detection.jsonl")
     if not p.exists():
         pytest.skip("fixture not found")
     content = p.read_text()
-    assert "comsvcs" in content, "comsvcs token not found in true_positive.jsonl"
-    assert "MiniDump" in content, "MiniDump token not found in true_positive.jsonl"
+    assert "comsvcs" in content, "comsvcs token not found in full_detection.jsonl"
+    assert "MiniDump" in content, "MiniDump token not found in full_detection.jsonl"
 
 
 def test_true_positive_has_real_process_path():
     """After regen, process events must have a real System32 path."""
-    p = pathlib.Path("sample_data/acceptance/true_positive.jsonl")
+    p = pathlib.Path("sample_data/acceptance/full_detection.jsonl")
     if not p.exists():
         pytest.skip("fixture not found")
     events = [json.loads(line) for line in p.read_text().splitlines() if line.strip()]

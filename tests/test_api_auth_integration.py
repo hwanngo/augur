@@ -7,7 +7,7 @@ from augur.api.app import create_app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("AUGUR_ENV", "test")
     monkeypatch.setenv("AUGUR_DB", str(tmp_path / "i.db"))
-    app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"])
     from augur.auth.hashing import hash_password
     st = app.state.auth
     st.users.create_user("viewer1", hash_password("password1234"), "viewer")

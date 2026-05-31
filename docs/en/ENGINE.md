@@ -159,7 +159,7 @@ proximity = round(matched_prefix_length / total_steps, 4)
 
 ### Worked example: 3/5 steps matched
 
-Scenario SCEN-2026-001 has 5 steps. Suppose `sample_data/acceptance/partial.jsonl` provides steps 1, 2, 3 but not steps 4 or 5.
+Scenario SCEN-2026-001 has 5 steps. Suppose `sample_data/acceptance/partial_detection.jsonl` provides steps 1, 2, 3 but not steps 4 or 5.
 
 ```
 Step 1: Suspicious_Process_Spawn — Candidate found on HR_User_PC (User_Endpoint, spatial OK)
@@ -202,7 +202,7 @@ sorted(kept, key=lambda d: (-d.proximity, -d._severity_rank, -d._latest_ts_epoch
 
 ## SCEN-2026-001 True-Positive Match Trace
 
-Input: `sample_data/acceptance/demo.jsonl` (the LSASS-dump events on `HR_User_PC`).
+Input: `sample_data/acceptance/demo_multi_os.jsonl` (the LSASS-dump events on `HR_User_PC`).
 
 ```
 Graph after build_graph():

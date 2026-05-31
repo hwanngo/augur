@@ -6,7 +6,7 @@ def test_hunt_cli_writes_jsonl(tmp_path, capsys):
     out = tmp_path / "det.jsonl"
     main([
         "--source", "jsonl",
-        "--source-arg", "path=sample_data/acceptance/true_positive.jsonl",
+        "--source-arg", "path=sample_data/acceptance/full_detection.jsonl",
         "--sink", "jsonl", "--sink-arg", f"jsonl:path={out}",
         "--min-proximity", "0.3",
     ])

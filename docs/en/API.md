@@ -81,7 +81,7 @@ Run the matching and scoring engine against the in-memory graph and return ranke
 | `query` | string or null | Inline query text |
 | `query_path` | string or null | Path to query file (alternative to inline text) |
 
-**Example response** (from `sample_data/acceptance/demo.jsonl` at default threshold):
+**Example response** (from `sample_data/acceptance/demo_multi_os.jsonl` at default threshold):
 
 ```json
 [
@@ -281,7 +281,7 @@ No build step, no bundler, no node_modules required.
 
 `create_app(log_paths=None)` in `api/app.py`:
 
-- If `log_paths` is not supplied, it reads the `AUGUR_LOGS` environment variable, falling back to `"sample_data/acceptance/demo.jsonl"`.
+- If `log_paths` is not supplied, it reads the `AUGUR_LOGS` environment variable, falling back to `"sample_data/acceptance/demo_multi_os.jsonl"`.
 - The graph is built once at startup (`build_backend(log_paths, topology)`). Subsequent `/api/detections` calls re-run the engine against the same graph.
 - To load different log files, restart the server with `--logs` on the CLI or set `AUGUR_LOGS`.
 

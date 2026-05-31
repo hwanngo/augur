@@ -17,7 +17,7 @@ def client(tmp_path, monkeypatch):
     state.users.create_user("analyst1", hash_password("password1234"), "analyst")
     state.users.create_user("viewer1", hash_password("password1234"), "viewer")
     # scan source = the true-positive fixture (fires SCEN-WIN-001 at 1.0)
-    attach_alerting(app, state, scan_source_path="sample_data/acceptance/true_positive.jsonl")
+    attach_alerting(app, state, scan_source_path="sample_data/acceptance/full_detection.jsonl")
     return TestClient(app)
 
 

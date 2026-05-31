@@ -252,4 +252,4 @@ Nếu `topology.lookup(hostname)` trả về `None`:
 - `HostNode` được tạo với `zone=Zone.Unknown`, `criticality=Criticality.UNKNOWN`, `ip="0.0.0.0"`, `os="unknown"`.
 - Cổng không gian `_spatial_ok()` trong `engine/matcher.py` từ chối tất cả host có `zone == Zone.Unknown` (nó không bao giờ bằng bất kỳ mục `applicable_zones` nào, chỉ có thể chứa năm chuỗi zone thực).
 - Các sự kiện từ host không xác định được lưu trữ trong đồ thị nhưng không thể khớp bất kỳ bước scenario nào.
-- Đây là điều làm cho acceptance test `spatial_violation.jsonl` có tính xác định: các sự kiện được đặt trên host DMZ không thể thỏa mãn ràng buộc không gian `["Internal_Server", "User_Endpoint"]` của SCEN-2026-001.
+- Đây là điều làm cho acceptance test `no_detection_wrong_zone.jsonl` có tính xác định: các sự kiện được đặt trên host DMZ không thể thỏa mãn ràng buộc không gian `["Internal_Server", "User_Endpoint"]` của SCEN-2026-001.

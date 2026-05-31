@@ -6,7 +6,7 @@ def test_app_starts_with_monitor_disabled(tmp_path, monkeypatch):
     monkeypatch.setenv("AUGUR_ENV", "test")
     monkeypatch.setenv("AUGUR_DB", str(tmp_path / "app.db"))
     monkeypatch.delenv("AUGUR_MONITOR_ENABLED", raising=False)
-    app = create_app(log_paths=["sample_data/acceptance/true_positive.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/full_detection.jsonl"])
     with TestClient(app) as c:                       # runs lifespan startup+shutdown
         assert c.get("/api/health").json() == {"status": "ok"}
     # no monitor task was created
@@ -18,7 +18,7 @@ def test_app_starts_monitor_when_enabled(tmp_path, monkeypatch):
     monkeypatch.setenv("AUGUR_DB", str(tmp_path / "app2.db"))
     monkeypatch.setenv("AUGUR_MONITOR_ENABLED", "1")
     monkeypatch.setenv("AUGUR_MONITOR_INTERVAL", "999")   # long; we only check it started
-    app = create_app(log_paths=["sample_data/acceptance/true_positive.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/full_detection.jsonl"])
     with TestClient(app) as c:
         assert c.get("/api/health").status_code == 200
         assert app.state.monitor_task is not None     # task created under lifespan

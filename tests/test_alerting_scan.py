@@ -15,7 +15,7 @@ class _ListSource:
 
 def _tp_source():
     # the acceptance true-positive fixture fires SCEN-WIN-001 at proximity 1.0
-    return _ListSource(list(read_jsonl("sample_data/acceptance/true_positive.jsonl")))
+    return _ListSource(list(read_jsonl("sample_data/acceptance/full_detection.jsonl")))
 
 
 def test_scan_creates_alert_from_detections(tmp_path):

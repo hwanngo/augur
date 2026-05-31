@@ -19,25 +19,25 @@ from augur.scenarios.schema import Scenario
 _ROOT = Path(__file__).resolve().parents[3]
 _FP_THRESHOLD = 0.30
 
-# I2 — why only benign.jsonl?
+# I2 — why only no_detection_benign.jsonl?
 #
-# We deliberately keep _BENIGN_PATHS to just acceptance/benign.jsonl.
+# We deliberately keep _BENIGN_PATHS to just acceptance/no_detection_benign.jsonl.
 # The obvious candidate for a broader oracle — sample_data/corpus/enterprise_day.jsonl —
 # contains 11 planted attack chains that are expected to fire at >= 0.30. Including that
 # file would cause the FP guard to reject *legitimate* library scenario candidates (a
 # candidate is FP-rejected whenever it fires on the "benign" oracle at >= _FP_THRESHOLD).
-# The _partial.jsonl and _tp.jsonl fixtures in sample_data/<category>/ are attack chains
+# The _partial_detection.jsonl and _tp.jsonl fixtures in sample_data/<category>/ are attack chains
 # too, so they cannot be used either.
 #
 # Result: the only safe, attack-free data available in the repo is the 3-event
-# acceptance/benign.jsonl, which is specifically crafted to contain no attack chains.
+# acceptance/no_detection_benign.jsonl, which is specifically crafted to contain no attack chains.
 # The existing fp_on_benign_rate == 0.0 eval test (test_generative_eval.py) confirms
 # that no legitimate generated candidate is incorrectly FP-rejected.
 #
 # If a broader benign corpus becomes available (e.g., a dedicated benign_corpus.jsonl
 # without planted attacks), add it here — but only after verifying it fires on 0 library
 # scenarios at the _FP_THRESHOLD.
-_BENIGN_PATHS = [_ROOT / "sample_data" / "acceptance" / "benign.jsonl"]
+_BENIGN_PATHS = [_ROOT / "sample_data" / "acceptance" / "no_detection_benign.jsonl"]
 
 
 @dataclass

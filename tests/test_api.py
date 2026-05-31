@@ -6,7 +6,7 @@ from augur.auth.hashing import hash_password
 
 @pytest.fixture
 def client():
-    app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"])
     app.state.auth.users.create_user("t", hash_password("password1234"), "viewer")
     c = TestClient(app)
     c.post("/api/auth/login", data={"username": "t", "password": "password1234"})
@@ -14,7 +14,7 @@ def client():
 
 
 def test_health():
-    app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"])
     assert TestClient(app).get("/api/health").json() == {"status": "ok"}
 
 

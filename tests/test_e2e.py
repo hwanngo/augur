@@ -5,7 +5,7 @@ from augur.auth.hashing import hash_password
 
 def test_full_pipeline_via_api():
     """logs -> normalize -> graph -> engine -> API -> ranked detections."""
-    app = create_app(log_paths=["sample_data/acceptance/demo.jsonl"])
+    app = create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"])
     app.state.auth.users.create_user("t", hash_password("password1234"), "viewer")
     client = TestClient(app)
     client.post("/api/auth/login", data={"username": "t", "password": "password1234"})

@@ -159,7 +159,7 @@ proximity = round(matched_prefix_length / total_steps, 4)
 
 ### Ví dụ minh họa: 3/5 bước được khớp
 
-Scenario SCEN-2026-001 có 5 bước. Giả sử `sample_data/acceptance/partial.jsonl` cung cấp bước 1, 2, 3 nhưng không có bước 4 hoặc 5.
+Scenario SCEN-2026-001 có 5 bước. Giả sử `sample_data/acceptance/partial_detection.jsonl` cung cấp bước 1, 2, 3 nhưng không có bước 4 hoặc 5.
 
 ```
 Step 1: Suspicious_Process_Spawn — Candidate found on HR_User_PC (User_Endpoint, spatial OK)
@@ -202,7 +202,7 @@ Các trường riêng tư của `Detection` (`_latest_ts`, `_latest_ts_epoch`, `
 
 ## Dấu Vết Khớp True-Positive SCEN-2026-001
 
-Đầu vào: `sample_data/acceptance/demo.jsonl` (các sự kiện LSASS-dump trên `HR_User_PC`).
+Đầu vào: `sample_data/acceptance/demo_multi_os.jsonl` (các sự kiện LSASS-dump trên `HR_User_PC`).
 
 ```
 Graph after build_graph():

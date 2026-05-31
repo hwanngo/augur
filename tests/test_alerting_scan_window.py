@@ -1,7 +1,7 @@
 """
 TDD: trailing-time-window option for run_scan / scan_state.
 
-Events in true_positive.jsonl are timestamped 2026-01-01T09:00:xx+00:00.
+Events in full_detection.jsonl are timestamped 2026-01-01T09:00:xx+00:00.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -30,7 +30,7 @@ class _ListSource:
 
 
 def _tp_source():
-    return _ListSource(list(read_jsonl("sample_data/acceptance/true_positive.jsonl")))
+    return _ListSource(list(read_jsonl("sample_data/acceptance/full_detection.jsonl")))
 
 
 def _store(tmp_path):
@@ -120,7 +120,7 @@ def _astate(tmp_path, monkeypatch):
     monkeypatch.setenv("AUGUR_DB", str(tmp_path / "a.db"))
     app = FastAPI()
     state = attach_auth(app)
-    return attach_alerting(app, state, scan_source_path="sample_data/acceptance/true_positive.jsonl")
+    return attach_alerting(app, state, scan_source_path="sample_data/acceptance/full_detection.jsonl")
 
 
 def test_scan_state_env_window_60_filters_old_events(tmp_path, monkeypatch):

@@ -67,7 +67,7 @@ def regen_acceptance(scenarios_dir: str, out_dir: str) -> None:
                 fh.write(json.dumps(e) + "\n")
 
     tp = _render_anchor(scns, topo, win, "HR_User_PC", "windows")
-    _write("true_positive.jsonl", tp)
+    _write("full_detection.jsonl", tp)
 
     # partial: keep only the events belonging to the first ceil(n/2) steps of the anchor.
     n_steps = by_id[win].step_count
@@ -76,7 +76,7 @@ def regen_acceptance(scenarios_dir: str, out_dir: str) -> None:
     # Simplest robust truncation: keep events up to (but not including) the timestamp of the last step.
     times = sorted({e["timestamp"] for e in tp})
     cutoff = times[min(keep, len(times)) - 1]
-    _write("partial.jsonl", [e for e in tp if e["timestamp"] <= cutoff])
+    _write("partial_detection.jsonl", [e for e in tp if e["timestamp"] <= cutoff])
 
     # temporal_violation: push the LAST event's timestamp far past its window so its step is suppressed.
     last_ts = max(e["timestamp"] for e in tp)
@@ -87,21 +87,21 @@ def regen_acceptance(scenarios_dir: str, out_dir: str) -> None:
             violated.append({**e, "timestamp": shifted})
         else:
             violated.append(e)
-    _write("temporal_violation.jsonl", violated)
+    _write("no_detection_temporal_gap.jsonl", violated)
 
     # spatial_violation: same chain, host rewritten to an out-of-zone host (bypasses injection validation).
-    _write("spatial_violation.jsonl", [{**e, "host": _OUT_OF_ZONE_HOST} for e in tp])
+    _write("no_detection_wrong_zone.jsonl", [{**e, "host": _OUT_OF_ZONE_HOST} for e in tp])
 
     # benign: a small benign multi-OS slice (fires nothing).
     profiles = [MachineProfile("HR_User_PC", "windows", ["alice"]),
                 MachineProfile("CORP-JENKINS01", "linux", ["jenkins"]),
                 MachineProfile("DESIGN-MBP-07", "macos", ["jsmith"])]
     benign = generate_baseline(profiles, SimConfig(seed=7, duration_seconds=600, rate_per_minute=12), _ACC_BASE)
-    _write("benign.jsonl", benign)
+    _write("no_detection_benign.jsonl", benign)
 
     # demo: two anchors firing (windows + linux), offset apart.
     demo = tp + _render_anchor(scns, topo, lnx, "CORP-JENKINS01", "linux")
-    _write("demo.jsonl", demo)
+    _write("demo_multi_os.jsonl", demo)
 
 
 # Fixed planted-attack manifest (one per OS family + extras), each on a compatible host/zone.

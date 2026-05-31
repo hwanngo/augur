@@ -29,7 +29,7 @@ Giai đoạn 1 của dự án cung cấp engine hoàn toàn tất định, khôn
 
 ### Đầu ra của engine
 
-Chạy `make engine` với `sample_data/acceptance/demo.jsonl` đi kèm sẽ in ra:
+Chạy `make engine` với `sample_data/acceptance/demo_multi_os.jsonl` đi kèm sẽ in ra:
 
 ```
 ========================================================================
@@ -95,7 +95,7 @@ make install     # runs: uv sync — creates venv, installs project + dev depend
 make engine
 ```
 
-Chạy toàn bộ pipeline với `sample_data/acceptance/demo.jsonl` và in các phát hiện được xếp hạng ra stdout, rồi thoát. Hữu ích cho CI, scripting, hoặc kiểm tra nhanh.
+Chạy toàn bộ pipeline với `sample_data/acceptance/demo_multi_os.jsonl` và in các phát hiện được xếp hạng ra stdout, rồi thoát. Hữu ích cho CI, scripting, hoặc kiểm tra nhanh.
 
 ### Chạy demo đầy đủ với dashboard
 
@@ -242,7 +242,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```bash
 make install     # uv sync — creates venv, installs project + dev dependencies
 make test        # uv run pytest -q  — full suite (Neo4j tests auto-skipped)
-make engine      # print ranked detections for sample_data/acceptance/demo.jsonl, then exit
+make engine      # print ranked detections for sample_data/acceptance/demo_multi_os.jsonl, then exit
 make demo        # same print, then serve dashboard at http://127.0.0.1:8000
 ```
 
@@ -252,7 +252,7 @@ Các lệnh tương đương trực tiếp (không dùng make):
 uv run pytest -q
 uv run python -m augur.demo --no-serve
 uv run python -m augur.demo
-uv run python -m augur.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
 uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # corpus ~2k sự kiện ngày SOC
 ```
 
@@ -262,7 +262,7 @@ uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # co
 
 ## Demo Chứng minh Điều gì
 
-Chạy `make engine` (hoặc `make demo`) với `sample_data/acceptance/demo.jsonl` sẽ in ra:
+Chạy `make engine` (hoặc `make demo`) với `sample_data/acceptance/demo_multi_os.jsonl` sẽ in ra:
 
 ```
 ========================================================================
@@ -385,12 +385,12 @@ Bộ test có **146 test pass, 2 skipped** (2 bị skip là các integration tes
 
 | Test | Xác nhận |
 |------|----------|
-| `test_true_positive_full_scenario` | `sample_data/acceptance/true_positive.jsonl` → SCEN-2026-001 proximity == 1.0 trên HR_User_PC |
-| `test_partial_scenario_proximity` | `sample_data/acceptance/partial.jsonl` → SCEN-2026-001 proximity == 0.6 (3/5 bước) |
-| `test_benign_does_not_fire` | `sample_data/acceptance/benign.jsonl` → không phát hiện nào ≥ 0.30 (bảo vệ FP) |
+| `test_true_positive_full_scenario` | `sample_data/acceptance/full_detection.jsonl` → SCEN-2026-001 proximity == 1.0 trên HR_User_PC |
+| `test_partial_scenario_proximity` | `sample_data/acceptance/partial_detection.jsonl` → SCEN-2026-001 proximity == 0.6 (3/5 bước) |
+| `test_benign_does_not_fire` | `sample_data/acceptance/no_detection_benign.jsonl` → không phát hiện nào ≥ 0.30 (bảo vệ FP) |
 | `test_temporal_window_violation_is_partial_not_full` | Vi phạm thời gian → SCEN-2026-001 proximity == 0.8 (bước 5 bị chặn) |
 | `test_spatial_constraint_suppresses_detection` | Host zone DMZ → SCEN-2026-001 không có trong phát hiện |
-| `test_demo_feed_has_multiple_ranked_detections` | demo.jsonl → SCEN-2026-001 tại 1.0, SCEN-2026-009 tại 0.75 |
+| `test_demo_feed_has_multiple_ranked_detections` | demo_multi_os.jsonl → SCEN-2026-001 tại 1.0, SCEN-2026-009 tại 0.75 |
 
 Xem [docs/CONTRIBUTING.vi.md](CONTRIBUTING.md) để biết quy trình làm việc phát triển.
 

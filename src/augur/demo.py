@@ -25,7 +25,7 @@ def run_headless(log_paths, min_proximity: float = 0.30):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Augur demo")
-    parser.add_argument("--logs", nargs="+", default=["sample_data/acceptance/demo.jsonl"])
+    parser.add_argument("--logs", nargs="+", default=["sample_data/acceptance/demo_multi_os.jsonl"])
     parser.add_argument("--min-proximity", type=float, default=0.30)
     parser.add_argument("--no-serve", action="store_true", help="print detections and exit (CI)")
     parser.add_argument("--port", type=int, default=8000)

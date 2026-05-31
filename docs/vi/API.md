@@ -81,7 +81,7 @@ Chạy engine so khớp và tính điểm trên đồ thị trong bộ nhớ, sa
 | `query` | string hoặc null | Nội dung truy vấn nội tuyến |
 | `query_path` | string hoặc null | Đường dẫn đến tệp truy vấn (thay thế cho nội dung nội tuyến) |
 
-**Ví dụ phản hồi** (từ `sample_data/acceptance/demo.jsonl` với ngưỡng mặc định):
+**Ví dụ phản hồi** (từ `sample_data/acceptance/demo_multi_os.jsonl` với ngưỡng mặc định):
 
 ```json
 [
@@ -281,7 +281,7 @@ Không cần bước build, không cần bundler, không cần node_modules.
 
 `create_app(log_paths=None)` trong `api/app.py`:
 
-- Nếu `log_paths` không được cung cấp, hàm đọc biến môi trường `AUGUR_LOGS`, mặc định là `"sample_data/acceptance/demo.jsonl"`.
+- Nếu `log_paths` không được cung cấp, hàm đọc biến môi trường `AUGUR_LOGS`, mặc định là `"sample_data/acceptance/demo_multi_os.jsonl"`.
 - Đồ thị được xây dựng một lần khi khởi động (`build_backend(log_paths, topology)`). Các lần gọi `/api/detections` tiếp theo sẽ chạy lại engine trên cùng đồ thị đó.
 - Để nạp các tệp log khác, khởi động lại server với `--logs` trên CLI hoặc đặt `AUGUR_LOGS`.
 

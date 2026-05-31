@@ -134,7 +134,7 @@ def test_run_hunt_delivers_true_positive_to_recording_sink():
         def __init__(self): self.got = []
         def emit(self, d): self.got.append(d)
     rec = Rec()
-    dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [rec], min_proximity=0.3)
+    dets = run_hunt(JsonlSource("sample_data/acceptance/full_detection.jsonl"), [rec], min_proximity=0.3)
     ids = {d.scenario_id for d in rec.got}
     assert "SCEN-WIN-001" in ids
     assert {d.scenario_id for d in dets} == ids
@@ -148,7 +148,7 @@ def test_run_hunt_isolates_failing_sink():
         def __init__(self): self.got = []
         def emit(self, d): self.got.append(d)
     rec = Rec()
-    dets = run_hunt(JsonlSource("sample_data/acceptance/true_positive.jsonl"), [Boom(), rec], min_proximity=0.3)
+    dets = run_hunt(JsonlSource("sample_data/acceptance/full_detection.jsonl"), [Boom(), rec], min_proximity=0.3)
     assert rec.got                      # second sink still received despite first failing
     assert dets                          # no exception propagated
 

@@ -32,7 +32,7 @@ def spa_dist(tmp_path, monkeypatch):
 
 def _client(spa_dist):  # noqa: ARG001 – fixture consumed for side-effects
     return TestClient(
-        create_app(log_paths=["sample_data/acceptance/demo.jsonl"]),
+        create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"]),
         raise_server_exceptions=False,
     )
 

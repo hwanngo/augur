@@ -24,15 +24,15 @@ def _run(path):
 def test_acceptance_fixtures_behave_per_name(tmp_path):
     out = tmp_path / "acceptance"
     regen.regen_acceptance("scenarios", str(out))
-    tp = _run(out / "true_positive.jsonl")
+    tp = _run(out / "full_detection.jsonl")
     assert tp.get(ANCHOR) == 1.0
-    partial = _run(out / "partial.jsonl")
+    partial = _run(out / "partial_detection.jsonl")
     assert 0 < partial.get(ANCHOR, 0) < 1.0
-    benign = _run(out / "benign.jsonl")
+    benign = _run(out / "no_detection_benign.jsonl")
     assert all(p < 0.30 for p in benign.values()), f"benign fired: {benign}"
-    temporal = _run(out / "temporal_violation.jsonl")
+    temporal = _run(out / "no_detection_temporal_gap.jsonl")
     assert 0 < temporal.get(ANCHOR, 0) < 1.0           # one step suppressed by the window
-    spatial = _run(out / "spatial_violation.jsonl")
+    spatial = _run(out / "no_detection_wrong_zone.jsonl")
     assert ANCHOR not in spatial                        # out-of-zone host -> no match
-    demo = _run(out / "demo.jsonl")
+    demo = _run(out / "demo_multi_os.jsonl")
     assert demo.get(ANCHOR) == 1.0 and len([k for k, v in demo.items() if v == 1.0]) >= 2

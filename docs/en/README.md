@@ -30,7 +30,7 @@ Phase 1 of the project delivers the fully deterministic, AI-free engine that gro
 
 ### Engine output
 
-Running `make engine` against the bundled `sample_data/acceptance/demo.jsonl` prints:
+Running `make engine` against the bundled `sample_data/acceptance/demo_multi_os.jsonl` prints:
 
 ```
 ========================================================================
@@ -96,7 +96,7 @@ make install     # runs: uv sync — creates venv, installs project + dev depend
 make engine
 ```
 
-Runs the full pipeline against `sample_data/acceptance/demo.jsonl` and prints ranked detections to stdout, then exits. Useful for CI, scripting, or a quick sanity check.
+Runs the full pipeline against `sample_data/acceptance/demo_multi_os.jsonl` and prints ranked detections to stdout, then exits. Useful for CI, scripting, or a quick sanity check.
 
 ### Run the full demo with dashboard
 
@@ -245,7 +245,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```bash
 make install     # uv sync — creates venv, installs project + dev dependencies
 make test        # uv run pytest -q  — full suite (Neo4j tests auto-skipped)
-make engine      # print ranked detections for sample_data/acceptance/demo.jsonl, then exit
+make engine      # print ranked detections for sample_data/acceptance/demo_multi_os.jsonl, then exit
 make demo        # same print, then serve dashboard at http://127.0.0.1:8000
 ```
 
@@ -255,7 +255,7 @@ Direct equivalents (no make):
 uv run pytest -q
 uv run python -m augur.demo --no-serve
 uv run python -m augur.demo
-uv run python -m augur.demo --logs sample_data/acceptance/demo.jsonl --min-proximity 0.20
+uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
 uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # ~2k-event SOC-day corpus
 ```
 
@@ -265,7 +265,7 @@ uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl  # ~2
 
 ## What the Demo Proves
 
-Running `make engine` (or `make demo`) against `sample_data/acceptance/demo.jsonl` prints:
+Running `make engine` (or `make demo`) against `sample_data/acceptance/demo_multi_os.jsonl` prints:
 
 ```
 ========================================================================
@@ -388,12 +388,12 @@ The suite has **146 tests passing, 2 skipped** (the 2 skipped are Neo4j integrat
 
 | Test | Assertion |
 |------|-----------|
-| `test_true_positive_full_scenario` | `sample_data/acceptance/true_positive.jsonl` → SCEN-2026-001 proximity == 1.0 on HR_User_PC |
-| `test_partial_scenario_proximity` | `sample_data/acceptance/partial.jsonl` → SCEN-2026-001 proximity == 0.6 (3/5 steps) |
-| `test_benign_does_not_fire` | `sample_data/acceptance/benign.jsonl` → zero detections ≥ 0.30 (FP guard) |
+| `test_true_positive_full_scenario` | `sample_data/acceptance/full_detection.jsonl` → SCEN-2026-001 proximity == 1.0 on HR_User_PC |
+| `test_partial_scenario_proximity` | `sample_data/acceptance/partial_detection.jsonl` → SCEN-2026-001 proximity == 0.6 (3/5 steps) |
+| `test_benign_does_not_fire` | `sample_data/acceptance/no_detection_benign.jsonl` → zero detections ≥ 0.30 (FP guard) |
 | `test_temporal_window_violation_is_partial_not_full` | Temporal violation → SCEN-2026-001 proximity == 0.8 (step 5 suppressed) |
 | `test_spatial_constraint_suppresses_detection` | DMZ-zone host → SCEN-2026-001 not in detections |
-| `test_demo_feed_has_multiple_ranked_detections` | demo.jsonl → SCEN-2026-001 at 1.0, SCEN-2026-009 at 0.75 |
+| `test_demo_feed_has_multiple_ranked_detections` | demo_multi_os.jsonl → SCEN-2026-001 at 1.0, SCEN-2026-009 at 0.75 |
 
 See [docs/CONTRIBUTING.md](CONTRIBUTING.md) for development workflow.
 

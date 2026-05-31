@@ -16,7 +16,7 @@ def test_cli_writes_markdown_file(tmp_path):
 
 def test_cli_with_logs_path_runs_without_error():
     """main() with --logs against the acceptance benign fixture must not raise."""
-    main(["--logs", "sample_data/acceptance/benign.jsonl"])
+    main(["--logs", "sample_data/acceptance/no_detection_benign.jsonl"])
 
 
 def test_cli_writes_json(tmp_path):

@@ -65,12 +65,12 @@ The files in `sample_data/` aren't one big demo — each is a **deliberately cra
 
 | File | What it's designed to show |
 |------|----------------------------|
-| `true_positive.jsonl` | a complete attack → scenario hits **100%** |
-| `partial.jsonl` | only the first 3 of 5 steps → **60%** |
-| `benign.jsonl` | normal office activity (Chrome, signed DLLs) → **no detection** (doesn't cry wolf) |
-| `temporal_violation.jsonl` | last step happens too late → chain **stops at 80%** (proves the time-window works) |
-| `spatial_violation.jsonl` | same attack on a wrong-zone machine → **suppressed** (proves the place-constraint works) |
-| `demo.jsonl` | a realistic mix (real attack + ransomware + benign noise) → what `make demo` shows |
+| `full_detection.jsonl` | a complete attack → scenario hits **100%** |
+| `partial_detection.jsonl` | only the first 3 of 5 steps → **60%** |
+| `no_detection_benign.jsonl` | normal office activity (Chrome, signed DLLs) → **no detection** (doesn't cry wolf) |
+| `no_detection_temporal_gap.jsonl` | last step happens too late → chain **stops at 80%** (proves the time-window works) |
+| `no_detection_wrong_zone.jsonl` | same attack on a wrong-zone machine → **suppressed** (proves the place-constraint works) |
+| `demo_multi_os.jsonl` | a realistic mix (real attack + ransomware + benign noise) → what `make demo` shows |
 | `enterprise_day.jsonl` | a realistic ~2k-event SOC day: 11 planted attacks buried in benign noise → what `make demo --logs sample_data/corpus/enterprise_day.jsonl` can show |
 
 So **scenarios are the questions** ("is *this* attack happening?") and **sample data stands in for your real logs**, which the questions get asked against. When you deploy for real, you keep the scenarios and swap the sample data for your actual SIEM/EDR feed.

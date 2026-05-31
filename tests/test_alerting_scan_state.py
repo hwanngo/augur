@@ -17,7 +17,7 @@ def _astate(tmp_path, monkeypatch):
     monkeypatch.setenv("AUGUR_DB", str(tmp_path / "a.db"))
     app = FastAPI()
     state = attach_auth(app)
-    return attach_alerting(app, state, scan_source_path="sample_data/acceptance/true_positive.jsonl")
+    return attach_alerting(app, state, scan_source_path="sample_data/acceptance/full_detection.jsonl")
 
 
 def test_scan_state_uses_configured_source(tmp_path, monkeypatch):

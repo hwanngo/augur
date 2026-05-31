@@ -17,6 +17,8 @@ from augur.api.momentum import corpus_time_span, build_time_grid, momentum_serie
 from augur.api.host_risk import compute_host_risk
 from augur.api.handover import build_handover
 from augur.api.triage_handover import build_triage_handover
+from augur.api.attack_path import build_attack_paths, HONESTY_NOTE as _ATTACK_PATH_NOTE
+from augur.enums import Zone
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
@@ -237,6 +239,28 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         events_by_alert = {a.id: store.list_events(a.id) for a in alerts}
         return build_triage_handover(alerts, events_by_alert,
                                      from_iso=frm.isoformat(), to_iso=t.isoformat())
+
+    @app.get("/api/attack_paths")
+    def attack_paths(min_proximity: float = 0.30,
+                     from_: str | None = Query(None, alias="from"),
+                     to: str | None = Query(None, alias="to"),
+                     entry_zone: str | None = Query(None),
+                     target: str | None = Query(None),
+                     _=Depends(require_role("viewer"))):
+        if entry_zone is not None and entry_zone not in {z.value for z in Zone}:
+            raise HTTPException(status_code=422, detail=f"unknown entry_zone: {entry_zone!r}")
+        if target is not None and topology.lookup(target) is None:
+            raise HTTPException(status_code=422, detail=f"unknown target host: {target!r}")
+        if from_ is None and to is None:
+            dets = all_detections                          # fast path
+            frm, t = _EPOCH_MIN, _FAR_FUTURE
+        else:
+            frm, t = _parse_bounds(from_, to)              # 422 on bad/inverted bounds
+            dets = _windowed_cached(frm.isoformat(), t.isoformat())
+        paths = build_attack_paths(list(dets), topology, scenarios,
+                                   min_proximity=min_proximity, entry_zone=entry_zone, target=target)
+        return {"paths": paths, "honesty_note": _ATTACK_PATH_NOTE,
+                "from": frm.isoformat(), "to": t.isoformat()}
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

@@ -374,6 +374,37 @@ thực). Cửa sổ mặc định là activity span của store (`AlertStore.act
 `now`; store rỗng trả về `window {from:null,to:null}` và các nhóm rỗng. Chỉ đọc và bổ sung; đường tính
 điểm của engine không bị đụng.
 
+#### `GET /api/attack_paths`
+
+**Đường kỹ thuật tới tài sản trọng yếu** — với mỗi tài sản CRITICAL, một tiến trình kỹ thuật hợp lý theo
+chuỗi kill-chain qua một *mô hình vùng được khai báo* (`ZONE_SPINES`); mỗi vùng là một **stop** ở trạng
+thái **observed** (engine thực sự đã phát hiện trong vùng đó) hoặc **hypothetical** (kỹ thuật trong thư
+viện áp dụng cho vùng đó nhưng chưa thấy). **Không phải tuyên bố về khả năng tiếp cận mạng hay khai thác** —
+topology không có liền kề host và mọi liên kết kịch bản đều same-host. Chỉ đọc, tất định.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Sàn; phát hiện dưới sàn không tính là stop "observed" |
+| `from` / `to` | `str \| null` | toàn dải | Cận ISO tuyệt đối cho cửa sổ phát hiện (không bao giờ `now`) |
+| `entry_zone` | `str \| null` | điểm vào spine | Vùng bắt đầu (một giá trị `Zone`); phải nằm trước trên spine của mục tiêu |
+| `target` | `str \| null` | tất cả CRITICAL | Một hostname mục tiêu thay vì mọi tài sản CRITICAL |
+
+**Vai trò yêu cầu:** `viewer`. **Lỗi:** `422` khi `entry_zone`/`target` không hợp lệ hoặc cận sai/đảo.
+
+**Phản hồi `200`:** `{ "paths": [AttackPath], "honesty_note": str, "from": iso, "to": iso }` — mỗi
+`AttackPath` = `{ entry:{zone}, target:{hostname,zone,criticality}, realized_pct, mean_observed_proximity,
+observed_stop_count, total_stop_count, max_severity, stops:[{zone, scenario_id, scenario_name, tactic,
+severity, status, observed_proximity, matched_steps, total_steps, host}], honesty_note }`.
+
+Một đường là lát cắt liên tục của một bước đi `ZONE_SPINES` từ vùng vào tới vùng của mục tiêu; mỗi vùng là
+một **stop** được phủ bởi kịch bản áp dụng tốt nhất (observed ưu tiên hơn hypothetical). `realized_pct =
+round(Σ matched_steps / Σ total_steps, 4)` trên các stop — "log đã cho thấy bao nhiêu phần của cả chuỗi".
+Một đường cho mỗi (điểm vào, mục tiêu CRITICAL), giới hạn 50, sắp xếp theo `(-realized_pct, -severity,
+entry_zone, target_zone, target_hostname)`. Cửa sổ mặc định suy ra từ corpus, không bao giờ `now`. Chỉ đọc
+và bổ sung; đường tính điểm của engine không bị đụng.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

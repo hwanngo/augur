@@ -371,6 +371,51 @@ default window is the alert-store activity span (`AlertStore.activity_span()`) �
 `now`; an empty store yields `window {from:null,to:null}` and empty buckets. Read-only and additive; the
 engine scoring path is untouched.
 
+#### `GET /api/attack_paths`
+
+**Crown-Jewel Technique Paths** — for each CRITICAL asset, a plausible kill-chain technique progression
+across a *declared zone model* (`ZONE_SPINES`), each zone a **stop** that is **observed** (a real engine
+detection fired in that zone) or **hypothetical** (a library technique applicable to that zone, not yet
+seen). **Not a network-reachability or exploitability claim** — the topology carries no host adjacency and
+every scenario link is same-host. Read-only, deterministic.
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Floor; a detection below it is not counted as an "observed" stop |
+| `from` / `to` | `str \| null` | full span | Absolute ISO bounds for the detection window (never `now`) |
+| `entry_zone` | `str \| null` | spine entry | Start zone (a `Zone` value); must be earlier on the target's spine |
+| `target` | `str \| null` | all CRITICAL | A single target hostname instead of every CRITICAL asset |
+
+**Role required:** `viewer`. **Errors:** `422` on unknown `entry_zone`/`target` or unparseable/inverted bounds.
+
+**Response `200`:**
+
+```json
+{
+  "paths": [{
+    "entry": { "zone": "DMZ" },
+    "target": { "hostname": "DC01", "zone": "Active_Directory", "criticality": "CRITICAL" },
+    "realized_pct": 0.1538, "mean_observed_proximity": 0.165,
+    "observed_stop_count": 1, "total_stop_count": 4, "max_severity": "HIGH",
+    "stops": [{ "zone": "DMZ", "scenario_id": "...", "scenario_name": "...", "tactic": "TA0001",
+                "severity": "HIGH", "status": "observed", "observed_proximity": 0.66,
+                "matched_steps": 2, "total_steps": 3, "host": "WEB01" }],
+    "honesty_note": "Plausible technique progression over the scenario library + zone model — not a network-reachability or exploitability claim. …"
+  }],
+  "honesty_note": "…",
+  "from": "<iso>", "to": "<iso>"
+}
+```
+
+A path is the contiguous slice of a declared `ZONE_SPINES` walk from an entry zone to the target's zone;
+each zone is a **stop** covered by the best applicable scenario (observed beats hypothetical). `realized_pct
+= round(Σ matched_steps / Σ total_steps, 4)` over the stops — "how much of the whole chain the logs already
+show". One path per (entry, CRITICAL target), capped at 50, ordered by `(-realized_pct, -severity,
+entry_zone, target_zone, target_hostname)`. The default window derives from the corpus, never `now`.
+Read-only and additive; the engine scoring path is untouched.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

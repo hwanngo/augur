@@ -274,6 +274,66 @@ cửa sổ thực; không lưu trữ gì. Seam `alerting/scan.py::record_proximi
 của alerting (`alerting/monitor.py`) là đường tích lũy sản xuất được ghi nhận** cho một bản dựng
 `proximity_samples` lưu trữ trong tương lai.
 
+#### `GET /api/handover`
+
+**Khác biệt bàn giao ca trực**: *"có gì thay đổi trên bảng kể từ ca trước?"* Nó chạy lại engine theo cửa
+sổ (chỉ đọc) tại hai mốc ca trực (`to=from` so với `to=to`) và so sánh hai trạng thái bảng **thực** — đây
+là trường hợp `N=2` của cơ chế momentum. Không bịa, không lưu trữ; cả hai trạng thái đều là trạng thái
+thật của cùng một corpus tại hai mốc thời gian thật.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Sàn proximity (áp cho cả hai cửa sổ; một kịch bản trong phạm vi nếu vượt sàn ở *một trong hai* cửa sổ) |
+| `from` | `str \| null` | **trung điểm** corpus | Mốc bắt đầu ca (ISO 8601). Mặc định `_corpus_min_ts + (_corpus_max_ts − _corpus_min_ts)/2` |
+| `to` | `str \| null` | **max** corpus | Mốc kết thúc ca (ISO 8601). Mặc định `_corpus_max_ts` |
+
+**Vai trò yêu cầu:** `viewer`
+
+**Phản hồi lỗi:**
+- `422 Unprocessable Entity` — dấu thời gian ISO không phân tích được, hoặc cận bị đảo (`from` > `to`)
+
+**Phản hồi `200`:**
+
+```json
+{
+  "window": { "from": "<iso>", "to": "<iso>" },
+  "meta": { "min_proximity": 0.30, "basis": "corpus-windowed", "deterministic": true },
+  "detections": {
+    "new":       [{ "scenario_id": "...", "name": "...", "severity": "HIGH",
+                    "proximity_prior": null, "proximity_current": 0.9, "proximity_delta": 0.9,
+                    "band_prior": null, "band_current": "HIGH", "band_changed": true,
+                    "affected_hosts": ["..."] }],
+    "escalated": [], "decayed": [], "gone": [], "unchanged_count": 0
+  },
+  "host_risk": { "entered": [], "left": [], "escalated": [], "deescalated": [] },
+  "summary": { "counts": { "new": 1, "escalated": 0, "decayed": 0, "gone": 0, "unchanged": 0,
+                           "hosts_entered": 0, "hosts_left": 0,
+                           "hosts_escalated": 0, "hosts_deescalated": 0 } }
+}
+```
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `detections.new` | `list` | Có trên bảng hiện tại, vắng ở bảng trước (`proximity_prior == null`) |
+| `detections.escalated` / `decayed` | `list` | Có ở cả hai; proximity (hoặc band) tăng / giảm. Mỗi mục mang `proximity_prior→current` + `proximity_delta` |
+| `detections.gone` | `list` | Có ở bảng trước, nay không còn khớp nữa (`proximity_current == null`) |
+| `detections.unchanged_count` | `int` | Có ở cả hai với proximity y hệt (không liệt kê) |
+| `host_risk.entered` / `left` | `list` | Máy vừa vào / rời bảng rủi ro (`band != CLEAR`) giữa hai cửa sổ |
+| `host_risk.escalated` / `deescalated` | `list` | Ở trên bảng cả hai; điểm rủi ro tăng / giảm |
+| `summary.counts` | `object` | Số đếm từng nhóm cho dòng tóm tắt bàn giao |
+
+**Ngữ nghĩa.** Như momentum, hai lượt chạy engine **tích lũy từ `_EPOCH_MIN`** (so khớp tiền tố cần toàn
+bộ lịch sử trước mốc); các cận `from`/`to` là **mốc ca trực**, không phải sàn cửa sổ. Cả hai lượt dùng
+chung LRU `_windowed_cached`. Một kịch bản suy giảm *xuống dưới* sàn vẫn là `decayed` (vẫn khớp, yếu hơn);
+`gone` nghĩa là không còn khớp nữa. **v1 chỉ là khác biệt bảng** — bàn giao phân loại (giao việc / xử lý
+trong ca) hoãn sang v1.1 với cửa sổ wall-clock riêng; khóa `triage` được dành sẵn (vắng ở v1).
+
+**Tính tất định.** Chỉ dùng cận tuyệt đối, suy ra từ `corpus_time_span` cache lúc khởi động, **không bao
+giờ dùng `now`**. Cùng nguồn + cùng `from`/`to`/`min_proximity` → khác biệt giống hệt từng byte. Chỉ đọc
+và bổ sung — đường tính điểm/so khớp không bị đụng. Nguồn rỗng trả về khác biệt rỗng hợp lệ.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

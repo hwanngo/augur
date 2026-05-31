@@ -270,6 +270,67 @@ nothing is persisted. The `alerting/scan.py::record_proximity` seam stays a **no
 **monitor (`alerting/monitor.py`) is the documented production accrual path** for a future persisted
 `proximity_samples` build.
 
+#### `GET /api/handover`
+
+The **shift-handover board diff**: *"what changed on the board since the last shift?"* It re-runs the
+read-only windowed engine at two shift boundaries (`to=from` vs `to=to`) and diffs the two **real** board
+states — the `N=2` case of the momentum mechanism. Nothing is fabricated or persisted; both states are
+genuine states of the same corpus at two real timestamps.
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Proximity floor (applied to both windows; a scenario in scope clears it in *either* window) |
+| `from` | `str \| null` | corpus **midpoint** | Shift-start boundary (ISO 8601). Default `_corpus_min_ts + (_corpus_max_ts − _corpus_min_ts)/2` |
+| `to` | `str \| null` | corpus **max** | Shift-end boundary (ISO 8601). Default `_corpus_max_ts` |
+
+**Role required:** `viewer`
+
+**Error responses:**
+- `422 Unprocessable Entity` — an unparseable ISO timestamp, or inverted bounds (`from` > `to`)
+
+**Response `200`:**
+
+```json
+{
+  "window": { "from": "<iso>", "to": "<iso>" },
+  "meta": { "min_proximity": 0.30, "basis": "corpus-windowed", "deterministic": true },
+  "detections": {
+    "new":       [{ "scenario_id": "...", "name": "...", "severity": "HIGH",
+                    "proximity_prior": null, "proximity_current": 0.9, "proximity_delta": 0.9,
+                    "band_prior": null, "band_current": "HIGH", "band_changed": true,
+                    "affected_hosts": ["..."] }],
+    "escalated": [], "decayed": [], "gone": [], "unchanged_count": 0
+  },
+  "host_risk": { "entered": [], "left": [], "escalated": [], "deescalated": [] },
+  "summary": { "counts": { "new": 1, "escalated": 0, "decayed": 0, "gone": 0, "unchanged": 0,
+                           "hosts_entered": 0, "hosts_left": 0,
+                           "hosts_escalated": 0, "hosts_deescalated": 0 } }
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `detections.new` | `list` | In the current board, absent in the prior (`proximity_prior == null`) |
+| `detections.escalated` / `decayed` | `list` | In both; proximity (or band) rose / fell. Each carries `proximity_prior→current` + `proximity_delta` |
+| `detections.gone` | `list` | In the prior board, no longer matching at all (`proximity_current == null`) |
+| `detections.unchanged_count` | `int` | In both with identical proximity (not listed) |
+| `host_risk.entered` / `left` | `list` | Hosts that crossed onto / off the risk board (`band != CLEAR`) between the two windows |
+| `host_risk.escalated` / `deescalated` | `list` | On the board in both; risk score rose / fell |
+| `summary.counts` | `object` | Per-bucket counts for the at-a-glance handover line |
+
+**Semantics.** Like momentum, the two engine passes are **cumulative from `_EPOCH_MIN`** (prefix matching
+needs the full pre-boundary history); the `from`/`to` bounds are the **shift edges**, not window floors.
+Both passes hit the shared `_windowed_cached` LRU. A scenario that decays *below* the floor stays
+`decayed` (still matching, weaker); `gone` means it no longer matches at all. **v1 is board-diff only** —
+triage handover (assignments / resolutions during the shift) is deferred to v1.1 with its own wall-clock
+window; the `triage` response key is reserved (absent in v1).
+
+**Determinism.** Absolute bounds only, derived from the startup-cached `corpus_time_span`, **never
+`now`**. Same feed + same `from`/`to`/`min_proximity` → byte-identical diff. Read-only and additive — the
+scoring/matcher path is untouched. An empty feed returns a well-formed all-empty diff.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

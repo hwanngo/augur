@@ -46,7 +46,9 @@
       "zone": "Vùng",
       "allSeverities": "Tất cả mức độ",
       "allZones": "Tất cả vùng"
-    }
+    },
+    "nextStep": "🎯 Tiếp theo: {{name}}",
+    "lookFor": "tìm {{criteria}}"
   },
   "users": {
     "title": "Quản lý người dùng",

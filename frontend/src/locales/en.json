@@ -46,7 +46,9 @@
       "zone": "Zone",
       "allSeverities": "All severities",
       "allZones": "All zones"
-    }
+    },
+    "nextStep": "🎯 Next: {{name}}",
+    "lookFor": "look for {{criteria}}"
   },
   "users": {
     "title": "User Management",

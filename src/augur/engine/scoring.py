@@ -30,7 +30,12 @@ def build_detection(scenario: Scenario, matched_len: int, chain: list[Candidate]
             "host": cand.host.hostname if cand.host else None,
             "timestamp": cand.timestamp.isoformat() if cand.timestamp else None,
         })
-    missing_steps = [{"step_id": s.step_id, "name": s.name} for s in steps[matched_len:]]
+    missing_steps = [{
+        "step_id": s.step_id,
+        "name": s.name,
+        "matching_criteria": s.matching_criteria,
+        "temporal": s.temporal_link.model_dump() if s.temporal_link is not None else None,
+    } for s in steps[matched_len:]]
     hosts = sorted({c.host.hostname for c in chain if c.host})
     zones = sorted({c.host.zone.value for c in chain if c.host})
     queries = [{"engine": q.engine, "query": q.query, "query_path": q.query_path}

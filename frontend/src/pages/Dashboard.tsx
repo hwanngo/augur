@@ -12,6 +12,7 @@ import SavedFilters from '../components/SavedFilters';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { dedupKey } from '../lib/dedup';
+import { formatCriteria, formatTemporal, type Temporal } from '../lib/nextStep';
 
 const PAGE_SIZE = 8;
 
@@ -32,6 +33,8 @@ interface MatchedStep {
 interface MissingStep {
   step_id: number;
   name: string;
+  matching_criteria?: Record<string, unknown>;
+  temporal?: Temporal | null;
 }
 interface HuntingQuery {
   engine: string;
@@ -206,14 +209,26 @@ function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenCase: (d: Detect
                 </span>
               </li>
             ))}
-            {d.missing_steps.map((s) => (
-              <li key={s.step_id} className="flex items-start gap-2" style={{ color: 'var(--muted)' }}>
-                <Circle size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
-                <span>
-                  <span className="font-medium tabular-nums">{s.step_id}.</span> {s.name}
-                </span>
-              </li>
-            ))}
+            {d.missing_steps.map((s) => {
+              const criteria = formatCriteria(s.matching_criteria);
+              const temporal = formatTemporal(s.temporal);
+              const hasGuidance = criteria !== '' || temporal !== null;
+              return (
+                <li key={s.step_id} className="flex items-start gap-2" style={{ color: 'var(--muted)' }}>
+                  <Circle size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
+                  <span>
+                    <span className="font-medium tabular-nums">{s.step_id}.</span> {s.name}
+                    {hasGuidance && (
+                      <span className="block mt-0.5" style={{ color: 'var(--muted)' }}>
+                        {t('dashboard.nextStep', { name: s.name })}
+                        {criteria !== '' && <> — {t('dashboard.lookFor', { criteria })}</>}
+                        {temporal !== null && <>; {temporal}</>}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
 
           {/* Hunting queries */}

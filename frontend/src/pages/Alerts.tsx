@@ -13,12 +13,16 @@ import ShortcutsHelp from '../components/ShortcutsHelp';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
+import { formatCriteria, formatTemporal, type Temporal } from '../lib/nextStep';
 
 const WORKFLOW_STATUSES: WorkflowStatus[] = ['open', 'acknowledged', 'in_progress', 'resolved', 'closed'];
 const TERMINAL_STATUSES = new Set<WorkflowStatus>(['resolved', 'closed']);
 
 export type WorkflowStatus = 'open' | 'acknowledged' | 'in_progress' | 'resolved' | 'closed';
-export interface AlertStep { step_id?: number; name?: string; host?: string | null; timestamp?: string | null }
+export interface AlertStep {
+  step_id?: number; name?: string; host?: string | null; timestamp?: string | null;
+  matching_criteria?: Record<string, unknown>; temporal?: Temporal | null;
+}
 export interface AlertQuery { engine: string; query: string; query_path?: string | null }
 export interface Alert {
   id: string; scenario_id: string; scenario_name: string; severity: string; affected_hosts: string[];
@@ -622,8 +626,24 @@ function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAc
           </Section>
           {d.missing_steps.length > 0 && (
             <Section title={t('alerts.detail.missing')}>
-              <ul className="text-xs space-y-0.5" style={{ color: 'var(--muted)' }}>
-                {d.missing_steps.map((s, i) => <li key={i}>{s.step_id}. {s.name}</li>)}
+              <ul className="text-xs space-y-1" style={{ color: 'var(--muted)' }}>
+                {d.missing_steps.map((s, i) => {
+                  const criteria = formatCriteria(s.matching_criteria);
+                  const temporal = formatTemporal(s.temporal);
+                  const hasGuidance = criteria !== '' || temporal !== null;
+                  return (
+                    <li key={i}>
+                      {s.step_id}. {s.name}
+                      {hasGuidance && (
+                        <span className="block mt-0.5">
+                          {t('dashboard.nextStep', { name: s.name })}
+                          {criteria !== '' && <> — {t('dashboard.lookFor', { criteria })}</>}
+                          {temporal !== null && <>; {temporal}</>}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </Section>
           )}

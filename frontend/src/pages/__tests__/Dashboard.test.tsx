@@ -34,7 +34,12 @@ const DETECTIONS: Detection[] = [
     severity: 'MEDIUM',
     proximity: 0.5,
     matched_steps: [{ step_id: 1, name: 'Email received', host: 'MBX01', timestamp: null }],
-    missing_steps: [{ step_id: 2, name: 'Attachment opened' }],
+    missing_steps: [{
+      step_id: 2,
+      name: 'Attachment opened',
+      matching_criteria: { Node_Type: 'Process', ProcessName: { in: ['winword.exe'] } },
+      temporal: { previous_step: 1, link_scope: 'same_host', min_time_delta_seconds: 0, max_time_delta_seconds: 90 },
+    }],
     affected_hosts: ['MBX01'],
     affected_zones: ['dmz'],
     hunting_queries: [{ engine: 'Sigma', query: 'title: Phishing' }],
@@ -343,6 +348,23 @@ describe('Dashboard', () => {
     expect((screen.getByRole('combobox', { name: /severity/i }) as HTMLSelectElement).value).toBe('CRITICAL');
     expect((screen.getByRole('combobox', { name: /zone/i }) as HTMLSelectElement).value).toBe('corp');
     expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('0.5');
+  });
+
+  it('renders F1 next-step guidance for a partial detection missing step', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+
+    // Expand every card's steps; the Phishing card (S002) carries an enriched missing step.
+    screen.getAllByRole('button', { name: /steps/i }).forEach((b) => fireEvent.click(b));
+
+    await waitFor(() => {
+      // "Next: <name>" guidance line
+      expect(screen.getByText(/Next: Attachment opened/i)).toBeInTheDocument();
+      // formatted criteria + temporal phrase
+      expect(screen.getByText(/ProcessName in \[winword\.exe\]/)).toBeInTheDocument();
+      expect(screen.getByText(/within ≤90s of the prior step, same host/i)).toBeInTheDocument();
+    });
   });
 
   it('each DetectionCard has a View case button that navigates to /alerts?dedup_key=', async () => {

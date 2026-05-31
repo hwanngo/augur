@@ -193,6 +193,37 @@ describe('Alerts page', () => {
     });
   });
 
+  it('renders F1 next-step guidance for an enriched missing step in the drawer', async () => {
+    const partial: Alert = {
+      ...ALERTS[0],
+      proximity: 0.5,
+      detection: {
+        matched_steps: [{ step_id: 1, name: 'DLL Inject', host: 'HR_User_PC' }],
+        missing_steps: [{
+          step_id: 2,
+          name: 'LSASS access',
+          matching_criteria: { Node_Type: 'Process', ProcessName: { in: ['rundll32.exe'] } },
+          temporal: { previous_step: 1, link_scope: 'same_host', min_time_delta_seconds: 0, max_time_delta_seconds: 120 },
+        }],
+        hunting_queries: [{ engine: 'KQL', query: 'DeviceEvents | take 1' }],
+        affected_zones: ['User_Endpoint'],
+      },
+    };
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json([partial])),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...partial, events: [] })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText(/Next: LSASS access/i)).toBeInTheDocument();
+      expect(screen.getByText(/ProcessName in \[rundll32\.exe\]/)).toBeInTheDocument();
+      expect(screen.getByText(/within ≤120s of the prior step, same host/i)).toBeInTheDocument();
+    });
+  });
+
   it('analyst can self-assign via Assign to me', async () => {
     let body: { assignee?: string } | null = null;
     server.use(

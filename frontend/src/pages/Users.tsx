@@ -139,7 +139,7 @@ function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className="w-full px-3 py-2 text-sm rounded-lg border transition-colors focus:outline-none"
+      className="w-full px-3 py-2 text-sm rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
       style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
     />
   );

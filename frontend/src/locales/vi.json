@@ -261,7 +261,7 @@
     "newAlerts_one": "{{count}} cảnh báo mới",
     "newAlerts_other": "{{count}} cảnh báo mới",
     "filters": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "all": "Tất cả", "allSeverities": "Mọi mức độ" },
-    "table": { "severity": "Mức độ", "scenario": "Kịch bản", "band": "Hạng", "proximity": "Độ khớp", "hosts": "Máy bị ảnh hưởng", "state": "Trạng thái", "lastSeen": "Lần cuối", "count": "Số lần" },
+    "table": { "severity": "Mức độ", "scenario": "Kịch bản", "band": "Hạng", "proximity": "Độ khớp", "hosts": "Máy bị ảnh hưởng", "state": "Trạng thái", "lastSeen": "Lần cuối", "count": "Số lần", "actions": "Hành động" },
     "status": { "open": "Đang mở", "acknowledged": "Đã xác nhận", "resolved": "Đã đóng" },
     "detailTitle": "Cảnh báo — {{id}}",
     "detail": { "matched": "Bước đã khớp", "missing": "Bước còn thiếu", "queries": "Truy vấn săn lùng", "hosts": "Máy bị ảnh hưởng", "zones": "Vùng", "firstSeen": "Lần đầu", "lastSeen": "Lần cuối", "count": "Số lần xuất hiện", "history": "Lịch sử trạng thái", "noQueries": "Không có truy vấn." },

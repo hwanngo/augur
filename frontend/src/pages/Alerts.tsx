@@ -129,6 +129,7 @@ export default function AlertsPage() {
           ))}
         </div>
         <select value={severity} onChange={(e) => setSeverity(e.target.value)}
+          aria-label={t('alerts.table.severity')}
           className="px-3 py-1.5 text-xs rounded-lg border appearance-none"
           style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
           <option value="">{t('alerts.filters.allSeverities')}</option>
@@ -147,9 +148,9 @@ export default function AlertsPage() {
             <thead style={{ background: 'var(--panel)' }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['severity', 'scenario', 'band', 'proximity', 'hosts', 'state', 'lastSeen', 'count'].map((c) => (
-                  <th key={c} className="px-3 py-2.5 text-left text-xs font-medium" style={{ color: 'var(--muted)' }}>{t(`alerts.table.${c}`)}</th>
+                  <th key={c} scope="col" className="px-3 py-2.5 text-left text-xs font-medium" style={{ color: 'var(--muted)' }}>{t(`alerts.table.${c}`)}</th>
                 ))}
-                <th className="px-3 py-2.5" />
+                <th scope="col" className="px-3 py-2.5"><span className="sr-only">{t('alerts.table.actions')}</span></th>
               </tr>
             </thead>
             <tbody>

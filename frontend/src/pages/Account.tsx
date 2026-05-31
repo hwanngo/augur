@@ -77,7 +77,7 @@ function PasswordInput({
         placeholder={placeholder}
         disabled={disabled}
         autoComplete="new-password"
-        className="w-full px-3 py-2 text-sm rounded-lg border pr-9 transition-colors focus:outline-none"
+        className="w-full px-3 py-2 text-sm rounded-lg border pr-9 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
         style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
       />
       <button

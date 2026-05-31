@@ -261,7 +261,7 @@
     "newAlerts_one": "{{count}} new alert",
     "newAlerts_other": "{{count}} new alerts",
     "filters": { "open": "Open", "acknowledged": "Acknowledged", "all": "All", "allSeverities": "All severities" },
-    "table": { "severity": "Severity", "scenario": "Scenario", "band": "Band", "proximity": "Proximity", "hosts": "Affected hosts", "state": "State", "lastSeen": "Last seen", "count": "Count" },
+    "table": { "severity": "Severity", "scenario": "Scenario", "band": "Band", "proximity": "Proximity", "hosts": "Affected hosts", "state": "State", "lastSeen": "Last seen", "count": "Count", "actions": "Actions" },
     "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved" },
     "detailTitle": "Alert — {{id}}",
     "detail": { "matched": "Matched steps", "missing": "Missing steps", "queries": "Hunting queries", "hosts": "Affected hosts", "zones": "Zones", "firstSeen": "First seen", "lastSeen": "Last seen", "count": "Times seen", "history": "State history", "noQueries": "No hunting queries." },

@@ -36,11 +36,15 @@ frontend/node_modules: frontend/package.json frontend/pnpm-lock.yaml
 
 ##@ Develop
 .PHONY: dev
-dev: ## Run API (:8000) + Vite dev server (:5173) together — hot-reload UI, Ctrl-C stops both
-	$(MAKE) -j2 demo ui-dev
+dev: ## Hot-reload dev: API (:8000, auto-reload) + Vite (:5173, HMR) — open http://localhost:5173, Ctrl-C stops both
+	$(MAKE) -j2 dev-api ui-dev
+
+.PHONY: dev-api
+dev-api: ## Start only the API with auto-reload on src/augur/*.py changes (:8000)
+	$(PYTHON) -m augur.demo --logs $(CORPUS) --port $(PORT) --reload
 
 .PHONY: ui-dev
-ui-dev: frontend/node_modules ## Start only the Vite dev server (proxies /api → :8000)
+ui-dev: frontend/node_modules ## Start only the Vite dev server (:5173, HMR; proxies /api → :8000)
 	cd frontend && pnpm dev
 
 .PHONY: test

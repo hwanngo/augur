@@ -29,14 +29,26 @@ def main(argv=None):
     parser.add_argument("--min-proximity", type=float, default=0.30)
     parser.add_argument("--no-serve", action="store_true", help="print detections and exit (CI)")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--reload", action="store_true",
+                        help="auto-reload the API when src/augur/*.py changes (dev)")
     args = parser.parse_args(argv)
 
     run_headless(args.logs, args.min_proximity)
     if args.no_serve:
         return
     import uvicorn
-    from augur.api.app import create_app
     print(f"Serving dashboard at http://127.0.0.1:{args.port}  (Ctrl-C to stop)")
+    if args.reload:
+        # Reload needs an import string + factory (uvicorn re-imports the app on change). The
+        # factory create_app() takes no args, so pass the corpus through AUGUR_LOGS (single path).
+        import os
+        os.environ["AUGUR_LOGS"] = args.logs[0]
+        if len(args.logs) > 1:
+            print(f"[--reload] watching only {args.logs[0]} (AUGUR_LOGS takes a single path)")
+        uvicorn.run("augur.api.app:create_app", factory=True, reload=True,
+                    reload_dirs=["src/augur"], host="127.0.0.1", port=args.port)
+        return
+    from augur.api.app import create_app
     uvicorn.run(create_app(log_paths=args.logs), host="127.0.0.1", port=args.port)
 
 

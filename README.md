@@ -79,15 +79,18 @@ make demo
 it looks like a live feed. It bootstraps an `admin` / `dev-password-123` login on a fresh DB — override
 with `make demo AUGUR_ADMIN_PASSWORD=…` (password ≥ 12 chars, must not contain the username).
 
-**2 · Frontend hot-reload** (for working on the UI) — one command runs both the API (`:8000`) and the
-Vite dev server (`:5173`); no `make ui-build` needed in this mode:
+**2 · Full hot-reload** (for development) — one command runs both the API (`:8000`, **auto-reloads** on
+`src/augur/*.py` changes) and the Vite dev server (`:5173`, **HMR** on UI changes); no `make ui-build`
+needed in this mode:
 
 ```bash
 make dev
-# → http://localhost:5173   (live reload; Ctrl-C stops both)
+# → http://localhost:5173   (edit Python → API restarts; edit UI → instant HMR; Ctrl-C stops both)
 ```
 
-Prefer two terminals? Run `make demo` (API) and `make ui-dev` (Vite) separately — same result.
+Prefer two terminals? Run `make dev-api` (auto-reloading API) and `make ui-dev` (Vite) separately — same
+result. Note: `make demo` (showcase mode) serves a **static build** with **no** reload — use `make dev`
+for development.
 
 **3 · Full container stack — FastAPI + Neo4j:**
 

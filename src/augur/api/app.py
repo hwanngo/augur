@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
+from augur.api.momentum import corpus_time_span, build_time_grid, momentum_series
 from augur.api.host_risk import compute_host_risk
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
@@ -94,13 +95,16 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
 
     # Per-window detections: the static feed makes a process-lifetime cache always valid.
     # Keyed on (frm_iso, to_iso) absolute ISO strings; topology/scenarios/log_paths via closure.
-    @lru_cache(maxsize=16)
+    @lru_cache(maxsize=32)   # 16 -> 32: momentum's <=12 bounds + detection windows w/o thrash
     def _windowed_cached(frm_iso: str, to_iso: str) -> tuple:
         dets = windowed_detections(
             log_paths, topology, scenarios,
             frm=datetime.fromisoformat(frm_iso), to=datetime.fromisoformat(to_iso),
         )
         return tuple(dets)
+
+    # Momentum: event-time span computed ONCE at startup (never re-read per request) and closed over.
+    _corpus_min_ts, _corpus_max_ts = corpus_time_span(log_paths)
 
     app = FastAPI(title="Augur", lifespan=_lifespan)
 
@@ -133,6 +137,32 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             dets = _windowed_cached(frm.isoformat(), t.isoformat())
         filtered = [d for d in dets if d["proximity"] >= min_proximity]
         return {"hosts": compute_host_risk(filtered, topology)}
+
+    @app.get("/api/momentum")
+    def momentum(min_proximity: float = 0.30,
+                 steps: int = 6,
+                 from_: str | None = Query(None, alias="from"),
+                 to: str | None = Query(None, alias="to"),
+                 _=Depends(require_role("viewer"))):
+        frm, t = _parse_bounds(from_, to)                  # 422 on bad/inverted bounds
+        steps = max(3, min(12, steps))                     # clamp 3..12
+        # Empty feed -> no series (span is None).
+        if _corpus_min_ts is None or _corpus_max_ts is None:
+            return {"from": frm.isoformat(), "to": t.isoformat(), "bounds": [], "series": []}
+        # [AUDIT #3] from/to clamp only the GRID SPAN; the window lower bound stays _EPOCH_MIN.
+        span_lo = max(_corpus_min_ts, frm)
+        span_hi = min(_corpus_max_ts, t)
+        if span_lo > span_hi:                              # clamp wiped the span out
+            return {"from": frm.isoformat(), "to": t.isoformat(), "bounds": [], "series": []}
+        bounds = build_time_grid(span_lo, span_hi, steps=steps)
+        # Scenario set = full-window result at the top bound with proximity >= min_proximity.
+        top = _windowed_cached(_EPOCH_MIN.isoformat(), bounds[-1].isoformat())
+        scenario_ids = [d["scenario_id"] for d in top if d["proximity"] >= min_proximity]
+        # Cumulative windows: every lower bound is _EPOCH_MIN; N passes total (LRU-cached, shared w/ detections).
+        windowed_at = lambda iso: _windowed_cached(_EPOCH_MIN.isoformat(), iso)
+        series = momentum_series(windowed_at, bounds, scenario_ids, steps=steps)
+        return {"from": frm.isoformat(), "to": t.isoformat(),
+                "bounds": [b.isoformat() for b in bounds], "series": series}
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

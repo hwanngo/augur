@@ -162,3 +162,23 @@ def test_stall_computed_once_per_window_cache_hit(partial_client, monkeypatch):
     assert first > 0                                 # diagnosis ran on the first windowed call
     _get(partial_client, p)                          # identical bounds → cache hit
     assert calls["n"] == first                       # not recomputed on the 2nd call
+
+
+def test_windowed_cache_maxsize_is_32():
+    """Momentum adds up to 12 bound-windows; the LRU must hold them + detection windows w/o thrash."""
+    import inspect
+    import augur.api.app as app_mod
+    src = inspect.getsource(app_mod.create_app)
+    assert "lru_cache(maxsize=32)" in src
+
+
+def test_detections_unchanged_after_cache_bump(client):
+    """The maxsize bump is transparent: /api/detections returns the same ranked ids as before."""
+    _login(client)
+    ids = [d["scenario_id"] for d in _get(client, {"min_proximity": 0.0}).json()]
+    assert "SCEN-WIN-001" in ids
+    # full-span window still equals the no-bounds precompute (order preserved).
+    windowed = [d["scenario_id"] for d in _get(
+        client, {"from": "1970-01-01T00:00:00+00:00",
+                 "to": "9999-12-31T00:00:00+00:00", "min_proximity": 0.0}).json()]
+    assert ids == windowed

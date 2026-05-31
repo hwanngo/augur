@@ -5,6 +5,10 @@ export interface AlertSummary {
   open_count: number;
   acknowledged_count?: number;
   resolved_count?: number;
+  in_progress_count?: number;
+  closed_count?: number;
+  unassigned_count?: number;
+  by_status?: Record<string, number>;
   max_alert_id: number;
   latest_created_at?: string;
 }

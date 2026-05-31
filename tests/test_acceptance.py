@@ -4,6 +4,7 @@ from augur.pipeline import build_backend, default_topology, default_scenarios
 
 SCN = default_scenarios()
 TOPO = default_topology()
+ANCHOR = "SCEN-WIN-001"  # Windows LSASS chain, fires 1.0 on HR_User_PC (User_Endpoint)
 
 
 def _detections(path, min_proximity=0.30):
@@ -13,14 +14,14 @@ def _detections(path, min_proximity=0.30):
 
 def test_true_positive_full_scenario():
     dets = _detections("sample_data/acceptance/true_positive.jsonl")
-    assert "SCEN-2026-001" in dets
-    assert dets["SCEN-2026-001"].proximity == 1.0
-    assert dets["SCEN-2026-001"].affected_hosts == ["HR_User_PC"]
+    assert ANCHOR in dets
+    assert dets[ANCHOR].proximity == 1.0
+    assert dets[ANCHOR].affected_hosts == ["HR_User_PC"]
 
 
 def test_partial_scenario_proximity():
     dets = _detections("sample_data/acceptance/partial.jsonl")
-    assert dets["SCEN-2026-001"].proximity == 0.6
+    assert dets[ANCHOR].proximity == 0.6667
 
 
 def test_benign_does_not_fire():
@@ -30,15 +31,15 @@ def test_benign_does_not_fire():
 
 def test_temporal_window_violation_is_partial_not_full():
     dets = _detections("sample_data/acceptance/temporal_violation.jsonl")
-    assert dets["SCEN-2026-001"].proximity == 0.8  # step 5 suppressed by window
+    assert dets[ANCHOR].proximity == 0.6667  # a step suppressed by the window
 
 
 def test_spatial_constraint_suppresses_detection():
     dets = _detections("sample_data/acceptance/spatial_violation.jsonl")
-    assert "SCEN-2026-001" not in dets  # DMZ host cannot anchor
+    assert ANCHOR not in dets  # out-of-zone host cannot anchor
 
 
 def test_demo_feed_has_multiple_ranked_detections():
     dets = _detections("sample_data/acceptance/demo.jsonl")
-    assert dets["SCEN-2026-001"].proximity == 1.0
-    assert dets["SCEN-2026-009"].proximity == 0.75
+    assert dets[ANCHOR].proximity == 1.0
+    assert dets["SCEN-LNX-001"].proximity == 1.0

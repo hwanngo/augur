@@ -1,14 +1,16 @@
 """The big 'enterprise day' corpus must surface every planted attack at 100%,
 ranked above the partial/benign noise. Guards against regressions in realistic,
-high-volume conditions (sample_data/corpus/enterprise_day.jsonl ~ 2k events)."""
+high-volume conditions (sample_data/corpus/enterprise_day.jsonl)."""
+import json
+from pathlib import Path
 from augur.pipeline import build_backend, default_topology, default_scenarios
 from augur.engine.runner import run_engine
 
 CORPUS = "sample_data/corpus/enterprise_day.jsonl"
+MANIFEST = "sample_data/corpus/manifest.json"
 PLANTED = {
-    "SCEN-2026-001", "SCEN-2026-100", "SCEN-2026-120", "SCEN-2026-200", "SCEN-2026-140",
-    "SCEN-2026-160", "SCEN-2026-184", "SCEN-2026-221", "SCEN-2026-240", "SCEN-2026-262",
-    "SCEN-2026-280",
+    inj["scenario_id"]
+    for inj in json.loads(Path(MANIFEST).read_text())["injections"]
 }
 
 

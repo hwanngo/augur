@@ -4,8 +4,9 @@ Pure diff math for GET /api/handover. Consumes the public detection dicts produc
 windowed_detections and the host-risk rows from compute_host_risk; no engine import, no
 persistence, no wall-clock. The engine scoring/matcher path is never touched.
 
-v1 scope: board diff only (detections + host-risk deltas). Triage (assign/resolve) is
-deferred to v1.1 with its own wall-clock window; see the design spec.
+Scope: board diff only (detections + host-risk deltas) over corpus-event-time. Triage
+(assign/resolve) lives on the separate wall-clock endpoint GET /api/triage_handover
+(see api/triage_handover.py) — the two clocks are deliberately never mixed in one payload.
 """
 from augur.alerting.bands import band_for, band_rank
 from augur.enums import SEVERITY_RANK, Severity

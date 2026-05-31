@@ -528,7 +528,6 @@
     "failedLoad": "Không tải được khác biệt bàn giao.",
     "empty": "Không có thay đổi trên bảng trong khoảng đã chọn.",
     "basisNote": "Theo cửa sổ corpus · tất định · chỉ đọc (không đụng tới đường tính điểm).",
-    "triageNote": "Bàn giao phân loại (giao việc & xử lý) sẽ có ở bản phát hành sau.",
     "export": "Xuất CSV",
     "window": { "from": "Bắt đầu ca", "to": "Kết thúc ca" },
     "summary": "+{{new}} mới · {{escalated}} leo thang · {{decayed}} suy giảm · {{gone}} biến mất · {{hostsEntered}} máy vào bảng",

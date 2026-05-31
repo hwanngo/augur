@@ -16,6 +16,7 @@ from augur.api.detections import windowed_detections
 from augur.api.momentum import corpus_time_span, build_time_grid, momentum_series
 from augur.api.host_risk import compute_host_risk
 from augur.api.handover import build_handover
+from augur.api.triage_handover import build_triage_handover
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
@@ -217,6 +218,25 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return build_handover(prior_dets, current_dets, prior_hosts, current_hosts,
                               from_iso=frm.isoformat(), to_iso=t.isoformat(),
                               min_proximity=min_proximity)
+
+    @app.get("/api/triage_handover")
+    def triage_handover(from_: str | None = Query(None, alias="from"),
+                        to: str | None = Query(None, alias="to"),
+                        _=Depends(require_role("viewer"))):
+        # Wall-clock triage diff over persisted alert lifecycle. Distinct clock from the corpus-time
+        # board diff (/api/handover). Default window = the alert-store activity span (no now()).
+        store = app.state.alerting.alerts
+        if from_ is None or to is None:
+            lo, hi = store.activity_span()
+            from_ = from_ if from_ is not None else lo
+            to = to if to is not None else hi
+        if from_ is None or to is None:                # empty store -> structural empty payload
+            return build_triage_handover([], {}, from_iso=None, to_iso=None)
+        frm, t = _parse_bounds(from_, to)              # 422 on bad/inverted bounds
+        alerts = store.list()
+        events_by_alert = {a.id: store.list_events(a.id) for a in alerts}
+        return build_triage_handover(alerts, events_by_alert,
+                                     from_iso=frm.isoformat(), to_iso=t.isoformat())
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

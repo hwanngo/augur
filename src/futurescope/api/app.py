@@ -78,6 +78,12 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"zones": [z.value for z in topology.zones],
                 "assets": [a.model_dump() for a in topology.assets]}
 
+    from futurescope.api.metrics_endpoint import platform_metrics
+
+    @app.get("/api/metrics")
+    def metrics_endpoint(_=Depends(require_role("admin"))):
+        return platform_metrics(app.state.auth)
+
     state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
     from futurescope.generative.router import attach_generative
     attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/

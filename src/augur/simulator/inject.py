@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from augur.generative.synth import synthesize_trace
 from augur.simulator.emitters import emit
 from augur.simulator.intents import EventIntent
+from augur.simulator.realism import enrich_intent
 
 _KIND = {1: "process_create", 7: "image_load", "edr": "behavior"}
 
@@ -66,5 +67,6 @@ def render_injection(inj, scenarios, topology, base_time: datetime, os_family: s
             signed=e.get("signed"), is_injected=bool(e.get("is_injected", False)),
             api_hooking_detected=bool(e.get("api_hooking_detected", False)),
             behavior=e.get("behavior"), target=e.get("target"), granted_access=e.get("granted_access"))
+        enrich_intent(intent, scenario, os_family)
         out.append(emit(os_family, intent))
     return out

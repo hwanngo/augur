@@ -176,14 +176,39 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 git clone <repo-url> augur
 cd augur
 make install     # uv sync — creates venv, installs project + dev deps
+make ui-build    # pnpm i && pnpm build — compile the React console into frontend/dist
 ```
 
+> `frontend/dist` is gitignored, so `make ui-build` is required **once** (and after UI changes) before
+> the console will be served. Without it the API still runs but serves only a minimal fallback page.
+> Prerequisite: **[pnpm](https://pnpm.io/)** (Node ≥ 20).
+
 ### Run
+
+**Single process — API + console on one port** (the usual demo):
+
+```bash
+# AUGUR_ADMIN_* bootstraps a first-run admin (password ≥ 12 chars, must not contain the username)
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+# → http://127.0.0.1:8000  (log in as admin / dev-password-123)
+```
+
+Without `AUGUR_ADMIN_*` the API starts but is **locked** until an admin exists — create one with
+`uv run python -m augur.useradmin add`.
+
+**Frontend hot-reload — two terminals** (UI development):
+
+```bash
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo   # API on :8000
+make ui-dev                                                              # Vite on :5173, proxies /api → :8000
+# → http://127.0.0.1:5173
+```
+
+**Headless / other entrypoints** (no UI, no login):
 
 ```bash
 make test        # 427 tests, 3 skipped (Neo4j + AI opt-in)
 make engine      # headless engine run → print ranked detections, exit
-make demo        # engine run + serve dashboard at http://127.0.0.1:8000
 ```
 
 Direct equivalents (no make):
@@ -191,7 +216,6 @@ Direct equivalents (no make):
 ```bash
 uv run pytest -q
 uv run python -m augur.demo --no-serve
-uv run python -m augur.demo
 uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
 uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
 ```

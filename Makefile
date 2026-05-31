@@ -12,7 +12,7 @@ test:
 engine:
 	uv run python -m augur.demo --no-serve
 
-# Dashboard: serve the realistic ~2k-event "enterprise day" corpus (~20+ detections,
+# Dashboard: serve the realistic ~9.6k-event "enterprise day" corpus (~20+ detections,
 # 11 at 100%) so the console looks like a real SOC feed. Open http://127.0.0.1:8000
 demo:
 	uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
@@ -41,7 +41,7 @@ down:
 logs:
 	docker compose logs -f app
 
-# Polyglot slice: Go collector -> gRPC -> Python engine (see services/, docs/adr/0003).
+# Polyglot slice: Go collector -> gRPC -> Python engine (see services/README.md).
 grpc-demo:
 	bash services/run-grpc-demo.sh
 

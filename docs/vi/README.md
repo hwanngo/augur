@@ -176,14 +176,39 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 git clone <repo-url> augur
 cd augur
 make install     # uv sync — tạo venv, cài đặt dự án + dev deps
+make ui-build    # pnpm i && pnpm build — biên dịch console React vào frontend/dist
 ```
 
+> `frontend/dist` nằm trong .gitignore, nên cần chạy `make ui-build` **một lần** (và sau mỗi thay đổi
+> giao diện) trước khi console được phục vụ. Không có nó, API vẫn chạy nhưng chỉ phục vụ trang dự phòng
+> tối giản. Yêu cầu: **[pnpm](https://pnpm.io/)** (Node ≥ 20).
+
 ### Chạy
+
+**Một tiến trình — API + console trên cùng một cổng** (cách demo thường dùng):
+
+```bash
+# AUGUR_ADMIN_* khởi tạo admin lần đầu (mật khẩu ≥ 12 ký tự, không chứa tên người dùng)
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+# → http://127.0.0.1:8000  (đăng nhập admin / dev-password-123)
+```
+
+Không có `AUGUR_ADMIN_*` thì API vẫn khởi động nhưng bị **khóa** cho đến khi có admin — tạo bằng
+`uv run python -m augur.useradmin add`.
+
+**Frontend tải lại nóng — hai cửa sổ terminal** (phát triển giao diện):
+
+```bash
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo   # API trên :8000
+make ui-dev                                                              # Vite trên :5173, proxy /api → :8000
+# → http://127.0.0.1:5173
+```
+
+**Không giao diện / các điểm vào khác** (không UI, không đăng nhập):
 
 ```bash
 make test        # 427 kiểm thử, 3 bỏ qua (Neo4j + AI tùy chọn)
 make engine      # chạy engine không giao diện → in phát hiện được xếp hạng, thoát
-make demo        # chạy engine + phục vụ dashboard tại http://127.0.0.1:8000
 ```
 
 Các lệnh tương đương trực tiếp (không dùng make):
@@ -191,7 +216,6 @@ Các lệnh tương đương trực tiếp (không dùng make):
 ```bash
 uv run pytest -q
 uv run python -m augur.demo --no-serve
-uv run python -m augur.demo
 uv run python -m augur.demo --logs sample_data/acceptance/demo_multi_os.jsonl --min-proximity 0.20
 uv run python -m augur.demo --logs sample_data/corpus/enterprise_day.jsonl
 ```

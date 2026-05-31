@@ -53,18 +53,56 @@ AI session guidance for this repo lives in [CLAUDE.local.md](CLAUDE.local.md).
 
 ## 🚀 Quick start
 
-Augur is managed with [**uv**](https://docs.astral.sh/uv/) — it handles Python 3.14 + the virtualenv + deps.
+Two toolchains: [**uv**](https://docs.astral.sh/uv/) (Python 3.14 + venv + deps) and
+[**pnpm**](https://pnpm.io/) (the React console). Install both, then:
 
 ```bash
-# 1. install uv  →  https://docs.astral.sh/uv/getting-started/installation/
-# 2. then, from the repo:
-make install   # uv sync
+make install   # uv sync — Python deps + venv
 make test      # uv run pytest  → 427 passed, 3 skipped
-make engine    # run the engine on seeded data and print detections
-make demo      # serve the SOC console at http://127.0.0.1:8000 on the enterprise-day corpus
+make ui-build  # pnpm i && pnpm build — compile the React console into frontend/dist
 ```
 
-`make engine` proves the system end-to-end on a planted-attack feed:
+> `frontend/dist` is **gitignored**, so run `make ui-build` **once** (and after UI changes) before
+> serving the console. Skip it and the API still runs, but serves only a minimal fallback page.
+
+### Spin up the services
+
+**1 · Single process — API + console on one port** (the usual way to demo Augur):
+
+```bash
+# AUGUR_ADMIN_* bootstraps a first-run admin so you can log in (password ≥ 12 chars, ≠ username)
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+# → http://127.0.0.1:8000   (log in as admin / dev-password-123)
+```
+
+`make demo` runs the engine on the ~9.6k-event "enterprise day" corpus, then serves the SOC console so
+it looks like a live feed. Without the `AUGUR_ADMIN_*` vars the API is up but **locked** until you create
+an admin (`uv run python -m augur.useradmin add`).
+
+**2 · Frontend hot-reload — two terminals** (for working on the UI):
+
+```bash
+# terminal 1 — API backend on :8000
+AUGUR_ADMIN_USER=admin AUGUR_ADMIN_PASSWORD=dev-password-123 make demo
+# terminal 2 — Vite dev server on :5173, proxies /api → :8000
+make ui-dev
+# → http://127.0.0.1:5173   (live reload; no make ui-build needed in this mode)
+```
+
+**3 · Full container stack — FastAPI + Neo4j:**
+
+```bash
+cp .env.example .env     # set AUGUR_SECRET_KEY + AUGUR_ADMIN_PASSWORD
+make up                  # builds the UI, runs app (:8000) + Neo4j browser (:7474); make down to stop
+```
+In prod (`AUGUR_ENV=prod`, as in Docker) the app **fails closed** without `AUGUR_SECRET_KEY` and ships
+**no default admin password**. Front it with a TLS-terminating proxy and set `AUGUR_COOKIE_SECURE=true`.
+
+**Headless — no UI, no login** (CI / a quick proof the engine works end-to-end):
+
+```bash
+make engine    # run the engine on a planted-attack feed and print ranked detections, then exit
+```
 
 ```
 [CRITICAL] LSASS Credential Dump via comsvcs.dll MiniDump
@@ -73,18 +111,9 @@ make demo      # serve the SOC console at http://127.0.0.1:8000 on the enterpris
            SCEN-LNX-001 — 3/3 steps — 100% — hosts: CORP-JENKINS01
 ```
 
-Point `--logs` at your own JSONL to hunt your real data:
+Point `--logs` at your own JSONL to hunt real data:
 `uv run python -m augur.demo --logs path/to/your.jsonl --min-proximity 0.30 --no-serve`.
-
-### 🐳 Docker
-
-```bash
-cp .env.example .env     # set AUGUR_SECRET_KEY + AUGUR_ADMIN_PASSWORD
-make up                  # FastAPI app + Neo4j (detached); make down to stop
-```
-The app **fails closed** without `AUGUR_SECRET_KEY` and ships **no default admin password**. Put a
-TLS-terminating reverse proxy in front and set `AUGUR_COOKIE_SECURE=true`. `make test`/`make demo` stay
-infra-free on the NetworkX backend.
+`make test` / `make engine` / `make demo` stay infra-free on the NetworkX backend (no Docker/Neo4j).
 
 ---
 

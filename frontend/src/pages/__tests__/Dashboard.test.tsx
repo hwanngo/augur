@@ -55,6 +55,23 @@ const DETECTIONS: Detection[] = [
     affected_zones: [],
     hunting_queries: [],
   },
+  {
+    scenario_id: 'S004',
+    name: 'Stalled Chain',
+    severity: 'HIGH',
+    proximity: 0.6667,
+    matched_steps: [{ step_id: 1, name: 'Beacon', host: 'PC1', timestamp: null }],
+    missing_steps: [{
+      step_id: 2,
+      name: 'LSASS access',
+      matching_criteria: { Node_Type: 'Process', ProcessName: { in: ['rundll32.exe'] } },
+      temporal: { previous_step: 1, link_scope: 'same_host', min_time_delta_seconds: 0, max_time_delta_seconds: 120 },
+    }],
+    affected_hosts: ['PC1'],
+    affected_zones: ['corp'],
+    hunting_queries: [],
+    stall: { kind: 'temporal', step_id: 2, host: 'PC1', delta_seconds: 300, window_seconds: 120 },
+  },
 ];
 
 beforeEach(() => {
@@ -365,6 +382,21 @@ describe('Dashboard', () => {
       expect(screen.getByText(/ProcessName in \[winword\.exe\]/)).toBeInTheDocument();
       expect(screen.getByText(/within ≤90s of the prior step, same host/i)).toBeInTheDocument();
     });
+  });
+
+  it('renders F3 "why it stalled" line for a partial detection but not for a full one', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    setup();
+    await waitFor(() => expect(screen.getByText('Stalled Chain')).toBeInTheDocument());
+
+    // the stall line is on the card body (not behind the expander)
+    await waitFor(() => {
+      expect(screen.getByText(/Why it stalled/i)).toBeInTheDocument();
+      expect(screen.getByText(/closest candidate on PC1/i)).toBeInTheDocument();
+      expect(screen.getByText(/120s window/i)).toBeInTheDocument();
+    });
+    // exactly one stall line — the full detection (S001) does not render it
+    expect(screen.getAllByText(/Why it stalled/i)).toHaveLength(1);
   });
 
   it('each DetectionCard has a View case button that navigates to /alerts?dedup_key=', async () => {

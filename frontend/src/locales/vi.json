@@ -48,7 +48,8 @@
       "allZones": "Tất cả vùng"
     },
     "nextStep": "🎯 Tiếp theo: {{name}}",
-    "lookFor": "tìm {{criteria}}"
+    "lookFor": "tìm {{criteria}}",
+    "whyStalled": "⚠ Vì sao dừng lại: {{reason}}"
   },
   "users": {
     "title": "Quản lý người dùng",

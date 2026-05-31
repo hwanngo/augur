@@ -13,7 +13,7 @@ import ShortcutsHelp from '../components/ShortcutsHelp';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
-import { formatCriteria, formatTemporal, type Temporal } from '../lib/nextStep';
+import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 
 const WORKFLOW_STATUSES: WorkflowStatus[] = ['open', 'acknowledged', 'in_progress', 'resolved', 'closed'];
 const TERMINAL_STATUSES = new Set<WorkflowStatus>(['resolved', 'closed']);
@@ -29,7 +29,7 @@ export interface Alert {
   proximity: number; band: string; state: 'open' | 'acknowledged' | 'resolved'; first_seen: string;
   last_seen: string; count: number; notified_band: string; created_at: string;
   status: WorkflowStatus; assignee: string; resolution_note: string; assigned_at: string; resolved_at: string;
-  detection: { matched_steps: AlertStep[]; missing_steps: AlertStep[]; hunting_queries: AlertQuery[]; affected_zones: string[] };
+  detection: { matched_steps: AlertStep[]; missing_steps: AlertStep[]; hunting_queries: AlertQuery[]; affected_zones: string[]; stall?: Stall };
 }
 interface AlertEvent { ts: string; actor: string; event: string; detail: string }
 type AlertDetail = Alert & { events: AlertEvent[] };
@@ -646,6 +646,12 @@ function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAc
                 })}
               </ul>
             </Section>
+          )}
+          {d.stall && (
+            <p className="text-xs flex items-start gap-2" style={{ color: 'var(--muted)' }}>
+              <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
+              <span>{t('dashboard.whyStalled', { reason: formatStall(d.stall) })}</span>
+            </p>
           )}
           <Section title={t('alerts.detail.queries')}>
             {d.hunting_queries.length ? d.hunting_queries.map((q, i) => (

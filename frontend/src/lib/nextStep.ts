@@ -51,3 +51,27 @@ export function formatTemporal(t?: Temporal | null): string | null {
   if (!t) return null;
   return `within ≤${t.max_time_delta_seconds}s of the prior step, ${SCOPE_TEXT[t.link_scope]}`;
 }
+
+/**
+ * F3 "why it stalled" near-miss diagnosis (emitted by `engine/diagnose.py`).
+ * Discriminated union mirroring the backend `stall` dict, present only on sub-100% detections.
+ */
+export type Stall =
+  | { kind: 'no_candidate'; step_id: number; step_name: string }
+  | { kind: 'temporal'; step_id: number; host: string | null; delta_seconds: number; window_seconds: number }
+  | { kind: 'spatial'; step_id: number; host: string | null; zone: string | null; applicable_zones: string[] }
+  | { kind: 'link'; step_id: number; host: string | null; link_scope: string };
+
+/** Render a `stall` dict into a single human-readable near-miss explanation. */
+export function formatStall(s: Stall): string {
+  switch (s.kind) {
+    case 'no_candidate':
+      return `no event matching "${s.step_name}" was seen`;
+    case 'temporal':
+      return `closest candidate on ${s.host ?? '?'} was Δ${Math.round(s.delta_seconds)}s — past the ${s.window_seconds}s window`;
+    case 'spatial':
+      return `candidate host ${s.host ?? '?'} is in ${s.zone ?? '?'}, not an applicable zone (${s.applicable_zones.join(', ')})`;
+    case 'link':
+      return `candidate is cross-host but the step requires ${s.link_scope}`;
+  }
+}

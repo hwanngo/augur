@@ -111,6 +111,28 @@ cung cấp một mốc, mốc còn lại mặc định là mốc mở (epoch / t
 Các trường phát hiện riêng tư (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) bị loại bỏ
 bởi `_public()` và không bao giờ xuất hiện trong phản hồi.
 
+**Săn tìm bước tiếp theo (F1).** Mỗi mục trong `missing_steps` mang thêm — bên cạnh `step_id` và
+`name` hiện có — `matching_criteria` của bước (dict trường/toán-tử/giá-trị, với các giá trị vô hướng
+gốc JSON) và `temporal`: liên kết thời gian đã tuần-tự-hóa (`previous_step`, `link_scope`,
+`min_time_delta_seconds`, `max_time_delta_seconds`) hoặc `null` cho bước 1 / các bước không có liên
+kết. Nhờ đó bảng điều khiển hiển thị *cần tìm gì tiếp theo* trên một phát hiện một phần. Các bên chỉ
+đọc `step_id`/`name` không bị ảnh hưởng (các khóa hoàn toàn là bổ sung).
+
+**Chẩn đoán điểm dừng (F3).** Một phát hiện dưới 100% (proximity `< 1.0`, với `matched_len ≥ 1`)
+mang thêm một đối tượng `stall` chỉ-đọc, bổ sung, giải thích vì sao **bước chưa khớp đầu tiên (k+1)**
+bị dừng. Nó **vắng mặt ở phát hiện đầy đủ (100%)**. Chẩn đoán được tính **một lần mỗi cửa sổ và được
+lưu cache** (bên trong các builder phát hiện — không bao giờ trên đường xử lý nóng theo từng yêu cầu)
+và không bao giờ thay đổi đường tính điểm. `kind` của nó là một trong:
+
+| `kind` | Trường bổ sung | Ý nghĩa |
+|---|---|---|
+| `no_candidate` | `step_id`, `step_name` | Không thấy sự kiện nào giống bước này |
+| `temporal` | `step_id`, `host`, `delta_seconds`, `window_seconds` | Ứng viên gần nhất vượt quá cửa sổ thời gian |
+| `spatial` | `step_id`, `host`, `zone`, `applicable_zones` | Host ứng viên ở vùng không hợp lệ |
+| `link` | `step_id`, `host`, `link_scope` | Ứng viên vi phạm phạm vi liên kết cùng/khác host của bước |
+
+**Đà proximity (F2) được hoãn lại** — hiện chưa có trường đà/xu hướng nào trên phản hồi này.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

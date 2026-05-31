@@ -11,6 +11,16 @@ from augur.normalize.ecs import normalize_events
 from augur.pipeline import default_scenarios, default_topology
 
 
+def record_proximity(scenario_id: str, proximity: float, ts: str) -> None:
+    """F2 seam (DEFERRED): future per-scan proximity sampling for momentum (rising/flat/falling).
+
+    Intentionally a no-op today — no storage, no env, no behaviour change. The future implementation
+    will persist ``(scenario_id, proximity, ts)`` to a ``proximity_samples`` table so the UI can show
+    a trend arrow; wiring it up is this one function, not a refactor of ``run_scan``.
+    """
+    return None
+
+
 def _detections_for(source, scenarios, topology, *, now: datetime, window_seconds: float | None):
     raws = list(source.read())
     events = sorted(normalize_events(raws), key=lambda e: e.timestamp)
@@ -28,6 +38,8 @@ def run_scan(store: AlertStore, source, config: AlertConfig, *, rules, sink_fact
     scenarios = scenarios if scenarios is not None else default_scenarios()
     topology = topology if topology is not None else default_topology()
     detections = _detections_for(source, scenarios, topology, now=now, window_seconds=window_seconds)
+    for d in detections:  # F2 seam (deferred): record proximity momentum — no-op today
+        record_proximity(d.scenario_id, d.proximity, now.isoformat())
     existing = {a.dedup_key: a for a in store.list()}
     result = evaluate(detections, existing, config, now)
     counts = apply_evaluation(store, result)

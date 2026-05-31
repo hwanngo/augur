@@ -111,6 +111,28 @@ applied **after** windowing.
 Private detection fields (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) are stripped
 by `_public()` and never appear in responses.
 
+**Next-step hunting (F1).** Each entry in `missing_steps` additively carries — alongside the
+existing `step_id` and `name` — the step's `matching_criteria` (the field/operator/value dict, with
+JSON-native scalars) and `temporal`: the serialized temporal link (`previous_step`, `link_scope`,
+`min_time_delta_seconds`, `max_time_delta_seconds`) or `null` for step 1 / steps without a link.
+This lets the console render *what to look for next* on a partial detection. Consumers that read only
+`step_id`/`name` are unaffected (the keys are purely additive).
+
+**Stall diagnosis (F3).** A sub-100% detection (proximity `< 1.0`, with `matched_len ≥ 1`)
+additionally carries an additive read-only `stall` object explaining why the **first un-matched step
+(k+1)** stalled. It is **absent on full (100%) detections**. The diagnosis is computed **once per
+window and cached** (inside the detection builders — never on the hot per-request path) and never
+mutates the scoring path. Its `kind` is one of:
+
+| `kind` | Extra fields | Meaning |
+|---|---|---|
+| `no_candidate` | `step_id`, `step_name` | No event resembling the step was seen at all |
+| `temporal` | `step_id`, `host`, `delta_seconds`, `window_seconds` | Closest candidate overshot the temporal window |
+| `spatial` | `step_id`, `host`, `zone`, `applicable_zones` | Candidate host is in a non-applicable zone |
+| `link` | `step_id`, `host`, `link_scope` | Candidate violates the step's same/cross-host link scope |
+
+**Proximity momentum (F2) is deferred** — there is no momentum/trend field on this response today.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

@@ -224,6 +224,43 @@ describe('Alerts page', () => {
     });
   });
 
+  it('renders the F3 "why it stalled" line in the drawer when stall is present', async () => {
+    const partial: Alert = {
+      ...ALERTS[0],
+      proximity: 0.6667,
+      detection: {
+        matched_steps: [{ step_id: 1, name: 'DLL Inject', host: 'HR_User_PC' }],
+        missing_steps: [{ step_id: 2, name: 'LSASS access' }],
+        hunting_queries: [],
+        affected_zones: ['User_Endpoint'],
+        stall: { kind: 'temporal', step_id: 2, host: 'HR_User_PC', delta_seconds: 300, window_seconds: 120 },
+      },
+    };
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json([partial])),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...partial, events: [] })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Why it stalled/i)).toBeInTheDocument();
+      expect(screen.getByText(/closest candidate on HR_User_PC/i)).toBeInTheDocument();
+    });
+  });
+
+  it('does not render a stall line in the drawer when stall is absent', async () => {
+    server.use(
+      http.get('/api/alerts', () => HttpResponse.json(ALERTS)),
+      http.get('/api/alerts/a1', () => HttpResponse.json({ ...ALERTS[0], events: [] })),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    expect(screen.queryByText(/Why it stalled/i)).not.toBeInTheDocument();
+  });
+
   it('analyst can self-assign via Assign to me', async () => {
     let body: { assignee?: string } | null = null;
     server.use(

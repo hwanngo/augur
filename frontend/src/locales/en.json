@@ -48,7 +48,8 @@
       "allZones": "All zones"
     },
     "nextStep": "🎯 Next: {{name}}",
-    "lookFor": "look for {{criteria}}"
+    "lookFor": "look for {{criteria}}",
+    "whyStalled": "⚠ Why it stalled: {{reason}}"
   },
   "users": {
     "title": "User Management",

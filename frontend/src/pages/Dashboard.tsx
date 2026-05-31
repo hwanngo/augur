@@ -12,7 +12,7 @@ import SavedFilters from '../components/SavedFilters';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { dedupKey } from '../lib/dedup';
-import { formatCriteria, formatTemporal, type Temporal } from '../lib/nextStep';
+import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 
 const PAGE_SIZE = 8;
 
@@ -51,6 +51,7 @@ export interface Detection {
   affected_hosts: string[];
   affected_zones: string[];
   hunting_queries: HuntingQuery[];
+  stall?: Stall;
 }
 
 /** Serialisable saved-filter snapshot for the Dashboard. */
@@ -179,6 +180,14 @@ function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenCase: (d: Detect
         <span>&bull;</span>
         <span>zones: {d.affected_zones.join(', ')}</span>
       </div>
+
+      {/* F3 — "why it stalled" near-miss line (partial detections only) */}
+      {d.stall && (
+        <div className="flex items-start gap-2 text-xs" style={{ color: 'var(--muted)' }}>
+          <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" aria-hidden />
+          <span>{t('dashboard.whyStalled', { reason: formatStall(d.stall) })}</span>
+        </div>
+      )}
 
       {/* Expandable steps + queries */}
       <button

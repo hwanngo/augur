@@ -27,6 +27,16 @@ def test_every_v2_scenario_well_formed():
         assert s.step_count >= 3 and len(s.scenario_metadata.mitre_mappings) >= 1
 
 
+def test_v2_covers_all_14_tactics():
+    from augur.metrics.coverage import TACTIC_NAMES
+    tactics = set()
+    for s in _scns():
+        for m in s.scenario_metadata.mitre_mappings:
+            tactics.add(m.tactic)
+    missing = set(TACTIC_NAMES) - tactics
+    assert not missing, f"v2 library must cover all 14 tactics; missing {sorted(missing)}"
+
+
 def test_every_v2_scenario_synthesizes_and_fires_at_1():
     failures = []
     for s in _scns():

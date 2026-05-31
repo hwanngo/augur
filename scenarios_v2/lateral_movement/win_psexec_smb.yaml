@@ -7,7 +7,7 @@ scenario_metadata:
     - { tactic: "TA0008", technique: "T1021.002" }
   os_family: "windows"
 spatial_constraints:
-  applicable_zones: ["Internal_Server", "Active_Directory"]
+  applicable_zones: ["User_Endpoint", "Internal_Server", "Active_Directory"]
   critical_assets_only: false
   required_log_sources: ["Windows_Sysmon"]
 attack_sequence_flow:

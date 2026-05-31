@@ -431,6 +431,81 @@ bộ tiền-tính `/api/detections` trực tiếp không bao giờ bị đọc h
 
 ---
 
+### Sổ Tay Ứng Phó — `/api/playbook`, `/api/dispatch`
+
+Mỗi phát hiện có thể đi kèm một sổ tay chuẩn **ngăn chặn / loại bỏ / khôi phục / xác minh**
+(`GET /api/playbook`) cùng một nút **Gửi đi** một chạm (`POST /api/dispatch`) gửi phát hiện *thật* qua các
+Sink connector hiện có. Cả hai đều **bổ sung và chỉ-đọc** đối với đường tính điểm — `/api/detections` không
+thay đổi và engine không bao giờ được chạy lại.
+
+#### `GET /api/playbook`
+
+Trả về sổ tay ứng phó chuẩn suy ra từ chiến thuật và mức độ nghiêm trọng của một kịch bản.
+
+> **Lưu ý trung thực.** Sổ tay là một **mẫu chuẩn**, không phải nội dung ứng phó sự cố được biên soạn riêng
+> cho từng kịch bản. Nó được suy ra từ chiến thuật ATT&CK có **TA-id thấp nhất** (chiến thuật chủ đạo có
+> tính tất định) và `severity` của kịch bản — kịch bản `HIGH`/`CRITICAL` thêm một dòng leo thang vào
+> `contain`. Phần `validate` chính là `validation_queries` của kịch bản.
+
+**Vai trò yêu cầu:** `viewer`.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | Kịch bản để suy ra sổ tay, ví dụ `"SCEN-WIN-001"` |
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | Lặp lại kịch bản được yêu cầu |
+| `derived_from` | `object` | `{ tactic, tactic_name, severity }` — chiến thuật chủ đạo (TA-id thấp nhất) và mức độ nghiêm trọng mà mẫu được suy ra |
+| `label` | `str` | `"Standard playbook — <tên chiến thuật>"` |
+| `sections` | `object` | `{ contain: str[], eradicate: str[], recover: str[], validate: HuntingQuery[] }` — `validate` phản chiếu `validation_queries` của kịch bản (`{ engine, query?, query_path? }`) |
+
+**Lỗi:**
+
+- `401` — chưa xác thực.
+- `404` — `scenario_id` không được nạp.
+
+#### `POST /api/dispatch`
+
+Gửi phát hiện công khai **thật** của một kịch bản qua một Sink connector, khép kín vòng từ săn lùng đến ứng
+phó.
+
+> **Không cần hạ tầng theo mặc định.** Chỉ `preview` (mặc định), `stdout` và `jsonl` có thể chọn mà không cần
+> cấu hình quản trị và không bao giờ cần mạng. `preview` **không gọi mạng** — nó trả về nguyên văn dict phát
+> hiện công khai đã lưu. `stdout`/`jsonl` phát qua các sink connector; đường ghi `jsonl` do **máy chủ chọn**
+> (không bao giờ đọc từ thân yêu cầu). Bất kỳ tên sink nào khác (`webhook`, `slack`, `jira`, `xsoar`, …) chỉ
+> phân giải từ cấu hình `AlertConfigStore` của quản trị viên đã lưu và trả về `422` nếu tên không xác định
+> hoặc chưa cấu hình — một sink mạng trực tiếp không bao giờ được điều khiển từ URL/kwargs do yêu cầu cung cấp.
+
+**Vai trò yêu cầu:** `analyst` — **yêu cầu CSRF** (`X-CSRF-Token`). Thân nghiêm ngặt (`extra="forbid"`).
+
+**Thân yêu cầu:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | Kịch bản có phát hiện đã lưu để gửi, ví dụ `"SCEN-WIN-001"` |
+| `sink` | `str` | Tên sink; mặc định `"preview"`. `preview`/`stdout`/`jsonl` không cần cấu hình; tên khác phải được cấu hình trong `AlertConfigStore` |
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `ok` | `bool` | Luôn `true` khi thành công |
+| `sink` | `str` | Lặp lại sink đã phân giải |
+| `payload` | `object` | Dict phát hiện công khai đã lưu (cùng dạng với các hàng `/api/detections`) đã được gửi |
+
+**Lỗi:**
+
+- `403` — vai trò dưới `analyst`, hoặc thiếu/sai token CSRF.
+- `404` — không có phát hiện đã lưu cho `scenario_id`.
+- `422` — trường thừa trong thân, hoặc tên sink không xác định / chưa cấu hình trong `AlertConfigStore`.
+
+---
+
 ### Xác Thực — `/api/auth`
 
 #### `POST /api/auth/login`

@@ -58,6 +58,18 @@
       "flat": "ổn định",
       "falling": "đang giảm",
       "label": "Đà tiến độ gần: {{trend}}"
+    },
+    "playbook": {
+      "title": "Sổ tay ứng phó",
+      "standardLabel": "Mẫu chuẩn — suy ra từ chiến thuật & mức độ nghiêm trọng",
+      "contain": "Ngăn chặn",
+      "eradicate": "Loại bỏ",
+      "recover": "Khôi phục",
+      "validate": "Xác minh",
+      "dispatch": "Gửi đi",
+      "dispatched": "Đã gửi (xem trước)",
+      "previewTitle": "Sẽ gửi nội dung này tới SIEM/SOAR của bạn",
+      "dispatchFailed": "Gửi thất bại"
     }
   },
   "users": {

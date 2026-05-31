@@ -270,7 +270,7 @@ export default function Dashboard() {
       {/* Cards */}
       <div className="space-y-4">
         {pageItems.map((d) => (
-          <DetectionCard key={d.scenario_id} d={{ ...d, momentum: momentum.get(d.scenario_id) }} onOpenCase={openCase} />
+          <DetectionCard key={d.scenario_id} d={{ ...d, momentum: momentum.get(d.scenario_id) }} onOpenCase={openCase} showPlaybook />
         ))}
       </div>
 

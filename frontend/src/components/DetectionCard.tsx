@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle, ExternalLink, Send, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
+import { apiGet, apiPost } from '../lib/api';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface MatchedStep {
@@ -26,6 +27,22 @@ export interface Momentum {
   trend: 'rising' | 'flat' | 'falling';
   delta: number;
   velocity: number;
+}
+interface Playbook {
+  scenario_id: string;
+  label: string;
+  derived_from: { tactic: string; tactic_name: string; severity: string };
+  sections: {
+    contain: string[];
+    eradicate: string[];
+    recover: string[];
+    validate: HuntingQuery[];
+  };
+}
+interface DispatchResult {
+  ok: boolean;
+  sink: string;
+  payload: unknown;
 }
 export interface Detection {
   scenario_id: string;
@@ -115,10 +132,60 @@ function MomentumBadge({ m }: { m: Momentum }) {
   );
 }
 
+/* ──────────────────────────── Hunting-query block ───────────────────────── */
+function QueryBlock({ q }: { q: HuntingQuery }) {
+  const text = q.query ?? q.query_path ?? '';
+  return (
+    <div
+      className="rounded-lg border p-3 space-y-2"
+      style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--muted)' }}>
+          {q.engine}
+        </span>
+        <CopyButton text={text} />
+      </div>
+      <pre className="text-xs whitespace-pre-wrap break-all font-mono" style={{ color: 'var(--fg)', margin: 0 }}>
+        {text}
+      </pre>
+    </div>
+  );
+}
+
 /* ──────────────────────────── Detection card ────────────────────────────── */
-export default function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenCase: (d: Detection) => void }) {
+export default function DetectionCard({
+  d,
+  onOpenCase,
+  showPlaybook = false,
+}: {
+  d: Detection;
+  onOpenCase: (d: Detection) => void;
+  showPlaybook?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [pbOpen, setPbOpen] = useState(false);
+  const [pb, setPb] = useState<Playbook | null>(null);
+  const [dispatched, setDispatched] = useState<DispatchResult | null>(null);
+  const [dispatchError, setDispatchError] = useState(false);
+
+  const togglePlaybook = () => {
+    setPbOpen((o) => !o);
+    if (!pb) {
+      void apiGet<Playbook>('/api/playbook?scenario_id=' + encodeURIComponent(d.scenario_id))
+        .then(setPb)
+        .catch(() => {});
+    }
+  };
+
+  const dispatch = () => {
+    setDispatchError(false);
+    void apiPost<DispatchResult>('/api/dispatch', { scenario_id: d.scenario_id })
+      .then(setDispatched)
+      .catch(() => setDispatchError(true));
+  };
+
   const pct = Math.round(d.proximity * 100);
   const matched = d.matched_steps.length;
   const total = matched + d.missing_steps.length;
@@ -236,29 +303,127 @@ export default function DetectionCard({ d, onOpenCase }: { d: Detection; onOpenC
           </ul>
 
           {/* Hunting queries */}
-          {d.hunting_queries.map((q, i) => {
-            const text = q.query ?? q.query_path ?? '';
-            return (
-              <div
-                key={i}
-                className="rounded-lg border p-3 space-y-2"
-                style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--muted)' }}>
-                    {q.engine}
-                  </span>
-                  <CopyButton text={text} />
+          {d.hunting_queries.map((q, i) => (
+            <QueryBlock key={i} q={q} />
+          ))}
+        </div>
+      )}
+
+      {/* Response playbook (opt-in via showPlaybook) */}
+      {showPlaybook && (
+        <>
+          <button
+            type="button"
+            onClick={togglePlaybook}
+            className="flex items-center gap-1 text-xs transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            style={{ color: 'var(--muted)' }}
+            aria-expanded={pbOpen}
+          >
+            {pbOpen ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
+            {t('dashboard.playbook.title')}
+          </button>
+
+          {pbOpen && pb && (
+            <div className="space-y-3 pt-1">
+              <div>
+                <div className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+                  {pb.label}
                 </div>
-                <pre
-                  className="text-xs whitespace-pre-wrap break-all font-mono"
-                  style={{ color: 'var(--fg)', margin: 0 }}
-                >
-                  {text}
-                </pre>
+                <div className="text-xs" style={{ color: 'var(--muted)' }}>
+                  {t('dashboard.playbook.standardLabel')}
+                </div>
               </div>
-            );
-          })}
+
+              {(['contain', 'eradicate', 'recover'] as const).map((section) => (
+                <div key={section} className="space-y-1">
+                  <div
+                    className="text-xs font-medium uppercase tracking-widest"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    {t(`dashboard.playbook.${section}`)}
+                  </div>
+                  <ol className="list-decimal list-inside space-y-0.5 text-xs" style={{ color: 'var(--fg)' }}>
+                    {pb.sections[section].map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+
+              {pb.sections.validate.length > 0 && (
+                <div className="space-y-1">
+                  <div
+                    className="text-xs font-medium uppercase tracking-widest"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    {t('dashboard.playbook.validate')}
+                  </div>
+                  <div className="space-y-2">
+                    {pb.sections.validate.map((q, i) => (
+                      <QueryBlock key={i} q={q} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={dispatch}
+                className="btn-ghost px-2 py-1 text-xs flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                aria-label={t('dashboard.playbook.dispatch')}
+              >
+                <Send size={12} aria-hidden />
+                {t('dashboard.playbook.dispatch')}
+              </button>
+
+              {dispatchError && (
+                <div className="text-xs" style={{ color: '#ffb4ab' }} role="alert">
+                  {t('dashboard.playbook.dispatchFailed')}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Dispatch preview modal */}
+      {dispatched && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.6)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('dashboard.playbook.previewTitle')}
+          onClick={() => setDispatched(null)}
+        >
+          <div
+            className="rounded-xl border p-4 space-y-3 max-w-lg w-full max-h-[80vh] overflow-auto"
+            style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+                {t('dashboard.playbook.previewTitle')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDispatched(null)}
+                className="btn-ghost px-2 py-1 text-xs flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                aria-label={t('common.closeDialog')}
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </div>
+            <div className="text-xs" style={{ color: 'var(--muted)' }}>
+              {t('dashboard.playbook.dispatched')}
+            </div>
+            <pre
+              className="text-xs whitespace-pre-wrap break-all font-mono rounded-lg border p-3"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)', margin: 0 }}
+            >
+              {JSON.stringify(dispatched.payload, null, 2)}
+            </pre>
+          </div>
         </div>
       )}
     </div>

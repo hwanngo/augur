@@ -58,6 +58,18 @@
       "flat": "flat",
       "falling": "falling",
       "label": "Proximity momentum: {{trend}}"
+    },
+    "playbook": {
+      "title": "Response playbook",
+      "standardLabel": "Standard template — derived from tactic & severity",
+      "contain": "Contain",
+      "eradicate": "Eradicate",
+      "recover": "Recover",
+      "validate": "Validate",
+      "dispatch": "Dispatch",
+      "dispatched": "Dispatched (preview)",
+      "previewTitle": "Would send this to your SIEM/SOAR",
+      "dispatchFailed": "Dispatch failed"
     }
   },
   "users": {

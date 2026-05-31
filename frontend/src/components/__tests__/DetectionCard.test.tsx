@@ -1,7 +1,26 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DetectionCard, { type Detection } from '../DetectionCard';
+
+vi.mock('../../lib/api', () => ({
+  apiGet: vi.fn(() =>
+    Promise.resolve({
+      scenario_id: 'SCEN-WIN-001',
+      label: 'Standard playbook — Credential Access',
+      derived_from: { tactic: 'TA0006', tactic_name: 'Credential Access', severity: 'CRITICAL' },
+      sections: {
+        contain: ['Lock exposed accounts; revoke sessions.'],
+        eradicate: ['Remove cred-dumping tools.'],
+        recover: ['Force rotation.'],
+        validate: [{ engine: 'splunk', query: 'index=win EventCode=4624' }],
+      },
+    })
+  ),
+  apiPost: vi.fn(() =>
+    Promise.resolve({ ok: true, sink: 'preview', payload: { scenario_id: 'SCEN-WIN-001' } })
+  ),
+}));
 
 const det: Detection = {
   scenario_id: 'SCEN-WIN-001', name: 'LSASS dump', severity: 'CRITICAL',
@@ -72,5 +91,30 @@ describe('DetectionCard', () => {
     render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => { called = true; }} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: /open case|view case/i }));
     expect(called).toBe(true);
+  });
+});
+
+describe('DetectionCard playbook', () => {
+  it('lazily fetches + renders the playbook panel when opened (opt-in via showPlaybook)', async () => {
+    render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => {}} showPlaybook /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /response playbook/i }));
+    expect(await screen.findByText(/Lock exposed accounts/)).toBeInTheDocument();
+    expect(screen.getByText(/Remove cred-dumping tools/)).toBeInTheDocument();
+    expect(screen.getByText(/Force rotation/)).toBeInTheDocument();
+    expect(screen.getByText(/index=win EventCode=4624/)).toBeInTheDocument();
+    expect(screen.getByText(/Standard template/i)).toBeInTheDocument();
+  });
+
+  it('omits the playbook panel when showPlaybook is not set (Drill/Alerts unaffected)', () => {
+    render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => {}} /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: /response playbook/i })).not.toBeInTheDocument();
+  });
+
+  it('Dispatch posts and shows the preview', async () => {
+    render(<MemoryRouter><DetectionCard d={det} onOpenCase={() => {}} showPlaybook /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /response playbook/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /dispatch/i }));
+    expect(await screen.findByText(/Would send this to your SIEM\/SOAR/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('"scenario_id": "SCEN-WIN-001"');
   });
 });

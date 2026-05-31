@@ -428,6 +428,81 @@ synthesises a one-host `MachineProfile` from the topology asset, and **persists 
 
 ---
 
+### Response Playbooks — `/api/playbook`, `/api/dispatch`
+
+Every detection can be paired with a **contain / eradicate / recover / validate** standard runbook
+(`GET /api/playbook`) plus a one-click **Dispatch** (`POST /api/dispatch`) that sends the *real* detection
+through the existing connector Sinks. Both are **additive and read-only** against the scoring path —
+`/api/detections` is unchanged and the engine is never re-run.
+
+#### `GET /api/playbook`
+
+Returns the standard response playbook derived from a scenario's tactic and severity.
+
+> **Honesty note.** The playbook is a **standard template**, not authored per-scenario incident-response
+> content. It is derived from the scenario's **lowest-TA-id** ATT&CK tactic (the deterministic driving
+> tactic) and its `severity` — `HIGH`/`CRITICAL` scenarios prepend an escalate line to `contain`. The
+> `validate` section is the scenario's own `validation_queries`.
+
+**Role required:** `viewer`.
+
+**Query parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | Scenario to derive the playbook for, e.g. `"SCEN-WIN-001"` |
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | Echo of the requested scenario |
+| `derived_from` | `object` | `{ tactic, tactic_name, severity }` — the driving tactic (lowest TA-id) and the scenario severity the template was derived from |
+| `label` | `str` | `"Standard playbook — <tactic name>"` |
+| `sections` | `object` | `{ contain: str[], eradicate: str[], recover: str[], validate: HuntingQuery[] }` — `validate` mirrors the scenario's `validation_queries` (`{ engine, query?, query_path? }`) |
+
+**Errors:**
+
+- `401` — unauthenticated.
+- `404` — `scenario_id` is not loaded.
+
+#### `POST /api/dispatch`
+
+Sends the **real** public detection for a scenario through a connector Sink, closing the loop from hunt to
+response.
+
+> **Infra-free by default.** Only `preview` (the default), `stdout`, and `jsonl` are selectable without admin
+> configuration and never require network. `preview` performs **no network call** — it returns the stored
+> public detection dict verbatim. `stdout`/`jsonl` emit via the connector sinks; the `jsonl` output path is
+> **server-chosen** (never read from the request body). Any other sink name (`webhook`, `slack`, `jira`,
+> `xsoar`, …) resolves **only** from the persisted admin `AlertConfigStore` config and returns `422` if the
+> name is unknown or unconfigured — a live network sink is never driven from request-supplied URLs/kwargs.
+
+**Role required:** `analyst` — **CSRF required** (`X-CSRF-Token`). Body is strict (`extra="forbid"`).
+
+**Request body:**
+
+| Field | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | Scenario whose stored detection to dispatch, e.g. `"SCEN-WIN-001"` |
+| `sink` | `str` | Sink name; defaults to `"preview"`. `preview`/`stdout`/`jsonl` need no config; other names must be configured in `AlertConfigStore` |
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `ok` | `bool` | Always `true` on success |
+| `sink` | `str` | Echo of the resolved sink |
+| `payload` | `object` | The stored public detection dict (same shape as `/api/detections` rows) that was dispatched |
+
+**Errors:**
+
+- `403` — role below `analyst`, or missing/invalid CSRF token.
+- `404` — no stored detection exists for `scenario_id`.
+- `422` — extra body field, or a sink name that is unknown / not configured in `AlertConfigStore`.
+
+---
+
 ### Authentication — `/api/auth`
 
 #### `POST /api/auth/login`

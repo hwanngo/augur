@@ -5,6 +5,7 @@
     "topology": "Cấu trúc mạng",
     "hostRisk": "Rủi ro máy chủ",
     "coverageGaps": "Lỗ hổng phạm vi",
+    "attackPaths": "Đường tấn công",
     "handover": "Bàn giao",
     "drill": "Diễn tập",
     "account": "Tài khoản",
@@ -553,5 +554,19 @@
       "sections": { "newAlerts": "Cảnh báo mới", "assigned": "Đã giao", "resolved": "Đã xử lý", "reopened": "Mở lại" },
       "col": { "scenario": "Kịch bản", "severity": "Mức độ", "assignee": "Người nhận", "status": "Trạng thái", "when": "Thời điểm" }
     }
+  },
+  "attackPaths": {
+    "title": "Đường kỹ thuật tới tài sản trọng yếu",
+    "subtitle": "Tiến trình kỹ thuật hợp lý tới tài sản CRITICAL — mỗi chuỗi đã đi được tới đâu.",
+    "loading": "Đang tính đường kỹ thuật…",
+    "failedLoad": "Không tải được đường kỹ thuật.",
+    "empty": "Không có mục tiêu CRITICAL hoặc đường nào để hiển thị.",
+    "realized": "đạt {{pct}}%",
+    "entry": "Điểm vào",
+    "target": "Mục tiêu",
+    "observed": "đã quan sát",
+    "hypothetical": "giả định",
+    "noCoverage": "(chưa có kỹ thuật trong thư viện)",
+    "export": "Xuất CSV"
   }
 }

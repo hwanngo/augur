@@ -5,6 +5,7 @@
     "topology": "Topology",
     "hostRisk": "Host Risk",
     "coverageGaps": "Coverage Gaps",
+    "attackPaths": "Attack Paths",
     "handover": "Handover",
     "drill": "Drill",
     "account": "Account",
@@ -553,5 +554,19 @@
       "sections": { "newAlerts": "New alerts", "assigned": "Assigned", "resolved": "Resolved", "reopened": "Reopened" },
       "col": { "scenario": "Scenario", "severity": "Severity", "assignee": "Assignee", "status": "Status", "when": "When" }
     }
+  },
+  "attackPaths": {
+    "title": "Crown-Jewel Technique Paths",
+    "subtitle": "Plausible technique progressions to CRITICAL assets — how far along each chain already is.",
+    "loading": "Computing technique paths…",
+    "failedLoad": "Failed to load technique paths.",
+    "empty": "No CRITICAL targets or paths to show.",
+    "realized": "{{pct}}% realized",
+    "entry": "Entry",
+    "target": "Target",
+    "observed": "observed",
+    "hypothetical": "hypothetical",
+    "noCoverage": "(no library coverage)",
+    "export": "Export CSV"
   }
 }

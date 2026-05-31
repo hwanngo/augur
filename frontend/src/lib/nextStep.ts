@@ -68,7 +68,7 @@ export function formatStall(s: Stall): string {
     case 'no_candidate':
       return `no event matching "${s.step_name}" was seen`;
     case 'temporal':
-      return `closest candidate on ${s.host ?? '?'} was Δ${Math.round(s.delta_seconds)}s — past the ${s.window_seconds}s window`;
+      return `closest candidate on ${s.host ?? '?'} fell outside the ${s.window_seconds}s window (Δ${Math.round(s.delta_seconds)}s)`;
     case 'spatial':
       return `candidate host ${s.host ?? '?'} is in ${s.zone ?? '?'}, not an applicable zone (${s.applicable_zones.join(', ')})`;
     case 'link':

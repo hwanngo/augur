@@ -20,11 +20,34 @@ from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role, verify_csrf
 from augur.api.drill import run_drill
+from augur.response.playbook import build_playbook
+from augur.engine.scoring import Detection
+from augur.connectors import get_sink
+from augur.alerting.acfg import build_sink_factory
 from pydantic import BaseModel, ConfigDict
+import tempfile
 
 # Absolute bounds used when only one of from/to is supplied (engine never sees "now").
 _EPOCH_MIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _FAR_FUTURE = datetime(9999, 12, 31, tzinfo=timezone.utc)
+
+
+def _rebuild_detection(stored: dict) -> Detection:
+    """Rebuild a Detection from a stored public dict for Sink.emit.
+
+    Mirrors alerting.notify._detection_from_alert. Drops keys that aren't Detection
+    fields (e.g. the `stall` enrichment windowed_detections adds to partial dicts);
+    the dataclass-default _-prefixed fields are simply re-derived by the sink's own
+    _public() at emit time.
+    """
+    fields = set(Detection.__dataclass_fields__)
+    return Detection(**{k: v for k, v in stored.items() if k in fields})
+
+
+def _dispatch_jsonl_path() -> str:
+    """Server-chosen jsonl output path; NEVER taken from the request body. [AUDIT #3]"""
+    return tempfile.NamedTemporaryFile(
+        prefix="augur-dispatch-", suffix=".jsonl", delete=False).name
 
 
 def _parse_one(value: str | None, default: datetime) -> datetime:
@@ -214,6 +237,52 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             return run_drill(body.scenario_id, body.host, scenarios, topology)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/api/playbook")
+    def playbook(scenario_id: str, _=Depends(require_role("viewer"))):
+        scen = next((s for s in scenarios if s.scenario_id == scenario_id), None)
+        if scen is None:
+            raise HTTPException(status_code=404, detail=f"unknown scenario_id: {scenario_id!r}")
+        return build_playbook(scen)
+
+    class _DispatchBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        scenario_id: str
+        sink: str = "preview"
+
+    @app.post("/api/dispatch")
+    def dispatch(body: _DispatchBody,
+                 _user=Depends(require_role("analyst")),
+                 _csrf: None = Depends(verify_csrf)):
+        stored = next((d for d in all_detections if d["scenario_id"] == body.scenario_id), None)
+        if stored is None:
+            raise HTTPException(status_code=404, detail=f"no detection for {body.scenario_id!r}")
+        if body.sink == "preview":                       # [AUDIT #1] return stored dict verbatim
+            return {"ok": True, "sink": "preview", "payload": stored}
+        detection = _rebuild_detection(stored)           # stall-safe real Detection for emit
+        if body.sink == "stdout":                        # [AUDIT #2] writes to process stdout
+            get_sink("stdout").emit(detection)
+            return {"ok": True, "sink": "stdout", "payload": stored}
+        if body.sink == "jsonl":                          # [AUDIT #3] server path + close()
+            sink = get_sink("jsonl", path=_dispatch_jsonl_path())
+            try:
+                sink.emit(detection)
+            finally:
+                sink.close()
+            return {"ok": True, "sink": "jsonl", "payload": stored}
+        # [AUDIT #4] real sink: resolve ONLY from persisted admin config (never request kwargs).
+        cfg = app.state.alerting.cfg.get()
+        factory = build_sink_factory(cfg.get("sinks", {}))
+        sink = factory(body.sink)
+        if sink is None:                                  # unknown name OR known-but-unconfigured → 422
+            raise HTTPException(status_code=422, detail=f"sink not available: {body.sink!r}")
+        try:
+            sink.emit(detection)
+        finally:
+            close = getattr(sink, "close", None)
+            if callable(close):
+                close()
+        return {"ok": True, "sink": body.sink, "payload": stored}
 
     from augur.api.metrics_endpoint import platform_metrics
 

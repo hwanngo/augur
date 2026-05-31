@@ -56,15 +56,16 @@ Augur được tổ chức thành các hệ thống con tập trung, có thể k
 | **Graph** | `graph/` | ABC `GraphBackend` với hai triển khai: `NetworkXBackend` (mặc định, không cần hạ tầng) và `Neo4jBackend` (tùy chọn). Các nút có kiểu: `HostNode`, `ProcessNode`, `FileNode`. Các loại cạnh: `SPAWNED`, `LOADED`, `EXHIBITED`, `RUNS_ON`. `build_graph(events, topology, backend)`. |
 | **Topology** | `topology/` | `load_topology()` + `Topology.enrich(host) -> (Zone, Criticality)`. Nguồn xác thực cho vùng và mức độ tới hạn — các trường vùng do sự kiện cung cấp bị bỏ qua. Host không xác định → `(Zone.Unknown, Criticality.UNKNOWN)` → thất bại ở tất cả cổng không gian. |
 | **Scenarios** | `scenarios/` | Lược đồ Pydantic (`extra=forbid`): `Scenario`, `Step`, `TemporalLink`, `SpatialConstraints`. Trường `os_family` tùy chọn (mặc định `windows`). `load_scenarios(dir)` tải đệ quy + xác nhận tất cả YAML với tính năng bảo vệ ID trùng lặp. |
-| **Engine** | `engine/` | `criteria.py` (toán tử khớp), `matcher.py` (DFS tiền tố hợp lệ dài nhất, xác định luận), `scoring.py` (`Detection`, `build_detection`, `rank`), `runner.py` (`run_engine(backend, scenarios, min_proximity)`). |
+| **Engine** | `engine/` | `criteria.py` (toán tử khớp), `matcher.py` (DFS tiền tố hợp lệ dài nhất, xác định luận), `scoring.py` (`Detection`, `build_detection` — làm giàu cộng thêm mỗi bước còn thiếu với tiêu chí + cửa sổ thời gian của nó để săn lùng bước kế tiếp, `rank`), `diagnose.py` (gần-trật có thể giải thích: *tại sao* một lần phát hiện một phần bị dừng — cổng mà bước kế tiếp đã thất bại cùng với delta cụ thể; chỉ đọc, tái sử dụng các hàm trợ giúp cổng của matcher, không bao giờ chạm vào chấm điểm), `runner.py` (`run_engine(backend, scenarios, min_proximity)`). |
 | **Connectors** | `connectors/` | Giao thức `Source`/`Sink` + `run_hunt`. Nguồn: Jsonl, Directory, Stdin, Http. Bộ nhận: Stdout, JsonlFile, Webhook, Slack, Jira, CortexXsoar. |
 | **Auth** | `auth/` | Cookie phiên phía máy chủ (`fs_session`, HttpOnly/SameSite=Strict, Secure trong môi trường sản xuất), băm mật khẩu argon2id, lưu trữ SQLite (users/sessions/auth_events), RBAC viewer < analyst < admin, double-submit CSRF, giới hạn tốc độ/khóa trong tiến trình, đóng lỗi `AUGUR_SECRET_KEY` trong sản xuất, khởi động admin qua env/CLI không có mật khẩu mặc định. |
 | **Generative** | `generative/` | Tùy chọn `[ai]` thêm vào. Một LLM (`claude-opus-4-8`) đề xuất các kịch bản đột biến ứng viên; một bộ kiểm tra xác định luận (schema → dedup → FP-guard kiểm tra kích hoạt trên dữ liệu lành tính → kiểm tra khả năng phát hiện) cộng với cổng phê duyệt con người trước khi bất kỳ thứ gì vào thư viện. CLI: `augur.generate`. |
-| **Alerting** | `alerting/` | Vòng đời cảnh báo trạng thái: dedup theo `(scenario_id + hosts)`, các band WATCH/HIGH/CONFIRMED (0.6/0.8/1.0), vòng đời open→acknowledged, thông báo một lần mỗi lần vượt band qua Sinks, màn hình nền tự động (được kiểm soát bởi env `AUGUR_MONITOR_ENABLED`), API + UI hộp thư SOC chỉ đọc. |
+| **Alerting** | `alerting/` | Vòng đời cảnh báo trạng thái: dedup theo `(scenario_id + hosts)`, các band WATCH/HIGH/CONFIRMED (0.6/0.8/1.0), thông báo một lần mỗi lần vượt band qua Sinks, màn hình nền tự động (được kiểm soát bởi env `AUGUR_MONITOR_ENABLED`). Quy trình phân loại SOC đầy đủ: người được giao + trạng thái (open → ack → in_progress → resolved → closed), `/assign` `/status` `/comment`, bộ lọc thời gian, thẻ tóm tắt, chip SLA, thao tác hàng loạt. API + UI hộp thư SOC. |
+| **Response** | `response/` | Response Playbooks: một runbook chuẩn dẫn xuất theo chiến thuật contain/eradicate/recover/validate cho mỗi lần phát hiện (`playbook.py`), cộng với điều phối một-cú-nhấp qua các Sink connector. **Xem trước** không cần hạ tầng theo mặc định; điều phối Slack/Jira thực chỉ qua cấu hình sink cảnh báo được lưu trữ. |
 | **Simulator** | `simulator/` | Bộ tạo nhật ký đa OS xác định luận: hồ sơ và bộ phát per-OS (nghịch đảo của các bộ chuẩn hóa), đường cơ sở lành tính có hạt giống, tiêm tấn công qua `synth`, CLI `--batch`/`--stream`, nạp thư mục cho màn hình. `realism.py` cung cấp các dòng lệnh chính xác theo kỹ thuật và đường dẫn nhị phân thực. |
-| **Metrics** | `metrics/` | Bộ kiểm định: độ phủ MITRE, tỷ lệ dương tính giả, khả năng phát hiện theo kịch bản. CLI: `augur.metrics`. |
-| **API** | `api/` | Backend REST FastAPI. Tất cả các tuyến dữ liệu được kiểm soát RBAC. |
-| **Frontend** | `frontend/` | React 19 + Vite + TypeScript + Tailwind + zustand + react-router v7 + i18next (en/vi). Bảng điều khiển SOC tối. |
+| **Metrics** | `metrics/` | Bộ kiểm định: độ phủ MITRE, tỷ lệ dương tính giả, khả năng phát hiện theo kịch bản. `coverage.py` `coverage_gap_matrix` — lưới chiến thuật×OS về nơi thư viện KHÔNG có độ phủ cho các họ OS được triển khai (độ phủ cloud-stub gộp vào windows/linux). CLI: `augur.metrics`. |
+| **API** | `api/` | Backend REST FastAPI. Tất cả các tuyến dữ liệu được kiểm soát RBAC. Lớp nhà-phân-tích-SOC chỉ đọc: `momentum.py` (đà gần kề — chuỗi tăng/đứng/giảm trung thực từ việc chạy engine trên cùng corpus tại các giới hạn thời gian tăng dần; không có lịch sử bịa đặt, không lưu trữ), `host_risk.py` (Bảng Rủi ro Host — các host được xếp hạng theo Σ(proximity × criticality × severity)), `navigator.py` (xuất lớp JSON ATT&CK Navigator v4.5), `drill.py` (Diễn tập Đội Tím — chạy kịch bản được trình giả lập tiêm vào một cách xác định luận, hạt giống cố định + thời gian gốc). Tất cả đều xây trên engine chỉ đọc; đường chấm điểm không thay đổi. |
+| **Frontend** | `frontend/` | React 19 + Vite + TypeScript + Tailwind + zustand + react-router v7 + i18next (en/vi). Bảng điều khiển SOC tối — có thể cài đặt PWA, đáp ứng hoàn toàn (ngăn kéo hamburger). |
 | **Pipeline** | `pipeline.py` | Lớp nối dây `build_backend()` / `_select_backend()`. |
 
 Các CLI cấp cao nhất: `augur.demo` (chạy engine / phục vụ dashboard), `augur.hunt`, `augur.generate`, `augur.useradmin`, `augur.maintenance` (cắt xén lưu giữ lưu trữ).
@@ -128,10 +129,13 @@ Tất cả các tuyến dữ liệu đều được kiểm soát RBAC. Tài li�
 |----------|----------|
 | Sức khỏe | `GET /api/health` |
 | Dữ liệu | `GET /api/detections`, `/api/scenarios`, `/api/topology`, `/api/metrics` |
+| Lớp phân tích | `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer` |
+| Diễn tập | `POST /api/drill` |
+| Response | `GET /api/playbook`, `POST /api/dispatch` |
 | Xác thực | `POST /api/auth/login`, `logout`, `me`, `change-password`, `sessions` |
 | Người dùng | `GET/POST/PATCH/DELETE /api/users…` |
 | Generative | `POST /api/generate`, `GET/POST/DELETE /api/candidates…` |
-| Alerting | `GET /api/alerts`, `/api/alerts/summary`, `/api/alerts/{id}`, `POST /api/alerts/{id}/ack`, `GET/PUT /api/alerts/config`, `POST /api/alerts/scan` |
+| Alerting | `GET /api/alerts`, `/api/alerts/summary`, `/api/alerts/{id}`, `POST /api/alerts/{id}/ack`, phân loại `/assign` `/status` `/comment`, `GET/PUT /api/alerts/config`, `POST /api/alerts/scan` |
 
 Bảo vệ CSRF được áp dụng cho tất cả các endpoint có thay đổi dữ liệu. React SPA được phục vụ từ `frontend/dist` với định tuyến dự phòng SPA.
 
@@ -139,17 +143,22 @@ Bảo vệ CSRF được áp dụng cho tất cả các endpoint có thay đổi
 
 ## Frontend (Bảng điều khiển SOC React)
 
-Frontend là bảng điều khiển SOC tối được xây dựng với React 19, Vite, TypeScript, Tailwind CSS, zustand để quản lý trạng thái, react-router v7, và i18next với bản địa hóa tiếng Anh và tiếng Việt.
+Frontend là bảng điều khiển SOC tối được xây dựng với React 19, Vite, TypeScript, Tailwind CSS, zustand để quản lý trạng thái, react-router v7, và i18next với bản địa hóa tiếng Anh và tiếng Việt. Bảng điều khiển **có thể cài đặt PWA** và **đáp ứng hoàn toàn** (ngăn kéo hamburger trên màn hình nhỏ).
 
-Các trang:
+Các trang: Dashboard, Scenarios, Topology, Host Risk, Coverage Gaps, Drill, Generated, Alerts, Users, Sessions, Account, Audit.
 
 - **Dashboard** — thẻ phát hiện được xếp hạng với thanh gần kề, phân tích từng bước, và các truy vấn KQL/Sigma
 - **Scenarios** — duyệt thư viện kịch bản đầy đủ
 - **Topology** — trực quan hóa bản đồ vùng mạng
+- **Host Risk** — Bảng Rủi ro Host: các host được xếp hạng theo Σ(proximity × criticality × severity)
+- **Coverage Gaps** — Ma trận Lỗ hổng Độ phủ: lưới chiến thuật×OS về nơi thư viện không có độ phủ cho các họ OS được triển khai (không có cột Cloud — cloud-stub gộp vào Windows/Linux)
+- **Drill** — Diễn tập Đội Tím: chọn một kịch bản + host → trình giả lập xác định luận tiêm nó vào một nguồn lành tính → engine chỉ đọc chạy → lần phát hiện hiện ra (huấn luyện / chứng minh độ phủ)
 - **Generated** — xem xét và phê duyệt/từ chối các kịch bản ứng viên do LLM tạo ra
-- **Alerts** — hộp thư SOC với thông báo badge + toast; xác nhận các cảnh báo mở
+- **Alerts** — hộp thư SOC với thông báo badge + toast và quy trình phân loại đầy đủ: người được giao + trạng thái (open → ack → in_progress → resolved → closed), bình luận, bộ lọc thời gian, thẻ tóm tắt, chip SLA, thao tác hàng loạt
 - **Users / Sessions** — quản lý dành cho admin
 - **Account / Audit** — cài đặt cá nhân và nhật ký sự kiện xác thực
+
+**DetectionCard** dùng chung giờ cũng hiển thị hướng dẫn bước kế tiếp, chẩn đoán gần-trật "tại sao nó bị dừng", một sparkline đà gần kề, một bảng response-playbook, và một thao tác "Export ATT&CK Layer".
 
 Bản dựng frontend tách biệt với gói Python. `make demo` phục vụ `frontend/dist` đã được dựng sẵn. Để phát triển UI, chạy `pnpm dev` trong `frontend/`.
 
@@ -207,7 +216,7 @@ make dev
 **Không giao diện / các điểm vào khác** (không UI, không đăng nhập):
 
 ```bash
-make test        # 427 kiểm thử, 3 bỏ qua (Neo4j + AI tùy chọn)
+make test        # 634 kiểm thử, 3 bỏ qua (Neo4j + AI tùy chọn)
 make engine      # chạy engine không giao diện → in phát hiện được xếp hạng, thoát
 ```
 
@@ -315,19 +324,20 @@ Khớp kịch bản, chấm điểm, và đầu ra API giống hệt nhau bất 
 | `src/augur/ingest/jsonl.py` | `read_jsonl()`, `IngestError` |
 | `src/augur/normalize/` | Registry bộ chuẩn hóa đa OS: `windows_sysmon`, `linux_auditd`, `macos_esf`, shim `ecs.py` |
 | `src/augur/graph/` | ABC `GraphBackend`, `NetworkXBackend`, `Neo4jBackend`, `builder.py`, mô hình nút/cạnh |
-| `src/augur/engine/` | `criteria.py`, `matcher.py`, `scoring.py`, `runner.py` |
+| `src/augur/engine/` | `criteria.py`, `matcher.py`, `scoring.py`, `diagnose.py`, `runner.py` |
 | `src/augur/connectors/` | Giao thức `Source`/`Sink`, `sources.py`, `sinks.py`, `runner.py` |
 | `src/augur/auth/` | argon2id, sessions, RBAC, CSRF, rate-limit, `router.py`, `users_router.py`, `store.py` |
 | `src/augur/generative/` | Tạo ứng viên LLM, bộ kiểm tra guardrail, `router.py`, `eval.py`, `synth.py` |
-| `src/augur/alerting/` | Vòng đời cảnh báo trạng thái, bands, `monitor.py`, `notify.py`, `router.py`, `store.py` |
+| `src/augur/alerting/` | Vòng đời cảnh báo trạng thái + quy trình phân loại, bands, `monitor.py`, `notify.py`, `router.py`, `store.py` |
+| `src/augur/response/` | Response Playbooks: `playbook.py` (runbook dẫn xuất theo chiến thuật), điều phối qua Sink connector (mặc định xem trước) |
 | `src/augur/simulator/` | Bộ tạo nhật ký đa OS, `profiles.py`, `emitters.py`, `realism.py`, `inject.py` |
-| `src/augur/metrics/` | Độ phủ MITRE, tỷ lệ FP, khả năng phát hiện, `report.py` |
-| `src/augur/api/app.py` | Ứng dụng FastAPI, nối dây tuyến, dự phòng SPA |
+| `src/augur/metrics/` | Độ phủ MITRE, tỷ lệ FP, khả năng phát hiện, `coverage.py` (`coverage_gap_matrix`), `report.py` |
+| `src/augur/api/app.py` | Ứng dụng FastAPI, nối dây tuyến, dự phòng SPA; tuyến phân tích `momentum.py`, `host_risk.py`, `navigator.py`, `drill.py` |
 | `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` |
 | `src/augur/demo.py` | CLI `main()`: `--logs`, `--min-proximity`, `--no-serve`, `--port` |
 | `frontend/` | React 19 + Vite + TS + Tailwind + zustand + react-router v7 + i18next |
 | `sample_data/` | Dữ liệu TP theo kịch bản (40), dữ liệu chấp nhận (6), corpus (9.616 sự kiện) |
-| `tests/` | 427 passed, 3 skipped (kiểm thử tích hợp Neo4j + AI tùy chọn) |
+| `tests/` | 634 passed, 3 skipped (kiểm thử tích hợp Neo4j + AI tùy chọn) |
 | `docs/en/` | Bộ tài liệu này |
 
 ---
@@ -349,7 +359,7 @@ Xem [ENGINE.md](ENGINE.md) để biết mô tả thuật toán đầy đủ, ví
 ## Kiểm thử
 
 ```bash
-make test                                          # 427 passed, 3 skipped
+make test                                          # 634 passed, 3 skipped
 uv run pytest -q                                   # tương tự
 uv run pytest -v tests/test_acceptance.py          # chỉ kiểm thử chấp nhận
 uv run pytest tests/test_scenario_library.py       # xác nhận tất cả 40 tệp YAML kịch bản

@@ -49,13 +49,13 @@ Các extra `neo4j`, `grpc`, và `ai` **không** được cài mặc định. Xem
 
 ```bash
 make test                                      # = uv run pytest -q
-uv run pytest -q                               # tương tự — 427 passed, 3 skipped
+uv run pytest -q                               # tương tự — 634 passed, 3 skipped
 uv run pytest -v                               # đầu ra chi tiết
 uv run pytest -v tests/test_acceptance.py      # một tệp cụ thể
 uv run pytest -k "test_scoring"               # theo từ khóa
 ```
 
-Kết quả cơ bản mong đợi: **427 passed, 3 skipped**. 3 bài bị bỏ qua là các bài kiểm thử tích hợp Neo4j (luôn bị bỏ qua trừ khi `AUGUR_NEO4J_TEST=1` — xem bên dưới).
+Kết quả cơ bản mong đợi: **634 passed, 3 skipped**. 3 bài bị bỏ qua là các bài kiểm thử tích hợp Neo4j (luôn bị bỏ qua trừ khi `AUGUR_NEO4J_TEST=1` — xem bên dưới).
 
 ### Yêu cầu TDD
 
@@ -265,7 +265,7 @@ uv run pytest tests/test_scenario_tp_fixtures.py -v
 ### 6. Chạy toàn bộ bộ kiểm thử
 
 ```bash
-make test   # 427 passed, 3 skipped — không có hồi quy
+make test   # 634 passed, 3 skipped — không có hồi quy
 ```
 
 ---
@@ -442,7 +442,7 @@ lệnh, ví dụ `make demo PORT=9000`. Mỗi mục tiêu có chú thích `## �
 | `make help` | Liệt kê tất cả mục tiêu, phân nhóm (mục tiêu mặc định) |
 | `make install` | `uv sync` — tạo/cập nhật venv |
 | `make dev` | Chạy API (`:8000`) + Vite dev server (`:5173`) cùng lúc — UI tải lại nóng |
-| `make test` | `uv run pytest -q` — toàn bộ bộ kiểm thử (427 passed, 3 skipped) |
+| `make test` | `uv run pytest -q` — toàn bộ bộ kiểm thử (634 passed, 3 skipped) |
 | `make engine` | Chạy demo headless trên mẫu 2-attack tích hợp sẵn (`--no-serve`) |
 | `make demo` | Dashboard trên corpus `enterprise_day.jsonl` đầy đủ — `http://127.0.0.1:8000`; khởi tạo đăng nhập `admin`/`dev-password-123` trên DB mới |
 | `make demo-min` | Dashboard trên mẫu 2-attack tối giản |

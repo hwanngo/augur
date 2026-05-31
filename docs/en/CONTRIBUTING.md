@@ -49,13 +49,13 @@ The `neo4j`, `grpc`, and `ai` extras are **not** installed by default. See the "
 
 ```bash
 make test                                      # = uv run pytest -q
-uv run pytest -q                               # same — 427 passed, 3 skipped
+uv run pytest -q                               # same — 634 passed, 3 skipped
 uv run pytest -v                               # verbose
 uv run pytest -v tests/test_acceptance.py      # one file
 uv run pytest -k "test_scoring"               # by keyword
 ```
 
-Expected baseline: **427 passed, 3 skipped**. The 3 skipped are the Neo4j integration tests (always skipped unless `AUGUR_NEO4J_TEST=1` — see below).
+Expected baseline: **634 passed, 3 skipped**. The 3 skipped are the Neo4j integration tests (always skipped unless `AUGUR_NEO4J_TEST=1` — see below).
 
 ### TDD expectation
 
@@ -265,7 +265,7 @@ uv run pytest tests/test_scenario_tp_fixtures.py -v
 ### 6. Run the full suite
 
 ```bash
-make test   # 427 passed, 3 skipped — no regressions
+make test   # 634 passed, 3 skipped — no regressions
 ```
 
 ---
@@ -442,7 +442,7 @@ e.g. `make demo PORT=9000`. Each target is annotated with a `## …` comment tha
 | `make help` | List all targets, grouped (the default goal) |
 | `make install` | `uv sync` — create/update venv |
 | `make dev` | Run the API (`:8000`) + Vite dev server (`:5173`) together — hot-reload UI |
-| `make test` | `uv run pytest -q` — full suite (427 passed, 3 skipped) |
+| `make test` | `uv run pytest -q` — full suite (634 passed, 3 skipped) |
 | `make engine` | Headless demo on built-in 2-attack sample (`--no-serve`) |
 | `make demo` | Dashboard on the full `enterprise_day.jsonl` corpus — `http://127.0.0.1:8000`; bootstraps an `admin`/`dev-password-123` login on a fresh DB |
 | `make demo-min` | Dashboard on the minimal 2-attack sample |

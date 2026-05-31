@@ -114,7 +114,7 @@ Engine của Augur không sử dụng LLM và không có sự ngẫu nhiên tron
 
 Điều này làm cho Augur:
 - **Có thể kiểm tra** — bạn có thể truy tìm chính xác nút đồ thị nào khớp với tiêu chí bước nào
-- **Có thể kiểm thử** — bộ kiểm thử có 427 khẳng định chạy engine đầy đủ với đầu vào cố định và khẳng định đầu ra chính xác
+- **Có thể kiểm thử** — bộ kiểm thử có 634 khẳng định chạy engine đầy đủ với đầu vào cố định và khẳng định đầu ra chính xác
 - **Đáng tin cậy** — một nhà phân tích có thể giải thích mọi phát hiện cho quản lý mà không cần "mô hình đã nghĩ như vậy"
 
 Lớp AI (tùy chọn, tách biệt khỏi chấm điểm) chỉ dùng để *sáng tạo các kịch bản mới* ngoại tuyến — nó không chạm vào đường chấm điểm.
@@ -220,7 +220,7 @@ Những lưu ý này không phải là lỗi — chúng là phạm vi thành th�
 
 ```bash
 make install    # uv sync (cài đặt một lần)
-make test       # 427 kiểm thử
+make test       # 634 kiểm thử
 make engine     # in phát hiện, thoát
 make demo       # in phát hiện + mở dashboard tại http://127.0.0.1:8000
 make up         # stack Docker đầy đủ (app + Neo4j)

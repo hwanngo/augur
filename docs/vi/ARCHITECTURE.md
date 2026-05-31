@@ -142,8 +142,14 @@ Engine gồm ba module được kết nối bởi `runner.py`:
 - **Các route xác thực**: `/api/auth/{login,logout,me,change-password,sessions}`.
 - **Các route cảnh báo**: `/api/alerts`, `/api/alerts/{id}`, `/api/alerts/{id}/ack`, `/api/alerts/config`, `/api/alerts/scan`.
 - **Các route sinh nội dung** (opt-in): `/api/generate`, `/api/candidates`.
+- **Các route tầng phân tích** (chỉ đọc, mang tính bổ sung — xem [Tầng Phân Tích](#tầng-phân-tích--hỗ-trợ-quyết-định-soc-chỉ-đọc)):
+  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`;
+  `POST /api/drill`, `/api/dispatch`. Cấu trúc request/response đầy đủ nằm trong [API.md](API.md).
 - **Quản lý người dùng**: `/api/users/…`.
 - **React SPA**: đầu ra đã build được mount từ `frontend/dist` với SPA fallback để hỗ trợ định tuyến phía client.
+  Các trang phân tích mới `/host-risk`, `/coverage-gaps`, `/drill`; `DetectionCard` dùng chung được làm
+  phong phú thêm (truy vết bước kế tiếp, lý do dừng, sparkline momentum, bảng playbook). Console có thể cài
+  đặt dưới dạng PWA và đáp ứng (responsive).
 
 `_public(d)` loại bỏ bất kỳ trường Detection nào có tên bắt đầu bằng `_` (`_latest_ts`, `_latest_ts_epoch`, `_severity_rank`) trước khi tuần tự hóa sang JSON. Các trường private này chỉ tồn tại để phục vụ việc sắp xếp.
 
@@ -187,6 +193,34 @@ Một bộ tạo nhật ký đa hệ điều hành tất định được dùng 
 ### Metrics — `augur/metrics/`
 
 Khai thác đánh giá: độ phủ tactic/technique theo MITRE ATT&CK, tỷ lệ dương tính giả trên corpus benign của simulator, khả năng phát hiện theo từng kịch bản. CLI: `python -m augur.metrics`. Khả năng phát hiện là 100% theo thiết kế (các kịch bản được soạn thảo để thân thiện với dữ liệu tổng hợp); tỷ lệ FP 0.0 chỉ được đo trên corpus benign do simulator tạo ra, không phải trên telemetry thực.
+
+---
+
+## Tầng Phân Tích — hỗ trợ quyết định SOC chỉ đọc
+
+Một tầng tính năng dành cho chuyên viên phân tích SOC nằm tại **ranh giới API/app** (cộng thêm một cặp
+trình trợ giúp chỉ đọc kề bên engine). Mọi thành phần dưới đây đều **mang tính bổ sung và chỉ đọc**: chúng
+chạy lại hoặc tổng hợp trên đầu ra *hiện có* của engine tất định, simulator, thư viện kịch bản, hoặc
+topology. Không thành phần nào chạm vào matcher tiền tố liên tiếp dài nhất hay đường dẫn tính điểm — mã đó
+giống hệt đến từng byte và một bài kiểm tra bảo vệ tính tất định chứng minh điều này. Đây là điểm kiến trúc
+cốt lõi: cả một tầng phân tích được thêm vào **mà không thay đổi engine**.
+
+| Thành phần | Endpoint | Chức năng | Đọc / tái sử dụng |
+|------------|----------|-----------|-------------------|
+| `engine/diagnose.py` | (kề bên engine) | Giải thích các trường hợp suýt khớp: chẩn đoán chỉ đọc *vì sao* một phát hiện một phần bị dừng. Chạy lại các hàm trợ giúp cổng độc lập của matcher cho bước kế tiếp và báo cáo cổng thất bại + delta. **Không nằm trong đường tính điểm.** | Graph backend, các hàm trợ giúp cổng của matcher |
+| `engine/scoring.py` `build_detection` | — | Bổ sung làm phong phú `missing_steps` với thông tin tiêu chí + thời gian (truy vết bước kế tiếp). Proximity / `matched_len` / xếp hạng **không đổi**. | Chuỗi đã khớp |
+| `api/momentum.py` | `GET /api/momentum` | Momentum proximity: một chuỗi tăng / phẳng / giảm trung thực được dựng bằng cách chạy engine cửa sổ chỉ đọc trên *cùng* corpus tại các giới hạn `to` tăng dần. Không bịa lịch sử, không lưu trữ. | `lru_cache` theo cửa sổ của engine chỉ đọc |
+| `api/host_risk.py` | `GET /api/host_risk` | Bảng Rủi Ro Host: Σ(proximity × criticality × severity) theo từng host. Tổng hợp chỉ đọc. | Detections + topology |
+| `metrics/coverage.py` `coverage_gap_matrix` | `GET /api/coverage_gaps` | Lưới khoảng trống độ phủ Tactics × OS. | Thư viện kịch bản + topology |
+| `api/navigator.py` | `GET /api/navigator_layer` | Xuất layer MITRE ATT&CK Navigator v4.5 (detections / độ phủ). Tuần tự hóa thuần túy. | Detections / độ phủ |
+| `api/drill.py` | `POST /api/drill` | Diễn tập purple-team: **simulator** tất định tạo một feed benign với một kịch bản được tiêm vào, rồi **pipeline engine chỉ đọc hiện có** (normalize → build_graph → run_engine) chạy trên đó. Tất định — seed cố định + base-time cố định, không bao giờ dùng `now`. | Simulator + pipeline engine không đổi |
+| `response/playbook.py` | `GET /api/playbook`, `POST /api/dispatch` | Response Playbooks: một runbook chuẩn dẫn xuất từ tactic, cộng thêm một dispatch phát ra phát hiện qua các **Sink** connector hiện có (mặc định xem trước không cần hạ tầng; sink thực chỉ qua cấu hình alert sink đã lưu). | Detections + connector Sinks |
+
+`api/drill.py` là ví dụ rõ ràng cho câu chuyện engine thuần khiết: nó nạp đầu vào tổng hợp mới vào *cùng*
+engine và không thay đổi gì bên trong nó. `response/playbook.py` tái sử dụng tầng Sink connector thay vì
+thêm một đường xuất mới. Cùng nhau, các hệ con này chứng minh rằng công cụ phân tích chủ động — momentum,
+rủi ro host, khoảng trống độ phủ, xuất ATT&CK Navigator, diễn tập purple-team, và response playbooks — có
+thể được xây dựng hoàn toàn từ việc tái sử dụng chỉ đọc lõi tất định.
 
 ---
 
@@ -274,6 +308,7 @@ Kiểm tra schema (`extra=forbid`, biên dịch regex, thứ tự bước, tính
 3. **Topology là thẩm quyền.** Các trường `zone` trong sự kiện không bao giờ được dùng để đánh giá ràng buộc.
 4. **Tính nghiêm ngặt của schema.** Tất cả pydantic models sử dụng `extra=forbid`. Các trường không rõ trong YAML kịch bản ném ra `ValueError` khi tải.
 5. **Không thay đổi engine từ các hệ thống con nền tảng.** Connectors, auth, alerting, generative, simulator, và metrics không bao giờ import từ `engine/`, `matcher.py`, hoặc `scoring.py` theo cách sửa đổi hành vi của chúng. Engine là một hàm thuần túy của `(backend, scenarios, min_proximity)`.
+6. **Tầng phân tích bổ sung, chỉ đọc.** Toàn bộ tầng phân tích SOC (momentum, rủi ro host, khoảng trống độ phủ, xuất Navigator, diễn tập purple-team, response playbooks, `engine/diagnose.py`, `build_detection` được làm phong phú) nằm tại ranh giới API/app hoặc dưới dạng các trình trợ giúp chỉ đọc kề bên engine. Đường tính điểm tiền tố liên tiếp dài nhất giống hệt **đến từng byte** — được chứng minh bởi một bài kiểm tra bảo vệ tính tất định.
 
 ---
 
@@ -301,6 +336,16 @@ Những lựa chọn cấu trúc cốt lõi, và *vì sao*:
   **mà không chạm vào engine**. Gói `connectors/` hiện thực JSONL/Directory/Stdin/Http sources và
   Stdout/JSONL/Webhook/Slack/Jira/Cortex-XSOAR sinks.
 
+- **Một tầng phân tích được xây bằng tái sử dụng chỉ đọc, không phẫu thuật engine.** Các tính năng dành cho
+  chuyên viên phân tích SOC (momentum proximity, bảng rủi ro host, ma trận khoảng trống độ phủ, xuất ATT&CK
+  Navigator, diễn tập purple-team, response playbooks, giải thích các trường hợp suýt khớp) đều được thêm
+  tại ranh giới API/app hoặc dưới dạng các trình trợ giúp chỉ đọc kề bên engine — chạy lại, tổng hợp, hoặc
+  tuần tự hóa đầu ra *hiện có* của engine, simulator, kịch bản, và topology. Diễn tập purple-team nạp đầu
+  vào tổng hợp mới vào *cùng* engine tất định; dispatch tái sử dụng các Sink connector. Không gì bên trong
+  matcher hay đường tính điểm bị dịch chuyển. Đây là luận đề của kiến trúc thu nhỏ: một sản phẩm chủ động
+  hữu ích phát triển **xung quanh** một lõi đóng băng, có thể kiểm toán. Xem
+  [Tầng Phân Tích](#tầng-phân-tích--hỗ-trợ-quyết-định-soc-chỉ-đọc).
+
 - **Engine luôn thuần khiết (bất biến quan trọng nhất).** Mọi hệ con phía trên được xây để đường tính điểm
   tất định không bao giờ thay đổi — xem [Các Bất Biến](#các-bất-biến).
 
@@ -310,7 +355,7 @@ Những lựa chọn cấu trúc cốt lõi, và *vì sao*:
 
 ```bash
 uv sync                                          # install dependencies
-uv run pytest -q                                 # 427 passed, 3 skipped
+uv run pytest -q                                 # 634 passed, 3 skipped
 python -m augur.demo --no-serve                  # headless engine run
 python -m augur.demo                             # engine + dashboard on :8000
 python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20

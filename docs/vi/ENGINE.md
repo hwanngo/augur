@@ -456,4 +456,4 @@ Hành vi của engine được cố định bởi các bài kiểm tra chấp nh
 | `acceptance/no_detection_benign.jsonl` | Không phát hiện nào trên `min_proximity=0.30` |
 | `acceptance/demo_multi_os.jsonl` | Nhiều kịch bản với điểm đúng, sự kiện đa hệ điều hành |
 
-Bộ bài kiểm tra chạy 427 bài kiểm tra (3 bỏ qua cho Neo4j / AI extras). Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách thêm kịch bản mới và fixture chấp nhận của nó.
+Bộ bài kiểm tra chạy 634 bài kiểm tra (3 bỏ qua cho Neo4j / AI extras). Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách thêm kịch bản mới và fixture chấp nhận của nó.

@@ -114,7 +114,7 @@ Augur's engine uses no LLM and no randomness in its scoring. The matching algori
 
 This makes Augur:
 - **Auditable** — you can trace exactly which graph nodes matched which step criteria
-- **Testable** — the test suite has 427 assertions that run the full engine with fixed inputs and assert exact outputs
+- **Testable** — the test suite has 634 assertions that run the full engine with fixed inputs and assert exact outputs
 - **Trustworthy** — an analyst can explain every detection to a manager without "the model thought so"
 
 The AI layer (opt-in, separate from scoring) is only for *inventing new scenarios* offline — it does not touch the scoring path.
@@ -220,7 +220,7 @@ These caveats are not bugs — they are the honest scope of a Phase 1 determinis
 
 ```bash
 make install    # uv sync (one-time setup)
-make test       # 427 tests
+make test       # 634 tests
 make engine     # print detections, exit
 make demo       # print detections + open dashboard at http://127.0.0.1:8000
 make up         # full Docker stack (app + Neo4j)

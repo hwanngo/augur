@@ -58,7 +58,7 @@ Two toolchains: [**uv**](https://docs.astral.sh/uv/) (Python 3.14 + venv + deps)
 
 ```bash
 make install   # uv sync — Python deps + venv
-make test      # uv run pytest  → 427 passed, 3 skipped
+make test      # uv run pytest  → 634 passed, 3 skipped
 make ui-build  # compile the React console into frontend/dist (pnpm; deps auto-installed)
 ```
 
@@ -139,6 +139,26 @@ Point `--logs` at your own JSONL to hunt real data:
 - **Eval harness** — MITRE coverage, false-positive rate, per-scenario detectability (`python -m augur.metrics`).
 - **React SOC console** (Vite + TS, en/vi i18n) served by FastAPI.
 
+**Detection intelligence & response (all additive + read-only — the scoring path is untouched):**
+- **Next-step hunting** — each partial detection surfaces the *missing* steps' criteria + timing ("what to
+  hunt for next").
+- **Explainable near-misses** — *why* a detection stalled (the gate the next step failed + the concrete
+  delta), via a read-only `engine/diagnose.py` that reuses the matcher's gate helpers.
+- **Proximity momentum** — an honest rising/flat/falling sparkline from running the read-only engine over the
+  same corpus at growing time bounds (no fabricated history).
+- **Host Risk Board** (`/host-risk`) — hosts ranked by Σ(proximity × criticality × severity).
+- **Coverage-Gap Matrix** (`/coverage-gaps`) — a tactics × OS grid of where the library has no coverage for
+  the OS families deployed.
+- **ATT&CK Navigator export** — a MITRE Navigator v4.5 JSON layer (detections or coverage) that opens in the
+  official Navigator.
+- **Purple-Team Drill** (`/drill`) — pick a scenario + host; the deterministic simulator injects it, the
+  read-only engine runs, the detection surfaces (prove coverage / train).
+- **Response Playbooks** — a standard tactic-derived contain/eradicate/recover/validate runbook per detection
+  + one-click dispatch through the connector Sinks (infra-free preview default).
+- **Alert triage workflow** — assign / resolve / comment, time filters, summary cards, SLA chip, bulk actions.
+- **Console quality-of-life** — CSV export, saved filters, keyboard shortcuts, time-range filter,
+  PWA-installable, fully responsive.
+
 ## 📊 Measured (honestly)
 
 `python -m augur.metrics` reports: **40 scenarios · 14/14 tactics · FP 0.0 · detectability 100%.** Read the
@@ -157,8 +177,8 @@ augur/
 ├── scenarios/        # 40 *.yaml across 14 ATT&CK tactic folders (SCEN-WIN/LNX/MAC/CLD-*)
 ├── sample_data/      # per-scenario TP traces + acceptance fixtures + enterprise_day corpus
 │                     # (all regenerable: python -m scripts.regen_sample_data)
-├── frontend/         # React + Vite + TS SOC console (en/vi)
-├── tests/            # pytest suite (infra-free by default: 427 passed, 3 skipped)
+├── frontend/         # React + Vite + TS SOC console (en/vi); pages incl. /host-risk · /coverage-gaps · /drill
+├── tests/            # pytest suite (infra-free by default: 634 passed, 3 skipped)
 ├── docs/en · docs/vi # bilingual documentation
 └── Makefile · pyproject.toml · Dockerfile · docker-compose.yml
 ```

@@ -497,5 +497,5 @@ The engine behaviour is pinned by the acceptance tests in `tests/test_acceptance
 | `acceptance/no_detection_benign.jsonl` | Zero detections above `min_proximity=0.30` |
 | `acceptance/demo_multi_os.jsonl` | Multiple scenarios at correct scores, multi-OS events |
 
-The test suite runs 427 tests (3 skipped for Neo4j / AI extras). See [CONTRIBUTING.md](CONTRIBUTING.md)
+The test suite runs 634 tests (3 skipped for Neo4j / AI extras). See [CONTRIBUTING.md](CONTRIBUTING.md)
 for how to add a new scenario and its acceptance fixture.

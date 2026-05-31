@@ -182,8 +182,14 @@ FastAPI application serving:
 - **Alerting routes**: `/api/alerts`, `/api/alerts/{id}`, `/api/alerts/{id}/ack`,
   `/api/alerts/config`, `/api/alerts/scan`.
 - **Generative routes** (opt-in): `/api/generate`, `/api/candidates`.
+- **Analyst-layer routes** (read-only, additive — see [Analyst Layer](#analyst-layer--read-only-soc-decision-support)):
+  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`;
+  `POST /api/drill`, `/api/dispatch`. Full request/response shapes live in [API.md](API.md).
 - **User management**: `/api/users/…`.
 - **React SPA**: built output mounted from `frontend/dist` with SPA fallback for client-side routing.
+  New analyst pages `/host-risk`, `/coverage-gaps`, `/drill`; the shared `DetectionCard` is enriched
+  (next-step hunt, why-stalled, momentum sparkline, playbook panel). The console is PWA-installable and
+  responsive.
 
 `_public(d)` strips any Detection field whose name starts with `_` (`_latest_ts`, `_latest_ts_epoch`,
 `_severity_rank`) before serialising to JSON. These private fields exist only for sorting.
@@ -249,6 +255,34 @@ Evaluation harness: MITRE ATT&CK tactic/technique coverage, false-positive rate 
 corpus, per-scenario detectability. CLI: `python -m augur.metrics`. Detectability is 100% by construction
 (scenarios are authored to be synth-friendly); FP rate 0.0 is measured only on the simulator-generated
 benign corpus, not on real telemetry.
+
+---
+
+## Analyst Layer — read-only SOC decision support
+
+A SOC-analyst feature layer sits at the **API/app boundary** (plus a pair of engine-adjacent read-only
+helpers). Every piece below is **additive and read-only**: it re-runs or aggregates over the *existing*
+deterministic engine output, the simulator, the scenario library, or the topology. None of it touches the
+longest-valid-prefix matcher or the scoring path — that code is byte-identical and a determinism guard test
+proves it. This is the key architectural point: an entire analyst layer was added **without changing the
+engine**.
+
+| Component | Endpoint | What it does | Reads / reuses |
+|-----------|----------|--------------|----------------|
+| `engine/diagnose.py` | (engine-adjacent) | Explainable near-misses: read-only diagnosis of *why* a partial detection stalled. Re-runs the matcher's standalone gate helpers for the next step and reports the failing gate + delta. **Not in the scoring path.** | Graph backend, matcher gate helpers |
+| `engine/scoring.py` `build_detection` | — | Additively enriches `missing_steps` with criteria + temporal info (next-step hunting). Proximity / `matched_len` / ranking are **unchanged**. | Matched chain |
+| `api/momentum.py` | `GET /api/momentum` | Proximity momentum: an honest rising / flat / falling series built by running the read-only windowed engine over the *same* corpus at growing `to` bounds. No fabricated history, no persistence. | Per-window `lru_cache` of the read-only engine |
+| `api/host_risk.py` | `GET /api/host_risk` | Host Risk Board: Σ(proximity × criticality × severity) per host. Read-only aggregation. | Detections + topology |
+| `metrics/coverage.py` `coverage_gap_matrix` | `GET /api/coverage_gaps` | Tactics × OS coverage-gap grid. | Scenario library + topology |
+| `api/navigator.py` | `GET /api/navigator_layer` | MITRE ATT&CK Navigator v4.5 layer export (detections / coverage). Pure serialization. | Detections / coverage |
+| `api/drill.py` | `POST /api/drill` | Purple-team drill: the deterministic **simulator** generates a benign feed with a chosen scenario injected, then the **existing read-only engine pipeline** (normalize → build_graph → run_engine) runs over it. Deterministic — fixed seed + fixed base-time, never `now`. | Simulator + unchanged engine pipeline |
+| `response/playbook.py` | `GET /api/playbook`, `POST /api/dispatch` | Response Playbooks: a standard tactic-derived runbook, plus a dispatch that emits the detection through the existing connector **Sinks** (infra-free preview by default; real sinks only via the persisted alert sink config). | Detections + connector Sinks |
+
+`api/drill.py` is the clean example of the engine-purity story: it feeds the *same* engine fresh synthetic
+input and changes nothing inside it. `response/playbook.py` reuses the connector Sink layer rather than
+adding a new output path. Together these subsystems demonstrate that proactive analyst tooling — momentum,
+host risk, coverage gaps, ATT&CK Navigator export, purple-team drills, and response playbooks — can be
+built entirely from read-only reuse of the deterministic core.
 
 ---
 
@@ -351,6 +385,10 @@ type-safe firewall. Invalid LLM output raises `ValueError` in the loader and nev
 5. **Zero engine changes from platform subsystems.** Connectors, auth, alerting, generative, simulator,
    and metrics never import from `engine/`, `matcher.py`, or `scoring.py` in a way that modifies their
    behaviour. The engine is a pure function of `(backend, scenarios, min_proximity)`.
+6. **Additive, read-only analyst layer.** The entire SOC-analyst layer (momentum, host risk, coverage
+   gaps, Navigator export, purple-team drill, response playbooks, `engine/diagnose.py`, the enriched
+   `build_detection`) sits at the API/app boundary or as engine-adjacent read-only helpers. The
+   longest-valid-prefix scoring path is **byte-identical** — proven by a determinism guard test.
 
 ---
 
@@ -378,6 +416,15 @@ The load-bearing structural choices, and *why* they were made:
   (Slack/Jira/XSOAR) are added **without touching the engine**. Today's `connectors/` package implements
   JSONL/Directory/Stdin/Http sources and Stdout/JSONL/Webhook/Slack/Jira/Cortex-XSOAR sinks.
 
+- **An analyst layer built by read-only reuse, not engine surgery.** The SOC-analyst features (proximity
+  momentum, host-risk board, coverage-gap matrix, ATT&CK Navigator export, purple-team drill, response
+  playbooks, explainable near-misses) were all added at the API/app boundary or as engine-adjacent
+  read-only helpers — re-running, aggregating, or serializing the *existing* engine output, simulator,
+  scenarios, and topology. The purple-team drill feeds the *same* deterministic engine fresh synthetic
+  input; dispatch reuses the connector Sinks. Nothing inside the matcher or scoring path moved. This is the
+  thesis of the architecture in miniature: a useful proactive product grows **around** a frozen, auditable
+  core. See [Analyst Layer](#analyst-layer--read-only-soc-decision-support).
+
 - **The engine stays pure (the overriding invariant).** Every subsystem above is built so the deterministic
   scoring path never changes — see [Invariants](#invariants).
 
@@ -387,7 +434,7 @@ The load-bearing structural choices, and *why* they were made:
 
 ```bash
 uv sync                                          # install dependencies
-uv run pytest -q                                 # 427 passed, 3 skipped
+uv run pytest -q                                 # 634 passed, 3 skipped
 python -m augur.demo --no-serve                  # headless engine run
 python -m augur.demo                             # engine + dashboard on :8000
 python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20

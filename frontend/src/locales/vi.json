@@ -297,6 +297,9 @@
     "pageOf": "Trang {{page}} / {{pageCount}}",
     "allSeverities": "Tất cả mức độ",
     "allZones": "Tất cả vùng",
-    "noMatches": "Không có kết quả khớp với bộ lọc hiện tại."
+    "noMatches": "Không có kết quả khớp với bộ lọc hiện tại.",
+    "updateAvailable": "Đã có phiên bản Augur mới.",
+    "reload": "Tải lại",
+    "later": "Để sau"
   }
 }

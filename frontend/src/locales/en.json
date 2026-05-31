@@ -297,6 +297,9 @@
     "pageOf": "Page {{page}} / {{pageCount}}",
     "allSeverities": "All severities",
     "allZones": "All zones",
-    "noMatches": "No matches for the current filters."
+    "noMatches": "No matches for the current filters.",
+    "updateAvailable": "A new version of Augur is available.",
+    "reload": "Reload",
+    "later": "Later"
   }
 }

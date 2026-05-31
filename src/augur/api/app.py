@@ -1,4 +1,5 @@
 import asyncio
+import mimetypes
 import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -6,6 +7,9 @@ from pathlib import Path
 from fastapi import FastAPI, Depends, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+
+# Ensure the PWA manifest is served with a correct content type (not octet-stream).
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import build_backend, default_topology, default_scenarios
 from augur.engine.runner import run_engine
 from augur.auth.router import attach_auth

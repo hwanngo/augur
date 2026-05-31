@@ -14,6 +14,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import default_topology, default_scenarios
 from augur.api.detections import windowed_detections
 from augur.api.host_risk import compute_host_risk
+from augur.metrics.coverage import coverage_gap_matrix
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role
 
@@ -141,6 +142,11 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def topology_endpoint(_=Depends(require_role("viewer"))):
         return {"zones": [z.value for z in topology.zones],
                 "assets": [a.model_dump() for a in topology.assets]}
+
+    @app.get("/api/coverage_gaps")
+    def coverage_gaps(_=Depends(require_role("viewer"))):
+        # Read-only: reuses the closure-loaded scenarios + topology; no engine run, no persistence.
+        return coverage_gap_matrix(scenarios, topology)
 
     from augur.api.metrics_endpoint import platform_metrics
 

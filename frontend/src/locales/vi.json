@@ -3,6 +3,7 @@
     "dashboard": "Bảng điều khiển",
     "scenarios": "Kịch bản",
     "topology": "Cấu trúc mạng",
+    "hostRisk": "Rủi ro máy chủ",
     "account": "Tài khoản",
     "sessions": "Phiên đăng nhập",
     "users": "Người dùng",
@@ -137,6 +138,33 @@
     "ariaLabel": "Bảng tài sản",
     "assetCount_one": "{{count}} tài sản",
     "assetCount_other": "{{count}} tài sản"
+  },
+  "hostRisk": {
+    "title": "Bảng rủi ro máy chủ",
+    "search": "Tìm theo máy, vùng hoặc mức…",
+    "loading": "Đang tải rủi ro máy chủ…",
+    "failedLoad": "Không tải được rủi ro máy chủ",
+    "empty": "Không tìm thấy máy chủ nào.",
+    "ariaLabel": "Bảng rủi ro máy chủ",
+    "hostCount_one": "{{count}} máy chủ",
+    "hostCount_other": "{{count}} máy chủ",
+    "moreScenarios": "+{{count}} mục khác",
+    "table": {
+      "host": "Máy chủ",
+      "zone": "Vùng",
+      "criticality": "Mức nghiêm trọng",
+      "score": "Điểm",
+      "band": "Mức",
+      "detections": "Phát hiện",
+      "scenarios": "Kịch bản hàng đầu"
+    },
+    "bands": {
+      "CRITICAL": "Nghiêm trọng",
+      "HIGH": "Cao",
+      "WATCH": "Theo dõi",
+      "LOW": "Thấp",
+      "CLEAR": "Sạch"
+    }
   },
   "account": {
     "title": "Tài khoản của tôi",

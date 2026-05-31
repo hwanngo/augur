@@ -9,6 +9,7 @@ import Dashboard from './pages/Dashboard';
 import Scenarios from './pages/Scenarios';
 import UsersPage from './pages/Users';
 import Topology from './pages/Topology';
+import HostRisk from './pages/HostRisk';
 import Account from './pages/Account';
 import Sessions from './pages/Sessions';
 import Audit from './pages/Audit';
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/scenarios" element={<Scenarios />} />
             <Route path="/topology" element={<Topology />} />
+            <Route path="/host-risk" element={<HostRisk />} />
             <Route path="/account" element={<Account />} />
             <Route path="/sessions" element={<Sessions />} />
             <Route

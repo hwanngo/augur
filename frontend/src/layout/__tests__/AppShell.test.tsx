@@ -35,6 +35,11 @@ describe('AppShell nav', () => {
     expect(screen.getByRole('link', { name: /scenarios/i })).toBeInTheDocument();
   });
 
+  it('shows Host Risk link for viewer', () => {
+    setup('viewer');
+    expect(screen.getByRole('link', { name: /host risk/i })).toBeInTheDocument();
+  });
+
   it('displays current user and role badge', () => {
     setup('admin');
     expect(screen.getByText('alice')).toBeInTheDocument();

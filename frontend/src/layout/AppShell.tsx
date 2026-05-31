@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Menu, X } from 'lucide-react';
+import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Menu, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
@@ -44,6 +44,7 @@ export default function AppShell() {
     { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, minRole: 'viewer' as const },
     { to: '/scenarios', label: t('nav.scenarios'), icon: BookOpen, minRole: 'viewer' as const },
     { to: '/topology', label: t('nav.topology'), icon: Network, minRole: 'viewer' as const },
+    { to: '/host-risk', label: t('nav.hostRisk'), icon: ShieldAlert, minRole: 'viewer' as const },
     { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
     { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
     { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },

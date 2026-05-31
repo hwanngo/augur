@@ -133,6 +133,69 @@ và không bao giờ thay đổi đường tính điểm. `kind` của nó là m
 
 **Đà proximity (F2) được hoãn lại** — hiện chưa có trường đà/xu hướng nào trên phản hồi này.
 
+#### `GET /api/host_risk`
+
+Trả về **bảng rủi ro theo từng máy chủ** đã xếp hạng, trả lời câu hỏi *"nên điều tra máy nào
+trước?"*. Rủi ro được tổng hợp trên cùng nguồn phát hiện như `/api/detections`, kết hợp với cấu trúc
+mạng (topology) có thẩm quyền, và được **máy chủ sắp xếp theo rủi ro giảm dần**.
+
+**Tham số truy vấn:** giống hệt `GET /api/detections` (dùng lại đúng nhánh chọn nguồn và cửa sổ thời
+gian):
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Điểm proximity tối thiểu; lọc các phát hiện **trước khi** tổng hợp |
+| `from` | `str \| null` | `null` | Mốc thời gian dưới tuyệt đối (ISO 8601) |
+| `to` | `str \| null` | `null` | Mốc thời gian trên tuyệt đối (ISO 8601) |
+
+Khi bỏ qua cả `from`/`to`, dùng đường nhanh trên danh sách phát hiện đã tính sẵn; khi cung cấp một
+trong hai, các phát hiện được tính lại cho cửa sổ tuyệt đối đó. `min_proximity` được áp dụng **sau**
+khi cắt cửa sổ và trước khi tổng hợp.
+
+**Vai trò yêu cầu:** `viewer`
+
+**Phản hồi lỗi:**
+- `422 Unprocessable Entity` — mốc thời gian ISO không phân tích được, hoặc mốc bị đảo ngược (`from` > `to`)
+
+**Công thức tính điểm.** Mỗi phát hiện đóng góp cho mọi host trong `affected_hosts`:
+
+```
+contribution = proximity × CRIT_WEIGHT[criticality] × SEV_WEIGHT[severity]
+host.score    = round(TỔNG các contribution, 4)
+```
+
+với `SEV_WEIGHT = {LOW:1, MEDIUM:2, HIGH:3, CRITICAL:4}` (khóa bằng chuỗi) và
+`CRIT_WEIGHT = {CRITICAL:4, HIGH:3, MEDIUM:2, LOW:1, UNKNOWN:1}` (mức nghiêm trọng lấy từ topology —
+nguồn có thẩm quyền; vùng trong sự kiện bị bỏ qua). Các hàng được sắp xếp theo `(-score, hostname tăng
+dần)`, nên các máy sạch (`score == 0`) rơi xuống cuối.
+
+**Mức (band)** được suy ra từ điểm: `CRITICAL` ≥ 8, `HIGH` ≥ 4, `WATCH` ≥ 1.5, `LOW` > 0,
+`CLEAR` = 0.
+
+**Tập máy chủ.** Mọi tài sản trong topology đều được trả về (máy sạch xuất hiện ở mức `CLEAR`), cộng
+thêm các host ngoài topology xuất hiện trong phát hiện (trả về với vùng `Unknown` / mức `UNKNOWN`).
+Tên máy được so khớp không phân biệt hoa thường; dùng cách viết hoa chuẩn của topology để hiển thị.
+
+**Phản hồi `200`** — `{ "hosts": [...] }` trong đó mỗi đối tượng host là:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `hostname` | `str` | Tên hiển thị chuẩn (topology), hoặc cách viết thấy đầu tiên nếu ngoài topology |
+| `zone` | `str` | Vùng từ `Topology.enrich` (`Unknown` nếu ngoài topology) |
+| `criticality` | `str` | `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `UNKNOWN` |
+| `score` | `float` | `round(TỔNG(proximity × CRIT_WEIGHT × SEV_WEIGHT), 4)` |
+| `band` | `str` | `CRITICAL` / `HIGH` / `WATCH` / `LOW` / `CLEAR` |
+| `detection_count` | `int` | Số phát hiện đóng góp |
+| `max_proximity` | `float` | Proximity cao nhất trong các phát hiện đóng góp (`0` nếu sạch) |
+| `top_severity` | `str \| null` | Mức nghiêm trọng cao nhất trong các phát hiện đóng góp (`null` nếu sạch) |
+| `top_scenarios` | `list` | Tối đa 3 đóng góp hàng đầu, sắp theo `(contribution giảm, scenario_id tăng)` |
+
+Mỗi mục `top_scenarios` là `{ scenario_id, name, severity, proximity }`.
+
+Endpoint này **chỉ đọc và mang tính bổ sung**: không chạy lượt engine nào và không bao giờ import
+đường scoring / matcher, nên tính tất định của engine được giữ nguyên. Hai lần gọi giống nhau trả về
+kết quả giống nhau.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

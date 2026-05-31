@@ -133,6 +133,68 @@ mutates the scoring path. Its `kind` is one of:
 
 **Proximity momentum (F2) is deferred** — there is no momentum/trend field on this response today.
 
+#### `GET /api/host_risk`
+
+Returns a ranked **per-host risk board** answering *"which host do I investigate first?"*. Risk is
+aggregated over the same detection feed as `/api/detections`, joined against the authoritative
+topology, and **server-sorted by risk descending**.
+
+**Query parameters:** identical to `GET /api/detections` (the same source-selection and windowing
+branch is reused):
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `min_proximity` | `float` | `0.30` | Minimum proximity score; filters detections **before** aggregation |
+| `from` | `str \| null` | `null` | Absolute lower time bound (ISO 8601) |
+| `to` | `str \| null` | `null` | Absolute upper time bound (ISO 8601) |
+
+When both `from`/`to` are omitted the fast path over the precomputed detection list is used; when
+either is supplied detections are recomputed for that absolute window. `min_proximity` is applied
+**after** windowing, before aggregation.
+
+**Role required:** `viewer`
+
+**Error responses:**
+- `422 Unprocessable Entity` — an unparseable ISO timestamp, or inverted bounds (`from` > `to`)
+
+**Scoring formula.** Each detection contributes to every host in its `affected_hosts`:
+
+```
+contribution = proximity × CRIT_WEIGHT[criticality] × SEV_WEIGHT[severity]
+host.score    = round(SUM of contributions, 4)
+```
+
+with `SEV_WEIGHT = {LOW:1, MEDIUM:2, HIGH:3, CRITICAL:4}` (string-keyed) and
+`CRIT_WEIGHT = {CRITICAL:4, HIGH:3, MEDIUM:2, LOW:1, UNKNOWN:1}` (criticality from the topology,
+which is authoritative — event zones are ignored). Rows are sorted by `(-score, hostname asc)`, so
+clean hosts (`score == 0`) sort to the bottom.
+
+**Bands** are derived from the score: `CRITICAL` ≥ 8, `HIGH` ≥ 4, `WATCH` ≥ 1.5, `LOW` > 0,
+`CLEAR` = 0.
+
+**Host set.** Every topology asset is returned (clean hosts appear as `CLEAR`), plus any
+off-topology hosts that appear in detections (returned with zone `Unknown` / criticality `UNKNOWN`).
+Hostnames are matched case-insensitively; the topology's canonical casing is used for display.
+
+**Response `200`** — `{ "hosts": [...] }` where each host object is:
+
+| Field | Type | Description |
+|---|---|---|
+| `hostname` | `str` | Canonical (topology) display name, or first-seen casing if off-topology |
+| `zone` | `str` | Zone from `Topology.enrich` (`Unknown` if off-topology) |
+| `criticality` | `str` | `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `UNKNOWN` |
+| `score` | `float` | `round(SUM(proximity × CRIT_WEIGHT × SEV_WEIGHT), 4)` |
+| `band` | `str` | `CRITICAL` / `HIGH` / `WATCH` / `LOW` / `CLEAR` |
+| `detection_count` | `int` | Number of contributing detections |
+| `max_proximity` | `float` | Highest proximity among contributing detections (`0` if clean) |
+| `top_severity` | `str \| null` | Highest severity among contributing detections (`null` if clean) |
+| `top_scenarios` | `list` | Up to 3 top contributors, ordered by `(contribution desc, scenario_id asc)` |
+
+Each `top_scenarios` entry is `{ scenario_id, name, severity, proximity }`.
+
+This endpoint is **read-only and additive**: it runs no engine pass and never imports the scoring /
+matcher path, so engine determinism is preserved. Two identical calls return identical output.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

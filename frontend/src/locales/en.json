@@ -3,6 +3,7 @@
     "dashboard": "Dashboard",
     "scenarios": "Scenarios",
     "topology": "Topology",
+    "hostRisk": "Host Risk",
     "account": "Account",
     "sessions": "Sessions",
     "users": "Users",
@@ -137,6 +138,33 @@
     "ariaLabel": "Assets table",
     "assetCount_one": "{{count}} asset",
     "assetCount_other": "{{count}} assets"
+  },
+  "hostRisk": {
+    "title": "Host Risk Board",
+    "search": "Search by host, zone, or band…",
+    "loading": "Loading host risk…",
+    "failedLoad": "Failed to load host risk",
+    "empty": "No hosts found.",
+    "ariaLabel": "Host risk table",
+    "hostCount_one": "{{count}} host",
+    "hostCount_other": "{{count}} hosts",
+    "moreScenarios": "+{{count}} more",
+    "table": {
+      "host": "Host",
+      "zone": "Zone",
+      "criticality": "Criticality",
+      "score": "Score",
+      "band": "Band",
+      "detections": "Detections",
+      "scenarios": "Top Scenarios"
+    },
+    "bands": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "WATCH": "Watch",
+      "LOW": "Low",
+      "CLEAR": "Clear"
+    }
   },
   "account": {
     "title": "My Account",

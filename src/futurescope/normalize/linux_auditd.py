@@ -4,12 +4,31 @@ from futurescope.normalize.model import NormalizedEvent, _ext
 
 
 def _argv(raw: dict) -> str | None:
+    """Return command line string from the raw auditd event.
+
+    Priority order:
+    1. a0..aN positional args (most structured, canonical auditd EXECVE form)
+    2. proctitle field  (NUL- or space-separated, real kernels emit this)
+    3. cmdline field    (some EDR/agent overlays emit this instead)
+    4. comm             (last resort: just the executable name)
+    """
     args = []
     i = 0
     while f"a{i}" in raw:
         args.append(str(raw[f"a{i}"]))
         i += 1
-    return " ".join(args) if args else raw.get("comm")
+    if args:
+        return " ".join(args)
+    # Fallback: proctitle (NUL-separated in real auditd; may also be space-separated)
+    proctitle = raw.get("proctitle")
+    if proctitle:
+        return proctitle.replace("\x00", " ")
+    # Fallback: cmdline overlay field
+    cmdline = raw.get("cmdline")
+    if cmdline:
+        return cmdline
+    # Last resort: just comm (existing behaviour when nothing else is present)
+    return raw.get("comm")
 
 
 def _basename(path: str | None) -> str | None:

@@ -3,8 +3,10 @@ import mimetypes
 import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
-from fastapi import FastAPI, Depends, Request
+from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,8 +14,33 @@ from fastapi.staticfiles import StaticFiles
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import build_backend, default_topology, default_scenarios
 from augur.engine.runner import run_engine
+from augur.api.detections import windowed_detections
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role
+
+# Absolute bounds used when only one of from/to is supplied (engine never sees "now").
+_EPOCH_MIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_FAR_FUTURE = datetime(9999, 12, 31, tzinfo=timezone.utc)
+
+
+def _parse_one(value: str | None, default: datetime) -> datetime:
+    if value is None:
+        return default
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"Unparseable ISO timestamp: {value!r}")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _parse_bounds(from_: str | None, to: str | None) -> tuple[datetime, datetime]:
+    frm = _parse_one(from_, _EPOCH_MIN)
+    t = _parse_one(to, _FAR_FUTURE)
+    if frm > t:
+        raise HTTPException(status_code=422, detail="'from' must be <= 'to'")
+    return frm, t
 
 # React SPA build output takes priority; fall back to the legacy vanilla web dir.
 _FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -60,6 +87,16 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     # O(filter) instead of re-running the engine on every call (e.g. a dragged slider).
     all_detections = [_public(asdict(d)) for d in run_engine(backend, scenarios, min_proximity=0.0)]
 
+    # Per-window detections: the static feed makes a process-lifetime cache always valid.
+    # Keyed on (frm_iso, to_iso) absolute ISO strings; topology/scenarios/log_paths via closure.
+    @lru_cache(maxsize=16)
+    def _windowed_cached(frm_iso: str, to_iso: str) -> tuple:
+        dets = windowed_detections(
+            log_paths, topology, scenarios,
+            frm=datetime.fromisoformat(frm_iso), to=datetime.fromisoformat(to_iso),
+        )
+        return tuple(dets)
+
     app = FastAPI(title="Augur", lifespan=_lifespan)
 
     @app.get("/api/health")
@@ -67,8 +104,16 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/detections")
-    def detections(min_proximity: float = 0.30, _=Depends(require_role("viewer"))):
-        return [d for d in all_detections if d["proximity"] >= min_proximity]
+    def detections(min_proximity: float = 0.30,
+                   from_: str | None = Query(None, alias="from"),
+                   to: str | None = Query(None, alias="to"),
+                   _=Depends(require_role("viewer"))):
+        if from_ is None and to is None:
+            dets = all_detections                      # fast path: unchanged precompute
+        else:
+            frm, t = _parse_bounds(from_, to)          # 422 on bad/inverted bounds
+            dets = _windowed_cached(frm.isoformat(), t.isoformat())
+        return [d for d in dets if d["proximity"] >= min_proximity]
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

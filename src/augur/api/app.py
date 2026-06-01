@@ -26,6 +26,7 @@ from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role, verify_csrf
 from augur.api.drill import run_drill
+from augur.api.ioc import match_iocs
 from augur.response.playbook import build_playbook
 from augur.engine.scoring import Detection
 from augur.connectors import get_sink
@@ -309,6 +310,25 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         if result is None:
             raise HTTPException(status_code=404, detail=f"no detection for scenario_id: {scenario_id!r}")
         return result
+
+    class _IocItem(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        type: str
+        value: str
+
+    class _IocBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        iocs: list[_IocItem]
+
+    @app.post("/api/ioc_match")
+    def ioc_match(body: _IocBody,
+                  _user=Depends(require_role("viewer")),
+                  _csrf: None = Depends(verify_csrf)):
+        try:
+            return match_iocs([i.model_dump() for i in body.iocs],
+                              log_paths, scenarios, topology, all_detections)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

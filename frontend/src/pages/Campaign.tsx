@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardCheck, Info } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Crosshair, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
 import Dropdown from '../components/Dropdown';
+import DetailDrawer from '../components/DetailDrawer';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
@@ -82,6 +84,17 @@ export default function Campaign() {
   const [data, setData] = useState<CampaignResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get('scenario');
+  const selectScenario = (id: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('scenario', id); else next.delete('scenario');
+      return next;
+    });
+  };
+  const selectedRow = data?.rows.find((r) => r.scenario_id === selectedId) ?? null;
 
   const run = (os: OsOption, tac: string, minProx: string) => {
     setLoading(true);
@@ -260,8 +273,30 @@ export default function Campaign() {
                 </thead>
                 <tbody>
                   {data.rows.map((r) => (
-                    <tr key={r.scenario_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td className="px-3 py-2.5 text-xs font-mono" style={{ color: 'var(--fg)' }}>{r.scenario_id}</td>
+                    <tr
+                      key={r.scenario_id}
+                      style={{
+                        borderBottom: '1px solid var(--border)',
+                        background: selectedId === r.scenario_id ? '#1b2129' : undefined,
+                      }}
+                      className="transition-colors hover:bg-[#1e242c]"
+                    >
+                      <td className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => selectScenario(r.scenario_id)}
+                          aria-selected={selectedId === r.scenario_id}
+                          aria-label={t('campaign.detail.open', { name: r.name })}
+                          className="text-xs font-mono text-left cursor-pointer hover:underline focus:underline focus:outline-none"
+                          style={{
+                            color: 'var(--fg)',
+                            boxShadow:
+                              selectedId === r.scenario_id ? 'inset 2px 0 0 0 var(--accent)' : undefined,
+                          }}
+                        >
+                          {r.scenario_id}
+                        </button>
+                      </td>
                       <td className="px-3 py-2.5 text-xs" style={{ color: 'var(--fg)' }}>{r.name}</td>
                       <td className="px-3 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>{r.tactic}</td>
                       <td className="px-3 py-2.5 text-xs font-mono" style={{ color: 'var(--muted)' }}>{r.host ?? '—'}</td>
@@ -310,6 +345,85 @@ export default function Campaign() {
           )}
         </>
       )}
+
+      <DetailDrawer
+        open={!!selectedRow}
+        title={selectedRow ? t('campaign.detail.title', { name: selectedRow.name }) : ''}
+        onClose={() => selectScenario(null)}
+        footer={
+          selectedRow ? (
+            <Link
+              to={`/drill?scenario_id=${encodeURIComponent(selectedRow.scenario_id)}`}
+              className="btn-secondary py-1.5 px-3 text-xs inline-flex items-center gap-1"
+            >
+              <Crosshair size={12} aria-hidden />
+              {t('drill.proveScenario')}
+            </Link>
+          ) : undefined
+        }
+      >
+        {selectedRow && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.col.tactic')}</div>
+                <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{selectedRow.tactic}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.technique')}</div>
+                <div className="mt-0.5 font-mono" style={{ color: 'var(--fg)' }}>{selectedRow.technique}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.osFamily')}</div>
+                <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{selectedRow.os_family}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.host')}</div>
+                <div className="mt-0.5 font-mono" style={{ color: 'var(--fg)' }}>{selectedRow.host ?? '—'}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.status')}</div>
+                <div className="mt-0.5" style={{ color: STATUS_COLOR[selectedRow.status] }}>{t(`campaign.status.${selectedRow.status}`)}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.proximity')}</div>
+                <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{selectedRow.proximity.toFixed(2)}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('campaign.detail.steps')}</div>
+                <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{selectedRow.matched_steps}/{selectedRow.total_steps}</div>
+              </div>
+            </div>
+
+            {selectedRow.feed_summary && (
+              <div>
+                <div className="uppercase tracking-wide mb-2" style={{ color: 'var(--muted)' }}>{t('campaign.detail.feed')}</div>
+                <dl className="grid grid-cols-3 gap-2">
+                  <div>
+                    <dt style={{ color: 'var(--muted)' }}>{t('campaign.detail.feedTotal')}</dt>
+                    <dd className="tabular-nums" style={{ color: 'var(--fg)' }}>{selectedRow.feed_summary.total_events}</dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: 'var(--muted)' }}>{t('campaign.detail.feedBaseline')}</dt>
+                    <dd className="tabular-nums" style={{ color: 'var(--fg)' }}>{selectedRow.feed_summary.baseline_events}</dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: 'var(--muted)' }}>{t('campaign.detail.feedInjected')}</dt>
+                    <dd className="tabular-nums" style={{ color: 'var(--fg)' }}>{selectedRow.feed_summary.injected_events}</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {selectedRow.note && (
+              <div>
+                <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>{t('campaign.detail.note')}</div>
+                <p style={{ color: 'var(--fg)' }}>{selectedRow.note}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

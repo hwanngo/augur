@@ -147,7 +147,21 @@
     "empty": "No scenarios found.",
     "loading": "Loading scenarios",
     "failedLoad": "Failed to load scenarios",
-    "ariaLabel": "Scenarios table"
+    "ariaLabel": "Scenarios table",
+    "detail": {
+      "open": "View details for {{name}}",
+      "title": "{{name}}",
+      "severity": "Severity",
+      "osFamily": "OS family",
+      "applicableZones": "Applicable zones",
+      "mitre": "MITRE ATT&CK",
+      "steps": "Detection steps",
+      "step": "Step {{n}}",
+      "criteria": "Matching criteria",
+      "temporalLink": "Temporal link",
+      "loading": "Loading scenario detail…",
+      "failed": "Failed to load scenario detail"
+    }
   },
   "drill": {
     "title": "Purple-Team Drill",
@@ -795,6 +809,21 @@
       "title": "Topology / coverage gaps",
       "note": "No eligible host in the current topology — a coverage/planning gap, not a detection miss.",
       "noHostHeading": "No eligible host"
+    },
+    "detail": {
+      "open": "View details for {{name}}",
+      "title": "{{name}}",
+      "technique": "Technique",
+      "osFamily": "OS family",
+      "host": "Host",
+      "status": "Status",
+      "proximity": "Proximity",
+      "steps": "Steps matched",
+      "feed": "Injected feed",
+      "feedTotal": "Total events",
+      "feedBaseline": "Baseline events",
+      "feedInjected": "Injected events",
+      "note": "Note"
     }
   }
 }

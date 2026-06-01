@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle, Crosshair } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Dropdown from '../components/Dropdown';
 import Pagination from '../components/Pagination';
+import DetailDrawer from '../components/DetailDrawer';
 import { usePagination } from '../lib/usePagination';
 
 const PAGE_SIZE = 12;
@@ -21,7 +22,26 @@ export interface Scenario {
   name: string;
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
   steps: number;
+  os_family: string;
+  applicable_zones: string[];
   mitre: MitreMapping[];
+}
+
+interface ScenarioStep {
+  step_id: number;
+  name: string;
+  temporal_link: { previous_step: number; min_time_delta_seconds: number; max_time_delta_seconds: number; link_scope: string } | null;
+  matching_criteria: Record<string, unknown>;
+}
+export interface ScenarioDetail {
+  scenario_id: string;
+  name: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  os_family: string;
+  applicable_zones: string[];
+  mitre: MitreMapping[];
+  step_count: number;
+  steps: ScenarioStep[];
 }
 
 const SEV_STYLE: Record<Scenario['severity'], { bg: string; fg: string }> = {
@@ -45,6 +65,37 @@ export default function Scenarios() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [query, setQuery] = useState('');
   const [sevFilter, setSevFilter] = useState('');
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get('scenario');
+  const selectScenario = (id: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('scenario', id); else next.delete('scenario');
+      return next;
+    });
+  };
+  const selectedMeta = scenarios.find((s) => s.scenario_id === selectedId) ?? null;
+  const [detail, setDetail] = useState<ScenarioDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) { setDetail(null); setDetailError(null); setDetailLoading(false); return; }
+    let cancelled = false;
+    setDetail(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    apiGet<ScenarioDetail>(`/api/scenarios/${encodeURIComponent(selectedId)}`)
+      .then((d) => { if (!cancelled) { setDetail(d); setDetailLoading(false); } })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setDetailError(err instanceof ApiError ? err.message : t('scenarios.detail.failed'));
+        setDetailLoading(false);
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, t]);
 
   useEffect(() => {
     apiGet<Scenario[]>('/api/scenarios')
@@ -177,10 +228,26 @@ export default function Scenarios() {
                   <tr
                     key={s.scenario_id}
                     className="transition-colors hover:bg-[#1e242c]"
-                    style={{ borderBottom: '1px solid var(--border)' }}
+                    style={{
+                      borderBottom: '1px solid var(--border)',
+                      background: selectedId === s.scenario_id ? '#1b2129' : undefined,
+                    }}
                   >
-                    <td className="px-3 py-2.5 text-xs font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
-                      {s.scenario_id}
+                    <td className="px-3 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => selectScenario(s.scenario_id)}
+                        aria-selected={selectedId === s.scenario_id}
+                        aria-label={t('scenarios.detail.open', { name: s.name })}
+                        className="text-xs font-mono tabular-nums text-left cursor-pointer hover:underline focus:underline focus:outline-none"
+                        style={{
+                          color: 'var(--muted)',
+                          boxShadow:
+                            selectedId === s.scenario_id ? 'inset 2px 0 0 0 var(--accent)' : undefined,
+                        }}
+                      >
+                        {s.scenario_id}
+                      </button>
                     </td>
                     <td className="px-3 py-2.5 font-medium" style={{ color: 'var(--fg)' }}>
                       {s.name}
@@ -238,6 +305,108 @@ export default function Scenarios() {
       {!loading && !error && (
         <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
+
+      <DetailDrawer
+        open={!!selectedMeta}
+        wide
+        title={selectedMeta ? t('scenarios.detail.title', { name: selectedMeta.name }) : ''}
+        onClose={() => selectScenario(null)}
+        footer={
+          selectedMeta ? (
+            <Link
+              to={`/drill?scenario_id=${encodeURIComponent(selectedMeta.scenario_id)}`}
+              className="btn-secondary py-1.5 px-3 text-xs inline-flex items-center gap-1"
+            >
+              <Crosshair size={12} aria-hidden />
+              {t('drill.proveScenario')}
+            </Link>
+          ) : undefined
+        }
+      >
+        {selectedMeta && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.severity')}</div>
+                <div className="mt-1">
+                  <span
+                    className="px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"
+                    style={{ background: SEV_STYLE[selectedMeta.severity].bg, color: SEV_STYLE[selectedMeta.severity].fg }}
+                  >
+                    {selectedMeta.severity}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.osFamily')}</div>
+                <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{selectedMeta.os_family}</div>
+              </div>
+            </div>
+
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.applicableZones')}</div>
+              <div className="flex flex-wrap gap-1">
+                {selectedMeta.applicable_zones.map((z) => (
+                  <span key={z} className="px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                    style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--muted)' }}>{z}</span>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.mitre')}</div>
+              <div className="flex flex-wrap gap-1">
+                {selectedMeta.mitre.map((m, i) => (
+                  <span key={i} className="px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                    style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+                    title={`${m.tactic} — ${m.technique}`}>{m.tactic} · {m.technique}</span>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="uppercase tracking-wide mb-2" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.steps')}</div>
+              {detailLoading && (
+                <div className="flex items-center gap-2 py-3" style={{ color: 'var(--muted)' }}>
+                  <span className="w-4 h-4 rounded-full border-2 animate-spin"
+                    style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
+                    aria-label={t('scenarios.detail.loading')} />
+                  {t('scenarios.detail.loading')}
+                </div>
+              )}
+              {detailError && (
+                <p role="alert" style={{ color: '#ffb4ab' }}>{detailError}</p>
+              )}
+              {detail && (
+                <ol className="space-y-2">
+                  {detail.steps.map((st) => (
+                    <li key={st.step_id} className="rounded-lg border p-2"
+                      style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold" style={{ color: 'var(--fg)' }}>
+                          {t('scenarios.detail.step', { n: st.step_id })}: {st.name}
+                        </span>
+                      </div>
+                      {st.temporal_link && (
+                        <div className="mt-1" style={{ color: 'var(--muted)' }}>
+                          {t('scenarios.detail.temporalLink')}: ≤{st.temporal_link.max_time_delta_seconds}s
+                          ({st.temporal_link.link_scope})
+                        </div>
+                      )}
+                      <div className="mt-1">
+                        <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('scenarios.detail.criteria')}</div>
+                        <pre className="mt-0.5 whitespace-pre-wrap break-words font-mono text-[10px]" style={{ color: 'var(--fg)' }}>
+                          {JSON.stringify(st.matching_criteria, null, 2)}
+                        </pre>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

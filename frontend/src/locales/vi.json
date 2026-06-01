@@ -147,7 +147,21 @@
     "empty": "Không tìm thấy kịch bản nào.",
     "loading": "Đang tải kịch bản",
     "failedLoad": "Không tải được kịch bản",
-    "ariaLabel": "Bảng kịch bản"
+    "ariaLabel": "Bảng kịch bản",
+    "detail": {
+      "open": "Xem chi tiết {{name}}",
+      "title": "{{name}}",
+      "severity": "Mức nghiêm trọng",
+      "osFamily": "Họ HĐH",
+      "applicableZones": "Vùng áp dụng",
+      "mitre": "MITRE ATT&CK",
+      "steps": "Các bước phát hiện",
+      "step": "Bước {{n}}",
+      "criteria": "Tiêu chí khớp",
+      "temporalLink": "Liên kết thời gian",
+      "loading": "Đang tải chi tiết kịch bản…",
+      "failed": "Không tải được chi tiết kịch bản"
+    }
   },
   "drill": {
     "title": "Diễn tập Đội Tím",
@@ -795,6 +809,21 @@
       "title": "Lỗ hổng cấu trúc mạng / phạm vi",
       "note": "Không có máy chủ phù hợp trong cấu trúc mạng hiện tại — đây là lỗ hổng phạm vi/lập kế hoạch, không phải bỏ sót phát hiện.",
       "noHostHeading": "Không có máy chủ phù hợp"
+    },
+    "detail": {
+      "open": "Xem chi tiết {{name}}",
+      "title": "{{name}}",
+      "technique": "Kỹ thuật",
+      "osFamily": "Họ HĐH",
+      "host": "Máy",
+      "status": "Trạng thái",
+      "proximity": "Độ gần",
+      "steps": "Bước khớp",
+      "feed": "Nguồn tiêm vào",
+      "feedTotal": "Tổng sự kiện",
+      "feedBaseline": "Sự kiện nền",
+      "feedInjected": "Sự kiện tiêm",
+      "note": "Ghi chú"
     }
   }
 }

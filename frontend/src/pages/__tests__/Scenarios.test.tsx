@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -15,6 +15,8 @@ const SCENARIOS: Scenario[] = [
     name: 'Lateral Movement via Pass-the-Hash',
     severity: 'CRITICAL',
     steps: 5,
+    os_family: 'windows',
+    applicable_zones: ['CORP'],
     mitre: [{ tactic: 'lateral-movement', technique: 'T1550' }],
   },
   {
@@ -22,6 +24,8 @@ const SCENARIOS: Scenario[] = [
     name: 'Phishing Campaign',
     severity: 'MEDIUM',
     steps: 3,
+    os_family: 'windows',
+    applicable_zones: ['CORP'],
     mitre: [{ tactic: 'initial-access', technique: 'T1566' }],
   },
 ];
@@ -96,5 +100,142 @@ describe('Scenarios page', () => {
     const hrefs = links.map((l) => l.getAttribute('href'));
     expect(hrefs).toContain('/drill?scenario_id=S001');
     expect(hrefs).toContain('/drill?scenario_id=S002');
+  });
+
+  const S001_DETAIL = {
+    scenario_id: 'S001',
+    name: 'Lateral Movement via Pass-the-Hash',
+    severity: 'CRITICAL' as const,
+    os_family: 'windows',
+    applicable_zones: ['CORP'],
+    mitre: [{ tactic: 'lateral-movement', technique: 'T1550' }],
+    step_count: 2,
+    steps: [
+      { step_id: 1, name: 'Credential access', temporal_link: null,
+        matching_criteria: { Node_Type: 'Process', process_name: 'mimikatz.exe' } },
+      { step_id: 2, name: 'Remote logon',
+        temporal_link: { previous_step: 1, min_time_delta_seconds: 0, max_time_delta_seconds: 300, link_scope: 'same_host' },
+        matching_criteria: { Node_Type: 'Process', process_name: 'wmic.exe' } },
+    ],
+  };
+
+  it('opens the drawer and fetches step bodies + MITRE on row-button click', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+    );
+    setup();
+    const btn = await screen.findByRole('button', { name: /view details for Lateral Movement/i });
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog')).getByText(/Credential access/)).toBeInTheDocument();
+    });
+    const dlg = screen.getByRole('dialog');
+    expect(within(dlg).getByText(/Remote logon/)).toBeInTheDocument();
+    expect(within(dlg).getByText(/T1550/)).toBeInTheDocument();
+  });
+
+  it('opens on load from ?scenario= deep-link and fetches detail', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+    );
+    render(
+      <MemoryRouter initialEntries={['/scenarios?scenario=S001']}>
+        <Scenarios />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog')).getByText(/Credential access/)).toBeInTheDocument();
+    });
+  });
+
+  it('surfaces an inline error when detail fetch 404s', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json({ detail: 'unknown' }, { status: 404 })),
+    );
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /view details for Lateral Movement/i }));
+    const dlg = screen.getByRole('dialog');
+    await within(dlg).findByText(/failed to load scenario detail|unknown/i);
+  });
+
+  it('close clears detail: Esc closes drawer, clears ?scenario= param, and flips aria-selected to false', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+    );
+    render(
+      <MemoryRouter initialEntries={['/scenarios?scenario=S001']}>
+        <Scenarios />
+      </MemoryRouter>
+    );
+
+    // Drawer should be open and step detail visible from the deep-link.
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog')).getByText(/Credential access/)).toBeInTheDocument();
+    });
+
+    // Row button must be aria-selected=true while the drawer is open.
+    const btn = screen.getByRole('button', { name: /view details for Lateral Movement/i });
+    expect(btn).toHaveAttribute('aria-selected', 'true');
+
+    // Press Escape to close.
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(btn).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('switching scenarios refetches: opening a second scenario shows its own steps and not the first\'s', async () => {
+    const S002_DETAIL = {
+      scenario_id: 'S002',
+      name: 'Phishing Campaign',
+      severity: 'MEDIUM' as const,
+      os_family: 'windows',
+      applicable_zones: ['CORP'],
+      mitre: [{ tactic: 'initial-access', technique: 'T1566' }],
+      step_count: 2,
+      steps: [
+        { step_id: 1, name: 'Spearphishing email delivery', temporal_link: null,
+          matching_criteria: { Node_Type: 'Process', process_name: 'outlook.exe' } },
+        { step_id: 2, name: 'Macro execution',
+          temporal_link: { previous_step: 1, min_time_delta_seconds: 0, max_time_delta_seconds: 120, link_scope: 'same_host' },
+          matching_criteria: { Node_Type: 'Process', process_name: 'winword.exe' } },
+      ],
+    };
+
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', ({ params }) => {
+        if (params.id === 'S001') return HttpResponse.json(S001_DETAIL);
+        if (params.id === 'S002') return HttpResponse.json(S002_DETAIL);
+        return HttpResponse.json({ detail: 'not found' }, { status: 404 });
+      }),
+    );
+    setup();
+
+    // Open S001 and verify its step text appears.
+    const btn1 = await screen.findByRole('button', { name: /view details for Lateral Movement/i });
+    fireEvent.click(btn1);
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog')).getByText(/Credential access/)).toBeInTheDocument();
+    });
+
+    // Now open S002 (click its row button while drawer is already open).
+    const btn2 = screen.getByRole('button', { name: /view details for Phishing Campaign/i });
+    fireEvent.click(btn2);
+
+    // S002's step must appear and S001's step must be gone.
+    await waitFor(() => {
+      const dlg = screen.getByRole('dialog');
+      expect(within(dlg).getByText(/Spearphishing email delivery/)).toBeInTheDocument();
+      expect(within(dlg).queryByText(/Credential access/)).not.toBeInTheDocument();
+    });
   });
 });

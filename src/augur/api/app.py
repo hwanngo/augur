@@ -35,6 +35,7 @@ from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
 from augur.connectors import get_sink
+from augur.connectors.sinks import SinkDeliveryError
 from augur.alerting.acfg import build_sink_factory
 from pydantic import BaseModel, ConfigDict
 import tempfile
@@ -531,6 +532,8 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=f"sink not available: {body.sink!r}")
         try:
             sink.emit(detection)
+        except SinkDeliveryError as exc:                  # remote sink failed → 502, not an unhandled 500
+            raise HTTPException(status_code=502, detail=f"sink delivery failed: {exc}")
         finally:
             close = getattr(sink, "close", None)
             if callable(close):

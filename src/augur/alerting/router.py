@@ -108,6 +108,18 @@ class _ConfigBody(BaseModel):
                 raise ValueError(f"rule[{i}].sinks must be a list")
         return rules
 
+    @field_validator("sinks")
+    @classmethod
+    def _validate_sinks(cls, sinks: dict) -> dict:
+        from augur.connectors.sinks import validate_sink_url
+        if not isinstance(sinks, dict):
+            raise ValueError("sinks must be a mapping of name -> spec")
+        for name, spec in sinks.items():
+            if isinstance(spec, dict) and "url" in spec and spec["url"]:
+                # SSRF guard: reject loopback / link-local / cloud-metadata targets.
+                validate_sink_url(spec["url"])
+        return sinks
+
 
 def _parse_iso_bound(value: str | None, *, field: str) -> str | None:
     """Validate an ISO-8601 bound (422 on garbage); return it unchanged for the store filter."""

@@ -141,6 +141,39 @@ def test_run_hunt_delivers_true_positive_to_recording_sink():
     assert next(d for d in rec.got if d.scenario_id == "SCEN-WIN-001").proximity == 1.0
 
 
+def test_validate_sink_url_blocks_metadata_and_loopback():
+    from augur.connectors.sinks import validate_sink_url
+    # Cloud metadata + loopback + non-http schemes are rejected (SSRF defense).
+    for bad in ("http://169.254.169.254/latest/meta-data/",
+                "http://127.0.0.1:8000/admin",
+                "http://localhost/x",
+                "https://[::1]/x",
+                "file:///etc/passwd",
+                "ftp://example.com/x",
+                "gopher://x"):
+        with pytest.raises(ValueError):
+            validate_sink_url(bad)
+
+
+def test_validate_sink_url_allows_public_and_private_onprem():
+    from augur.connectors.sinks import validate_sink_url
+    # Public + on-prem RFC1918 (real Jira/Slack live here) are allowed.
+    for good in ("https://hooks.slack.com/services/x",
+                 "https://jira.corp.example.com/rest/api/2/issue",
+                 "http://10.1.2.3/webhook",
+                 "http://192.168.1.50:8443/in"):
+        validate_sink_url(good)  # no raise
+
+
+def test_webhook_sink_raises_sink_delivery_error_on_network_failure():
+    from augur.connectors.sinks import SinkDeliveryError
+    # Port 1 on loopback is allowed for this test via the explicit allow, but to
+    # avoid the SSRF guard we point at a private host:port that refuses fast.
+    sink = WebhookSink("http://10.255.255.1:9/none", timeout=0.25)
+    with pytest.raises(SinkDeliveryError):
+        sink.emit(_det("SCEN-X"))
+
+
 def test_run_hunt_isolates_failing_sink():
     class Boom(SinkBase):
         def emit(self, d): raise RuntimeError("down")

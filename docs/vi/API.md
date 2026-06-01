@@ -498,6 +498,38 @@ tổng hợp làm giàu từ topology của mọi host chạm ≥1 IOC `{hostnam
 (sắp `(-ioc_count, hostname)`). Chỉ đọc/bổ sung; một lượt đọc feed (tái dùng read+normalize); engine không
 bị đụng; tất định (không `now`); không lưu trữ.
 
+#### `POST /api/ioc_extract`
+
+**Trích xuất IOC từ Báo cáo Mối đe dọa** — dán báo cáo CTI / khuyến cáo / email lừa đảo và nhận kết quả
+trích xuất chỉ báo **tất định, chỉ dùng regex (không LLM)**, đã được refang và chia thành matchable-tại-đây
+vs trích-xuất-cho-công-cụ-khác. Chỉ đọc, không lưu trữ, không chạy engine. **Vai trò yêu cầu:** `viewer` +
+**CSRF** (POST vì mang body text; không thay đổi trạng thái). Đây là bước chuẩn bị *trước* `POST /api/ioc_match`;
+analyst xem tập matchable, đẩy vào watchlist rồi chạy match như thường.
+
+> **TRUNG THỰC:** trích xuất rộng, đối sánh hẹp. Mọi loại chỉ báo đều được trích xuất, nhưng mỗi chỉ báo
+> được phân loại `matchable: true/false` theo telemetry của Augur. Chỉ **`technique`, `process_name` và
+> `file_path` (→ `image`)** là matchable — chính xác là các type mà `POST /api/ioc_match` chấp nhận. Hash /
+> IP / domain / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
+> verbatim ("the corpus carries no network indicators", "…no file-hash values", "…no registry fields",
+> "CVE is context only — not an Augur telemetry field"). Sự phân tách là cấu trúc (hai mảng), không bao giờ
+> là cờ im lặng, và các type không matchable không bao giờ được tự động đưa vào matcher. Chỉ hỗ trợ dán
+> văn bản thuần.
+
+**Body** (`extra="forbid"`): `{ "text": "<báo cáo dán vào, văn bản thuần>" }`. **Lỗi (`422`):** text rỗng;
+text `> 200.000` ký tự; trường body thừa.
+
+**Phản hồi `200`:** `{ summary, matchable: [...], unmatchable: [...] }`.
+`summary = {extracted_total, matchable_count, unmatchable_count, truncated, honesty_note}` (`truncated` là
+true khi tổng dedup vượt giới hạn **256** IOC). Mỗi chỉ báo = `{type, value (luôn là dạng đã refang/live),
+category, confidence ("high"|"medium" — nhãn tin cậy theo loại pattern, không phải điểm danh tiếng), matchable}`
+với `defanged_from` tùy chọn (provenance khi refang thay đổi giá trị) và, trên các mục `unmatchable`, trường
+`reason`. Các type được trích xuất: `ipv4` (nhận dạng defanged; bỏ private/reserved), `ipv6`, `domain`
+(danh sách TLD cho phép), `url` (`hxxp`→`http`), `email`, `md5`/`sha1`/`sha256` (loại FP ký tự đồng nhất),
+`cve`, `technique` (`T####[.###]`/`TA####`), `process_name` (danh sách extension cho phép), `file_path`
+(thư mục gốc Win/Unix có neo; ánh xạ thành `image`), `registry_key`. Dedup `(type, value.casefold())`; đầu
+ra sắp theo `(type, value)`. Regex thuần + refang; tất định; không `now()`, không ngẫu nhiên, không LLM;
+engine không bị đụng.
+
 #### `GET /api/pivot_graph`
 
 **Đồ thị Pivot Điều tra** — vùng lân cận k-bước giới hạn của một phát hiện, được kết xuất dưới dạng đồ

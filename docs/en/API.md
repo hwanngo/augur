@@ -510,6 +510,37 @@ the topology-enriched rollup of every host touching ≥1 IOC `{hostname, zone, c
 (sorted `(-ioc_count, hostname)`). Read-only/additive; one feed pass (reuses read+normalize); engine
 untouched; deterministic (no `now`); no persistence.
 
+#### `POST /api/ioc_extract`
+
+**IOC Extraction from Threat Reports** — paste a CTI report / advisory / phishing email and get a
+**deterministic, regex-only (no LLM)** extraction of indicators, refanged and split into matchable-here vs
+extracted-for-your-other-tools. Read-only, no persistence, no engine. **Role required:** `viewer` + **CSRF**
+(POST only because it carries a text body; it changes no state). This is the pre-step *in front of*
+`POST /api/ioc_match`; the analyst reviews the matchable set, pushes it into the watchlist, then runs the
+unchanged match.
+
+> **HONESTY:** extraction is broad, matching is narrow. Every indicator type is extracted, but each is
+> classified `matchable: true/false` against Augur's telemetry. Only **`technique`, `process_name`, and
+> `file_path` (→ `image`)** are matchable — exactly the types `POST /api/ioc_match` accepts. Hash / IP /
+> domain / URL / email / CVE / registry indicators are returned in a separate `unmatchable` array, each with
+> the verbatim reason ("the corpus carries no network indicators", "…no file-hash values", "…no registry
+> fields", "CVE is context only — not an Augur telemetry field"). The split is structural (two arrays), never
+> a silent flag, and the non-matchable types are never auto-fed into the matcher. Plain-text paste only.
+
+**Body** (`extra="forbid"`): `{ "text": "<pasted report, plain text>" }`. **Errors (`422`):** empty text;
+text `> 200,000` chars; any extra body field.
+
+**Response `200`:** `{ summary, matchable: [...], unmatchable: [...] }`.
+`summary = {extracted_total, matchable_count, unmatchable_count, truncated, honesty_note}` (`truncated` true
+when the dedup'd total exceeded the **256**-IOC cap). Each indicator = `{type, value (always refanged/live),
+category, confidence ("high"|"medium" — a per-type pattern-class label, not a reputation score), matchable}`
+with optional `defanged_from` (provenance when refang changed the value) and, on `unmatchable` items, `reason`.
+Extracted types: `ipv4` (defanged-aware; private/reserved dropped), `ipv6`, `domain` (TLD-allowlist),
+`url` (`hxxp`→`http`), `email`, `md5`/`sha1`/`sha256` (FP-drop all-same-char), `cve`, `technique`
+(`T####[.###]`/`TA####`), `process_name` (extension-allowlist), `file_path` (anchored Win/Unix top-level dirs;
+maps to `image`), `registry_key`. Dedup `(type, value.casefold())`; output sorted `(type, value)`. Pure
+regex + refang; deterministic; no `now()`, no randomness, no LLM; engine untouched.
+
 #### `GET /api/pivot_graph`
 
 The **Investigation Pivot Graph** — a bounded k-hop neighborhood of a detection, rendered as a static

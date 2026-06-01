@@ -749,7 +749,23 @@
       "iocCount": "IOC",
       "types": "Loại"
     },
-    "export": "Xuất CSV"
+    "export": "Xuất CSV",
+    "mode": { "manual": "Danh sách thủ công", "paste": "Dán báo cáo" },
+    "extract": {
+      "inputLabel": "Dán báo cáo mối đe dọa, khuyến cáo hoặc email — văn bản thuần",
+      "placeholder": "Dán báo cáo CTI vào đây. Hỗ trợ chỉ báo đã làm vô hại (hxxp://, 1[.]2[.]3[.]4).",
+      "run": "Trích xuất IOC",
+      "running": "Đang trích xuất…",
+      "failed": "Trích xuất IOC thất bại.",
+      "matchableSection": "Đối sánh được ở đây ({{count}})",
+      "unmatchableSection": "Trích xuất cho công cụ khác của bạn ({{count}})",
+      "push": "Thêm IOC đối sánh được vào danh sách",
+      "honesty": "{{matchable}} chỉ báo này có thể đối sánh với telemetry điểm cuối của Augur. {{unmatchable}} chỉ báo (hash / IP / domain / URL / email / CVE / registry) được trích xuất cho công cụ khác — kho dữ liệu Augur không có trường mạng, hash tệp hay registry, nên không thể truy tìm ở đây.",
+      "truncated": "Hiển thị {{count}} chỉ báo đầu tiên đã trích xuất.",
+      "cols": { "type": "Loại", "value": "Giá trị", "category": "Danh mục", "confidence": "Độ tin cậy", "defanged": "Dạng vô hại", "reason": "Lý do" },
+      "noneMatchable": "Không tìm thấy chỉ báo đối sánh được.",
+      "noneUnmatchable": "Không trích xuất chỉ báo nào khác."
+    }
   },
   "pivot": {
     "title": "Đồ thị Xoay trục Điều tra",

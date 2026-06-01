@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScanSearch, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { ScanSearch, AlertTriangle, CheckCircle2, XCircle, FileText, ListChecks } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiPost, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
@@ -8,6 +8,27 @@ import { CritChip, toCrit } from '../lib/criticality';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface IocInput { type: string; value: string }
+
+interface ExtractItem {
+  type: string;
+  value: string;
+  category: string;
+  confidence: string;
+  matchable: boolean;
+  defanged_from?: string;
+  reason?: string;
+}
+interface ExtractResult {
+  summary: {
+    extracted_total: number;
+    matchable_count: number;
+    unmatchable_count: number;
+    truncated: boolean;
+    honesty_note: string;
+  };
+  matchable: ExtractItem[];
+  unmatchable: ExtractItem[];
+}
 
 interface EventHit {
   host: string;
@@ -100,6 +121,46 @@ export default function Intel() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [mode, setMode] = useState<'manual' | 'paste'>('manual');
+  const [reportText, setReportText] = useState('');
+  const [extract, setExtract] = useState<ExtractResult | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
+
+  const runExtract = () => {
+    if (!reportText.trim()) return;
+    setExtracting(true); setExtractError(null); setExtract(null);
+    apiPost<ExtractResult>('/api/ioc_extract', { text: reportText })
+      .then(setExtract)
+      .catch((e: unknown) => setExtractError(e instanceof ApiError ? e.message : t('intel.extract.failed')))
+      .finally(() => setExtracting(false));
+  };
+
+  const pushToWatchlist = () => {
+    if (!extract) return;
+    const existing = new Set(parseIocs(text).map((i) => `${i.type}:${i.value}`.toLowerCase()));
+    const lines: string[] = [];
+    for (const i of extract.matchable) {
+      const line = `${i.type}:${i.value}`;
+      if (!existing.has(line.toLowerCase())) { existing.add(line.toLowerCase()); lines.push(line); }
+    }
+    if (lines.length === 0) return;
+    setText((prev) => (prev.trim() ? `${prev.replace(/\n+$/, '')}\n${lines.join('\n')}` : lines.join('\n')));
+    setMode('manual');
+  };
+
+  const UNMATCH_COLUMNS: CsvColumn<ExtractItem>[] = [
+    { header: 'type', value: (r) => r.type },
+    { header: 'value', value: (r) => r.value },
+    { header: 'category', value: (r) => r.category },
+    { header: 'defanged_from', value: (r) => r.defanged_from ?? '' },
+    { header: 'reason', value: (r) => r.reason ?? '' },
+  ];
+  const onExportUnmatchable = () => {
+    if (!extract || extract.unmatchable.length === 0) return;
+    downloadCsv(`augur-iocs-unmatchable-${dateStamp()}.csv`, toCsv(extract.unmatchable, UNMATCH_COLUMNS));
+  };
+
   const iocs = useMemo(() => parseIocs(text), [text]);
 
   const eventIocs = result?.iocs.filter((i) => i.target === 'event') ?? [];
@@ -139,7 +200,148 @@ export default function Intel() {
         {eventHitRows.length > 0 && <ExportCsvButton onExport={onExport} label={t('intel.export')} />}
       </div>
 
-      {/* Input */}
+      {/* Mode toggle */}
+      <div className="flex gap-2" role="tablist" aria-label="intel-mode">
+        <button type="button" role="tab" aria-selected={mode === 'manual'} onClick={() => setMode('manual')}
+                className="px-3 py-1.5 text-xs rounded-lg border flex items-center gap-1.5"
+                style={{ background: mode === 'manual' ? 'var(--panel)' : 'var(--bg)',
+                         borderColor: 'var(--border)', color: 'var(--fg)' }}>
+          <ListChecks size={13} aria-hidden /> {t('intel.mode.manual')}
+        </button>
+        <button type="button" role="tab" aria-selected={mode === 'paste'} onClick={() => setMode('paste')}
+                className="px-3 py-1.5 text-xs rounded-lg border flex items-center gap-1.5"
+                style={{ background: mode === 'paste' ? 'var(--panel)' : 'var(--bg)',
+                         borderColor: 'var(--border)', color: 'var(--fg)' }}>
+          <FileText size={13} aria-hidden /> {t('intel.mode.paste')}
+        </button>
+      </div>
+
+      {/* Paste-report mode */}
+      {mode === 'paste' && (
+        <div className="space-y-4">
+          <label className="flex flex-col gap-1.5 text-xs" style={{ color: 'var(--muted)' }}>
+            {t('intel.extract.inputLabel')}
+            <textarea
+              aria-label={t('intel.extract.inputLabel')}
+              value={reportText}
+              onChange={(e) => setReportText(e.target.value)}
+              rows={8}
+              placeholder={t('intel.extract.placeholder')}
+              className="px-3 py-2 text-xs rounded-lg border resize-y"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
+            />
+          </label>
+          <button type="button" onClick={runExtract} disabled={!reportText.trim() || extracting}
+                  className="btn-primary px-3 py-1.5 text-xs rounded-lg flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+            {extracting ? t('intel.extract.running') : t('intel.extract.run')}
+          </button>
+
+          {extractError && (
+            <div className="rounded-xl border p-3 flex items-center gap-2 text-sm" role="alert"
+                 style={{ background: '#2a1a1a', borderColor: '#a02020', color: '#ffb4ab' }}>
+              <AlertTriangle size={14} aria-hidden /> {extractError}
+            </div>
+          )}
+
+          {extract && (
+            <div className="space-y-4">
+              <p className="rounded-xl border p-3 text-xs italic"
+                 style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+                {t('intel.extract.honesty', { matchable: extract.summary.matchable_count,
+                                              unmatchable: extract.summary.unmatchable_count })}
+              </p>
+              {extract.summary.truncated && (
+                <p className="text-xs italic" style={{ color: 'var(--muted)' }}>
+                  {t('intel.extract.truncated', { count: extract.summary.extracted_total })}
+                </p>
+              )}
+
+              {/* Matchable */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h2 className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
+                    {t('intel.extract.matchableSection', { count: extract.summary.matchable_count })}
+                  </h2>
+                  {extract.matchable.length > 0 && (
+                    <button type="button" onClick={pushToWatchlist}
+                            className="btn-primary px-3 py-1.5 text-xs rounded-lg">
+                      {t('intel.extract.push')}
+                    </button>
+                  )}
+                </div>
+                {extract.matchable.length === 0
+                  ? <p className="text-xs italic" style={{ color: 'var(--muted)' }}>{t('intel.extract.noneMatchable')}</p>
+                  : (
+                  <div className="rounded-xl border overflow-x-auto" style={{ borderColor: 'var(--border)' }}>
+                    <table className="w-full min-w-[480px] text-xs">
+                      <thead style={{ background: 'var(--panel)' }}>
+                        <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.type')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.value')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.category')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.confidence')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extract.matchable.map((i) => (
+                          <tr key={`${i.type}:${i.value}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                            <td className="px-3 py-2 font-mono" style={{ color: 'var(--fg)' }}>{i.type}</td>
+                            <td className="px-3 py-2 font-mono" style={{ color: 'var(--fg)' }}>{i.value}</td>
+                            <td className="px-3 py-2" style={{ color: 'var(--muted)' }}>{i.category}</td>
+                            <td className="px-3 py-2" style={{ color: 'var(--muted)' }}>{i.confidence}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Unmatchable */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h2 className="text-sm font-semibold flex items-center gap-1.5" style={{ color: '#ffd28a' }}>
+                    <AlertTriangle size={14} aria-hidden />
+                    {t('intel.extract.unmatchableSection', { count: extract.summary.unmatchable_count })}
+                  </h2>
+                  {extract.unmatchable.length > 0 && <ExportCsvButton onExport={onExportUnmatchable} label={t('intel.export')} />}
+                </div>
+                {extract.unmatchable.length === 0
+                  ? <p className="text-xs italic" style={{ color: 'var(--muted)' }}>{t('intel.extract.noneUnmatchable')}</p>
+                  : (
+                  <div className="rounded-xl border overflow-x-auto" style={{ borderColor: 'var(--border)' }}>
+                    <table className="w-full min-w-[640px] text-xs">
+                      <thead style={{ background: 'var(--panel)' }}>
+                        <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.type')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.value')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.category')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.defanged')}</th>
+                          <th className="px-3 py-2 text-left font-medium" style={{ color: 'var(--muted)' }}>{t('intel.extract.cols.reason')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extract.unmatchable.map((i) => (
+                          <tr key={`${i.type}:${i.value}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                            <td className="px-3 py-2 font-mono" style={{ color: 'var(--fg)' }}>{i.type}</td>
+                            <td className="px-3 py-2 font-mono" style={{ color: 'var(--fg)' }}>{i.value}</td>
+                            <td className="px-3 py-2" style={{ color: 'var(--muted)' }}>{i.category}</td>
+                            <td className="px-3 py-2 font-mono" style={{ color: 'var(--muted)' }}>{i.defanged_from ?? '—'}</td>
+                            <td className="px-3 py-2" style={{ color: 'var(--muted)' }}>{i.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Input — manual watchlist mode */}
+      {mode === 'manual' && (
       <div className="space-y-2">
         <label className="flex flex-col gap-1.5 text-xs" style={{ color: 'var(--muted)' }}>
           {t('intel.inputLabel')}
@@ -165,6 +367,7 @@ export default function Intel() {
           {running ? t('intel.running') : t('intel.run')}
         </button>
       </div>
+      )}
 
       {error && (
         <div className="rounded-xl border p-3 flex items-center gap-2 text-sm" role="alert"

@@ -749,7 +749,23 @@
       "iocCount": "IOCs",
       "types": "Types"
     },
-    "export": "Export CSV"
+    "export": "Export CSV",
+    "mode": { "manual": "Manual watchlist", "paste": "Paste report" },
+    "extract": {
+      "inputLabel": "Paste a threat report, advisory, or email — plain text",
+      "placeholder": "Paste a CTI report here. Defanged indicators (hxxp://, 1[.]2[.]3[.]4) are supported.",
+      "run": "Extract IOCs",
+      "running": "Extracting…",
+      "failed": "IOC extraction failed.",
+      "matchableSection": "Matchable here ({{count}})",
+      "unmatchableSection": "Extracted for your other tools ({{count}})",
+      "push": "Add matchable to watchlist",
+      "honesty": "These {{matchable}} indicators are matchable against Augur's endpoint telemetry. These {{unmatchable}} (hash / IP / domain / URL / email / CVE / registry) are extracted for your other tools — Augur's corpus carries no network, file-hash, or registry fields, so it cannot hunt them here.",
+      "truncated": "Showing first {{count}} of the extracted indicators.",
+      "cols": { "type": "Type", "value": "Value", "category": "Category", "confidence": "Confidence", "defanged": "Defanged from", "reason": "Reason" },
+      "noneMatchable": "No matchable indicators found.",
+      "noneUnmatchable": "No other indicators extracted."
+    }
   },
   "pivot": {
     "title": "Investigation Pivot Graph",

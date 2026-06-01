@@ -144,7 +144,7 @@ export default function Dropdown({
       style={{ ...menuStyle, background: 'var(--panel)', borderColor: 'var(--border)' }}
     >
       {options.length === 0 ? (
-        <div className="px-3 py-2 text-sm" style={{ color: 'var(--muted)' }}>
+        <div className="px-3 py-1.5 text-xs" style={{ color: 'var(--muted)' }}>
           {t('common.noOptions')}
         </div>
       ) : (
@@ -161,7 +161,7 @@ export default function Dropdown({
               title={opt.label}
               onClick={() => selectAt(i)}
               onMouseEnter={() => !opt.disabled && setHighlightedIndex(i)}
-              className="px-3 py-2 text-sm transition-colors truncate"
+              className="px-3 py-1.5 text-xs transition-colors truncate"
               style={{
                 background: isHighlighted && !opt.disabled ? '#21262d' : 'transparent',
                 color: opt.disabled ? 'var(--muted)' : isSelected ? 'var(--accent)' : 'var(--fg)',
@@ -198,7 +198,7 @@ export default function Dropdown({
           disabled={disabled}
           onClick={() => !disabled && setOpen(!open)}
           onKeyDown={handleKeyDown}
-          className="w-full px-3 py-2 text-sm rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full px-3 py-1.5 text-xs rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)] disabled:opacity-50 disabled:cursor-not-allowed"
           style={{
             background: 'var(--bg)',
             borderColor: error ? '#a02020' : open ? 'var(--focus)' : 'var(--border)',

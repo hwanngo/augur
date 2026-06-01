@@ -5,6 +5,7 @@ import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
 import { usePagination } from '../lib/usePagination';
+import { CritChip, type Crit } from '../lib/criticality';
 
 const PAGE_SIZE = 12;
 
@@ -12,7 +13,7 @@ const PAGE_SIZE = 12;
 export interface Asset {
   hostname: string;
   zone: string;
-  criticality: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+  criticality: Crit;
   os: string;
   ip: string;
   role: string;
@@ -21,27 +22,6 @@ export interface Asset {
 interface TopologyResponse {
   zones: string[];
   assets: Asset[];
-}
-
-/* ──────────────────────── Criticality chip ──────────────────────────────── */
-const CRIT_STYLE: Record<Asset['criticality'], { bg: string; fg: string }> = {
-  CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
-  HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
-  MEDIUM:   { bg: '#39402a', fg: '#d8e08a' },
-  LOW:      { bg: '#23364a', fg: '#9fc7ef' },
-  UNKNOWN:  { bg: '#21262d', fg: '#8b949e' },
-};
-
-function CritChip({ level }: { level: Asset['criticality'] }) {
-  const { bg, fg } = CRIT_STYLE[level];
-  return (
-    <span
-      className="px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"
-      style={{ background: bg, color: fg }}
-    >
-      {level}
-    </span>
-  );
 }
 
 /* ──────────────────────────── Sorting ───────────────────────────────────── */

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { apiPost, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
-import { CRIT_STYLE, type Crit } from './HostRisk';
+import { CritChip, toCrit } from '../lib/criticality';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface IocInput { type: string; value: string }
@@ -80,21 +80,6 @@ function truncate(s: string, max = 80): string {
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
-function toCrit(c: string): Crit {
-  const up = c.toUpperCase();
-  return (up in CRIT_STYLE ? up : 'UNKNOWN') as Crit;
-}
-
-/* ──────────────────────── Criticality chip (reused style) ───────────────── */
-function CritChip({ level }: { level: Crit }) {
-  const { bg, fg } = CRIT_STYLE[level];
-  return (
-    <span className="px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"
-          style={{ background: bg, color: fg }}>
-      {level}
-    </span>
-  );
-}
 
 /* ──────────────────────────── CSV export ────────────────────────────────── */
 interface ExportRow { ioc: IocResult; hit: EventHit }

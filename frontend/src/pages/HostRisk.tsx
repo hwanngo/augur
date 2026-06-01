@@ -5,11 +5,11 @@ import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
 import { usePagination } from '../lib/usePagination';
+import { CritChip, type Crit } from '../lib/criticality';
 
 const PAGE_SIZE = 12;
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
-export type Crit = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 type Band = 'CRITICAL' | 'HIGH' | 'WATCH' | 'LOW' | 'CLEAR';
 
 export interface TopScenario {
@@ -33,27 +33,6 @@ export interface HostRow {
 
 interface HostRiskResponse {
   hosts: HostRow[];
-}
-
-/* ──────────────────────── Criticality chip ──────────────────────────────── */
-export const CRIT_STYLE: Record<Crit, { bg: string; fg: string }> = {
-  CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
-  HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
-  MEDIUM:   { bg: '#39402a', fg: '#d8e08a' },
-  LOW:      { bg: '#23364a', fg: '#9fc7ef' },
-  UNKNOWN:  { bg: '#21262d', fg: '#8b949e' },
-};
-
-function CritChip({ level }: { level: Crit }) {
-  const { bg, fg } = CRIT_STYLE[level];
-  return (
-    <span
-      className="px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide"
-      style={{ background: bg, color: fg }}
-    >
-      {level}
-    </span>
-  );
 }
 
 /* ──────────────────────────── Band chip ─────────────────────────────────── */

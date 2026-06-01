@@ -1,6 +1,8 @@
 import asyncio
+import logging
 import mimetypes
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -12,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 # Ensure the PWA manifest is served with a correct content type (not octet-stream).
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import default_topology, default_scenarios
+from augur.api.observability import MetricsRegistry, setup_logging
 from augur.api.detections import windowed_detections
 from augur.api.momentum import corpus_time_span, build_time_grid, momentum_series
 from augur.api.host_risk import compute_host_risk
@@ -170,10 +173,19 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
 
     app = FastAPI(title="Augur", lifespan=_lifespan)
 
+    _metrics = MetricsRegistry()
+
     @app.get("/api/health")
     def health():
         # Cheap liveness probe: the process is up and serving.
         return {"status": "ok"}
+
+    @app.get("/metrics")
+    def metrics_prometheus():
+        # Prometheus scrape endpoint (unauthenticated like health/ready — restrict
+        # at the network layer). HTTP request counts + latency, low-cardinality
+        # (labelled by route template, not raw path).
+        return Response(_metrics.render(), media_type="text/plain; version=0.0.4")
 
     @app.get("/api/ready")
     def ready(response: Response):
@@ -577,6 +589,30 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     )
     _is_prod = state.config.env == "prod"
+
+    # Configure structured/levelled logging outside tests (pytest owns log
+    # capture; PYTEST_CURRENT_TEST also guards the prod-env unit tests from
+    # clobbering global logging). Honors AUGUR_LOG_FORMAT=json + AUGUR_LOG_LEVEL.
+    _access_log = state.config.env != "test" and "PYTEST_CURRENT_TEST" not in os.environ
+    if _access_log:
+        setup_logging()
+    _access_logger = logging.getLogger("augur.access")
+
+    @app.middleware("http")
+    async def _record_metrics(request: Request, call_next):
+        start = time.perf_counter()
+        resp = await call_next(request)
+        # Label by the matched route template (bounded cardinality); unmatched
+        # paths collapse to a single bucket so 404 scans can't explode labels.
+        route = request.scope.get("route")
+        template = getattr(route, "path", None) or "unmatched"
+        elapsed = time.perf_counter() - start
+        _metrics.observe(request.method, template, resp.status_code, elapsed)
+        if _access_log:
+            _access_logger.info("request", extra={
+                "method": request.method, "route": template,
+                "status": resp.status_code, "duration_ms": round(elapsed * 1000, 1)})
+        return resp
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next):

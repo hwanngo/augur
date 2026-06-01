@@ -24,6 +24,15 @@
 | `AUGUR_ADMIN_USER` | *(none)* | `auth/bootstrap.py` | Bootstrap — initial admin username, created only while the user table is empty. |
 | `AUGUR_ADMIN_PASSWORD` | *(none)* | `auth/bootstrap.py` | Bootstrap — initial admin password (paired with `AUGUR_ADMIN_USER`). There is **no** default admin password. |
 | `AUGUR_LOGS` | `sample_data/corpus/enterprise_day.jsonl` | `api/app.py`, `alerting/router.py`, `demo.py` | No — JSONL log feed the API/alerting scan reads. Point at your real corpus in prod. |
+| `AUGUR_LOG_FORMAT` | `text` | `api/observability.py` | No — `json` for structured log shipping; applied outside the test env. |
+| `AUGUR_LOG_LEVEL` | `INFO` | `api/observability.py` | No — root log level (`DEBUG`/`INFO`/`WARNING`/`ERROR`). |
+| `AUGUR_TRUST_PROXY` | *(unset → off)* | `auth/config.py` | No — truthy honors `X-Forwarded-For` (first hop) for client-IP/rate-limit. Enable ONLY behind a trusted proxy; otherwise XFF is spoofable. |
+| `AUGUR_RL_IP_MAX` | `50` | `auth/config.py` | No — per-IP failed-login cap (across usernames) before lockout; defends password-spray without locking out NAT'd users. |
+
+## Observability
+
+- `GET /metrics` — Prometheus text exposition (HTTP request counts + latency by route template). Unauthenticated like `/api/health` and `/api/ready`; **restrict at the network layer**.
+- `GET /api/health` — cheap liveness. `GET /api/ready` — readiness (verifies the auth DB + graph backend; `503` when a dependency is down).
 
 ## Graph backend
 

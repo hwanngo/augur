@@ -164,15 +164,15 @@ describe('HostRisk page', () => {
     );
     // Drawer should be open from the deep-link.
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
-    // The row button should be aria-selected=true while the drawer is open.
+    // The row button should be aria-current=true while the drawer is open.
     const btn = screen.getByRole('button', { name: new RegExp(`view details for ${h}`, 'i') });
-    expect(btn).toHaveAttribute('aria-selected', 'true');
+    expect(btn).toHaveAttribute('aria-current', 'true');
 
     // Press Escape to close.
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(btn).toHaveAttribute('aria-selected', 'false');
+    expect(btn).toHaveAttribute('aria-current', 'false');
   });
 
   it('header sort does not open the drawer', async () => {

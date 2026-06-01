@@ -31,9 +31,29 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.configs.recommended.rules,
+      // `role` is also a legitimate prop on our custom components (e.g. <RequireRole role="admin">).
+      // Restrict the ARIA-role check to real DOM elements so custom components are not flagged.
+      'jsx-a11y/aria-role': ['error', { ignoreNonDOM: true }],
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       // Allow intentional `_`-prefixed unused vars/args.
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    // These modules deliberately colocate a component with non-component exports that are part of
+    // their public contract: shared design tokens / helpers (criticality), a hook + its host
+    // (useConfirm), a localized fallback beside the boundary class (ErrorBoundary), and pure
+    // graph-mapping helpers exported for unit tests (Pivot, AttackPaths). Fast-refresh granularity
+    // is not meaningful here, so the advisory react-refresh rule is scoped off for them only.
+    files: [
+      'src/lib/criticality.tsx',
+      'src/components/useConfirm.tsx',
+      'src/components/ErrorBoundary.tsx',
+      'src/pages/Pivot.tsx',
+      'src/pages/AttackPaths.tsx',
+    ],
+    rules: {
+      'react-refresh/only-export-components': 'off',
     },
   },
   {
@@ -44,6 +64,11 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
+      // Tests build synthetic markup/fixtures and use dynamic requires for lazy stubbing.
+      '@typescript-eslint/no-require-imports': 'off',
+      'jsx-a11y/no-static-element-interactions': 'off',
+      'jsx-a11y/no-noninteractive-element-interactions': 'off',
+      'jsx-a11y/click-events-have-key-events': 'off',
     },
   }
 );

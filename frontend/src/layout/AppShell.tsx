@@ -306,11 +306,13 @@ export default function AppShell() {
       </div>
 
       {newCount > 0 && (
-        <div role="alert" aria-live="polite"
-             className="fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-3 rounded-lg border text-sm shadow-lg cursor-pointer"
+        <div role="alert" aria-live="polite" className="fixed bottom-5 right-5 z-50">
+          <button type="button"
+             className="flex items-center gap-2 px-4 py-3 rounded-lg border text-sm shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
              style={{ background: '#3a2600', borderColor: '#ffae57', color: '#ffae57' }}
              onClick={() => { clearNew(); navigate('/alerts'); }}>
-          <Bell size={14} aria-hidden /> {t('alerts.newAlerts', { count: newCount })}
+            <Bell size={14} aria-hidden /> {t('alerts.newAlerts', { count: newCount })}
+          </button>
         </div>
       )}
       <ConfirmHost />

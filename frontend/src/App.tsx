@@ -1,6 +1,6 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import useAuthStore, { setNavigate } from './store/auth';
+import useAuthStore from './store/auth';
 import RequireAuth from './routes/RequireAuth';
 import RequireRole from './routes/RequireRole';
 import AppShell from './layout/AppShell';
@@ -108,6 +108,3 @@ export default function App() {
     </BrowserRouter>
   );
 }
-
-// Export setNavigate for use in non-component contexts
-export { setNavigate };

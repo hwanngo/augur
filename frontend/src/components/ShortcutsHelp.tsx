@@ -73,6 +73,8 @@ export default function ShortcutsHelp({ open, onClose, returnFocusRef }: Props) 
           <button
             type="button"
             onClick={onClose}
+            // Focus-on-open: dialog pattern moves initial focus into the modal (the close button) on mount.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             className="btn-ghost p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
             aria-label={t('common.closeDialog')}

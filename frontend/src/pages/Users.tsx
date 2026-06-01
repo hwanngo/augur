@@ -359,6 +359,8 @@ export default function UsersPage() {
               type="text"
               value={newUser.username}
               onChange={(e) => setNewUser((u) => ({ ...u, username: e.target.value }))}
+              // Focus-on-open: first field of the create-user dialog; focusing it on open is the expected modal UX.
+              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               placeholder={t('users.fields.usernamePlaceholder')}
             />
@@ -394,6 +396,8 @@ export default function UsersPage() {
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
+            // Focus-on-open: sole field of the reset-password dialog; focusing it on open is the expected modal UX.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             placeholder={t('users.fields.passwordPlaceholder')}
           />

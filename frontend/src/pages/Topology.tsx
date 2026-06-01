@@ -207,7 +207,7 @@ export default function Topology() {
                     <button
                       type="button"
                       onClick={() => selectAsset(asset.hostname)}
-                      aria-selected={selectedHost === asset.hostname}
+                      aria-current={selectedHost === asset.hostname}
                       aria-label={t('topology.detail.open', { name: asset.hostname })}
                       className="font-medium font-mono text-xs text-left cursor-pointer hover:underline focus:underline focus:outline-none"
                       style={{

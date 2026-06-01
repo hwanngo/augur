@@ -143,7 +143,7 @@ export default function Pivot() {
         setError(err instanceof ApiError ? err.message : tRef.current('pivot.failedLoad'));
         setLoading(false);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [detection, hops]);
 
   const cyLayout = useMemo(() => ({ name: layout, animate: false }), [layout]);

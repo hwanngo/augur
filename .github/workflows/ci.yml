@@ -22,8 +22,8 @@ jobs:
       - name: Sync dependencies
         run: uv sync
 
-      - name: Run test suite
-        run: uv run pytest -q
+      - name: Run test suite (with coverage gate)
+        run: uv run pytest -q --cov=augur --cov-report=term-missing --cov-fail-under=85
 
       - name: Engine smoke test
         run: uv run python -m augur.demo --no-serve
@@ -49,6 +49,10 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        working-directory: frontend
+        run: pnpm lint
+
       - name: Type-check
         working-directory: frontend
         run: pnpm typecheck
@@ -60,3 +64,53 @@ jobs:
       - name: Build
         working-directory: frontend
         run: pnpm build
+
+  dependency-audit:
+    name: Dependency audit (Python + JS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Export locked requirements
+        run: uv export --frozen --format requirements-txt --no-emit-project --all-extras -o requirements.txt
+
+      - name: Audit Python dependencies (pip-audit)
+        run: uvx pip-audit --requirement requirements.txt
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - name: Audit JS dependencies (pnpm)
+        working-directory: frontend
+        run: pnpm audit --audit-level high --prod
+
+  docker-build:
+    name: Docker image build + compose validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Build image
+        run: docker build -t augur:ci .
+
+      - name: Validate compose config
+        env:
+          AUGUR_SECRET_KEY: ci-dummy-secret-key-not-used
+          AUGUR_ADMIN_PASSWORD: ci-dummy-admin-password
+          NEO4J_PASSWORD: ci-dummy-neo4j-password
+        run: docker compose config -q

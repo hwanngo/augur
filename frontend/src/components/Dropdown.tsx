@@ -152,6 +152,10 @@ export default function Dropdown({
           const isSelected = opt.value === value;
           const isHighlighted = i === highlightedIndex;
           return (
+            // Listbox pattern: keyboard is driven from the combobox trigger (handleKeyDown +
+            // highlightedIndex); options are intentionally not individually focusable. Mouse click
+            // is a redundant convenience over the already-accessible keyboard path.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
             <div
               key={opt.value}
               id={`${triggerId}-opt-${i}`}

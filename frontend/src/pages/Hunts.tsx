@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Telescope, AlertTriangle, Eye, Trash2, FileText, Info } from 'lucide-react';
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
+import { useConfirm } from '../components/useConfirm';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 
@@ -123,6 +124,7 @@ export default function Hunts() {
   const role = useAuthStore((s) => s.role);
   const user = useAuthStore((s) => s.user);
   const canEdit = role != null && ROLE_RANK[role] >= ROLE_RANK.analyst;
+  const confirm = useConfirm();
 
   const [items, setItems] = useState<Hunt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -217,7 +219,14 @@ export default function Hunts() {
 
   const deleteHunt = async () => {
     if (!detail) return;
-    if (!window.confirm(t('hunts.detail.deleteConfirm'))) return;
+    if (
+      !(await confirm({
+        title: t('common.deleteConfirmTitle'),
+        message: t('hunts.detail.deleteConfirm'),
+        confirmLabel: t('hunts.detail.delete'),
+      }))
+    )
+      return;
     setBusy(true);
     try {
       await apiDelete(`/api/hunts/${detail.id}`);

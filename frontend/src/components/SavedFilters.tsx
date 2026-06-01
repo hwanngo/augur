@@ -7,6 +7,7 @@ import {
   deleteSavedFilter,
   type SavedFilter,
 } from '../lib/savedFilters';
+import { useConfirm } from './useConfirm';
 
 interface Props<F> {
   scope: 'alerts' | 'dashboard';
@@ -27,6 +28,7 @@ interface Props<F> {
  */
 export default function SavedFilters<F>({ scope, user, current, onApply, show }: Props<F>) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const [list, setList] = useState<SavedFilter<F>[]>([]);
   const [selected, setSelected] = useState('');
   const [saving, setSaving] = useState(false);
@@ -64,15 +66,24 @@ export default function SavedFilters<F>({ scope, user, current, onApply, show }:
     setName('');
   };
 
-  const handleDelete = () => {
+  const selectedFilter = list.find((f) => f.id === selected);
+
+  const handleDelete = async () => {
     if (!selected) return;
+    const name = selectedFilter?.name ?? selected;
+    if (
+      !(await confirm({
+        title: t('common.deleteConfirmTitle'),
+        message: t('savedFilters.deleteConfirm', { name }),
+        confirmLabel: t('common.delete'),
+      }))
+    )
+      return;
     const next = deleteSavedFilter<F>(scope, user, selected);
     setList(next);
     setSelected('');
     show(t('savedFilters.deleted'), 'success');
   };
-
-  const selectedFilter = list.find((f) => f.id === selected);
 
   return (
     <div className="flex items-center gap-2">

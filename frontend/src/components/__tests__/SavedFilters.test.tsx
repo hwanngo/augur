@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import SavedFilters from '../SavedFilters';
+import { ConfirmHost } from '../useConfirm';
 
 interface DemoFilter { severity: string; zone: string }
 
@@ -14,14 +15,17 @@ function renderWith(props: Partial<React.ComponentProps<typeof SavedFilters<Demo
   const onApply = vi.fn();
   const show = vi.fn();
   render(
-    <SavedFilters<DemoFilter>
-      scope="dashboard"
-      user="alice"
-      current={{ severity: 'CRITICAL', zone: 'corp' }}
-      onApply={onApply}
-      show={show}
-      {...props}
-    />
+    <>
+      <SavedFilters<DemoFilter>
+        scope="dashboard"
+        user="alice"
+        current={{ severity: 'CRITICAL', zone: 'corp' }}
+        onApply={onApply}
+        show={show}
+        {...props}
+      />
+      <ConfirmHost />
+    </>
   );
   return { onApply, show };
 }
@@ -78,6 +82,11 @@ describe('SavedFilters', () => {
     fireEvent.change(select, { target: { value: id } });
 
     fireEvent.click(screen.getByRole('button', { name: /delete saved filter "gone"/i }));
+    // now a confirm dialog appears — confirm it
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    });
     await waitFor(() => expect(screen.queryByRole('option', { name: 'gone' })).not.toBeInTheDocument());
     expect(show).toHaveBeenCalledWith('Filter deleted', 'success');
   });

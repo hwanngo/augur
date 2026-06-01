@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import UsersPage, { type User } from '../Users';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import { ConfirmHost } from '../../components/useConfirm';
+import { useConfirmStore } from '../../store/confirm';
 
 const server = setupServer();
 
@@ -22,12 +24,15 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   server.close();
+  // Reset confirm store state between tests to avoid leakage
+  useConfirmStore.setState({ open: false, options: null, resolve: null });
 });
 
 function setup() {
   return render(
     <MemoryRouter>
       <UsersPage />
+      <ConfirmHost />
     </MemoryRouter>
   );
 }
@@ -51,14 +56,13 @@ describe('Users page', () => {
       expect(screen.getByText('alice')).toBeInTheDocument();
     });
 
-    // Click delete button for alice
+    // Click delete button for a user
     const deleteButtons = screen.getAllByRole('button', { name: /delete/i });
     fireEvent.click(deleteButtons[0]);
 
-    // Dialog should appear
+    // Dialog should appear (via ConfirmHost)
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getByText(/are you sure/i)).toBeInTheDocument();
     });
   });
 
@@ -111,6 +115,37 @@ describe('Users page', () => {
 
     await waitFor(() => {
       expect(screen.getByText('bob')).toBeInTheDocument();
+    });
+  });
+
+  it('deletes a user after confirming the dialog', async () => {
+    let deleteCalled = false;
+    const remainingUsers = [USERS[0]];
+
+    server.use(
+      http.get('/api/users', () => HttpResponse.json(deleteCalled ? remainingUsers : USERS)),
+      http.delete('/api/users/2', () => { deleteCalled = true; return HttpResponse.json({ ok: true }); })
+    );
+
+    setup();
+
+    await waitFor(() => {
+      expect(screen.getByText('alice')).toBeInTheDocument();
+    });
+
+    // Click delete button for alice (second user)
+    const deleteButtons = screen.getAllByRole('button', { name: /delete/i });
+    fireEvent.click(deleteButtons[1]);
+
+    // Confirm dialog should appear
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
+    });
+
+    await waitFor(() => {
+      expect(deleteCalled).toBe(true);
+      expect(screen.queryByText('alice')).not.toBeInTheDocument();
     });
   });
 });

@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  Sparkles, Eye, Check, X, AlertTriangle, Loader2, Minus,
+  Sparkles, Eye, Check, X, AlertTriangle, Loader2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
+import SharedDialog from '../components/Dialog';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
 export interface Candidate {
@@ -63,69 +63,6 @@ function Toast({ toast }: { toast: ToastState | null }) {
       {toast.message}
     </div>
   );
-}
-
-/* ─────────────────────────────── Dialog ────────────────────────────────── */
-interface DialogProps {
-  title: string;
-  onClose: () => void;
-  onConfirm?: () => void | Promise<void>;
-  confirmLabel?: string;
-  confirmDanger?: boolean;
-  children: React.ReactNode;
-  loading?: boolean;
-  wide?: boolean;
-}
-
-function Dialog({ title, onClose, onConfirm, confirmLabel, confirmDanger, children, loading, wide }: DialogProps) {
-  const { t } = useTranslation();
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
-  const modalRoot = document.getElementById('modal-root') ?? document.body;
-
-  const content = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden />
-      <div
-        className={`relative z-10 w-full ${wide ? 'max-w-3xl' : 'max-w-md'} rounded-xl border shadow-xl`}
-        style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
-        role="dialog"
-        aria-modal
-        aria-labelledby="dialog-title"
-      >
-        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--border)' }}>
-          <h2 id="dialog-title" className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>{title}</h2>
-          <button type="button" onClick={onClose} className="btn-ghost p-1" aria-label={t('common.closeDialog')}>
-            <Minus size={14} aria-hidden />
-          </button>
-        </div>
-        <div className="p-4">{children}</div>
-        {onConfirm && (
-          <div className="flex gap-3 justify-end p-4 border-t" style={{ borderColor: 'var(--border)' }}>
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className={confirmDanger ? 'btn-danger' : 'btn-primary'}
-              onClick={() => void onConfirm()}
-              disabled={loading}
-            >
-              {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
-              {confirmLabel ?? t('common.confirm')}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  return createPortal(content, modalRoot);
 }
 
 /* ─────────────────────────── Field helpers ─────────────────────────────── */
@@ -358,49 +295,53 @@ export default function CandidatesPage() {
       )}
 
       {/* Generate dialog (admin) */}
-      {genOpen && (
-        <Dialog
-          title={t('candidates.generateTitle')}
-          onClose={() => setGenOpen(false)}
-          onConfirm={handleGenerate}
-          confirmLabel={t('candidates.generate')}
-          loading={dialogLoading}
-        >
-          <div className="space-y-4">
-            <Field label={t('candidates.fields.seed')}>
-              <Input
-                type="text" value={genForm.seed} autoFocus
-                onChange={(e) => setGenForm((g) => ({ ...g, seed: e.target.value }))}
-                placeholder={t('candidates.fields.seedPlaceholder')}
-              />
-            </Field>
-            <Field label={t('candidates.fields.category')}>
-              <Input
-                type="text" value={genForm.category}
-                onChange={(e) => setGenForm((g) => ({ ...g, category: e.target.value }))}
-                placeholder={t('candidates.fields.categoryPlaceholder')}
-              />
-            </Field>
-            <Field label={t('candidates.fields.count')}>
-              <Input
-                type="number" min={1} max={10} value={genForm.n}
-                onChange={(e) => setGenForm((g) => ({ ...g, n: Number(e.target.value) }))}
-              />
-            </Field>
-            <Field label={t('candidates.fields.axes')}>
-              <Input
-                type="text" value={genForm.axes}
-                onChange={(e) => setGenForm((g) => ({ ...g, axes: e.target.value }))}
-                placeholder={t('candidates.fields.axesPlaceholder')}
-              />
-            </Field>
-          </div>
-        </Dialog>
-      )}
+      <SharedDialog
+        open={genOpen}
+        title={t('candidates.generateTitle')}
+        confirmLabel={t('candidates.generate')}
+        loading={dialogLoading}
+        onClose={() => setGenOpen(false)}
+        onConfirm={handleGenerate}
+      >
+        <div className="space-y-4">
+          <Field label={t('candidates.fields.seed')}>
+            <Input
+              type="text" value={genForm.seed} autoFocus
+              onChange={(e) => setGenForm((g) => ({ ...g, seed: e.target.value }))}
+              placeholder={t('candidates.fields.seedPlaceholder')}
+            />
+          </Field>
+          <Field label={t('candidates.fields.category')}>
+            <Input
+              type="text" value={genForm.category}
+              onChange={(e) => setGenForm((g) => ({ ...g, category: e.target.value }))}
+              placeholder={t('candidates.fields.categoryPlaceholder')}
+            />
+          </Field>
+          <Field label={t('candidates.fields.count')}>
+            <Input
+              type="number" min={1} max={10} value={genForm.n}
+              onChange={(e) => setGenForm((g) => ({ ...g, n: Number(e.target.value) }))}
+            />
+          </Field>
+          <Field label={t('candidates.fields.axes')}>
+            <Input
+              type="text" value={genForm.axes}
+              onChange={(e) => setGenForm((g) => ({ ...g, axes: e.target.value }))}
+              placeholder={t('candidates.fields.axesPlaceholder')}
+            />
+          </Field>
+        </div>
+      </SharedDialog>
 
       {/* Detail dialog */}
-      {detail && (
-        <Dialog title={t('candidates.detailTitle', { id: detail.scenario_id })} onClose={() => setDetail(null)} wide>
+      <SharedDialog
+        open={!!detail}
+        wide
+        title={detail ? t('candidates.detailTitle', { id: detail.scenario_id }) : ''}
+        onClose={() => setDetail(null)}
+      >
+        {detail && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--muted)' }}>
               <StatusBadge status={detail.status} />
@@ -447,28 +388,27 @@ export default function CandidatesPage() {
               </div>
             )}
           </div>
-        </Dialog>
-      )}
+        )}
+      </SharedDialog>
 
       {/* Reject reason dialog */}
-      {rejectTarget && (
-        <Dialog
-          title={t('candidates.rejectTitle')}
-          onClose={() => setRejectTarget(null)}
-          onConfirm={handleReject}
-          confirmLabel={t('candidates.actions.reject')}
-          confirmDanger
-          loading={dialogLoading}
-        >
-          <Field label={t('candidates.fields.reason')}>
-            <Input
-              type="text" value={rejectReason} autoFocus
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder={t('candidates.fields.reasonPlaceholder')}
-            />
-          </Field>
-        </Dialog>
-      )}
+      <SharedDialog
+        open={!!rejectTarget}
+        title={t('candidates.rejectTitle')}
+        confirmLabel={t('candidates.actions.reject')}
+        variant="destructive"
+        loading={dialogLoading}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={handleReject}
+      >
+        <Field label={t('candidates.fields.reason')}>
+          <Input
+            type="text" value={rejectReason} autoFocus
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder={t('candidates.fields.reasonPlaceholder')}
+          />
+        </Field>
+      </SharedDialog>
 
       <Toast toast={toast} />
     </div>

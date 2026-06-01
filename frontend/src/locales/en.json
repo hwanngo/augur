@@ -117,6 +117,7 @@
       "passwordPlaceholder": "min 8 characters"
     },
     "confirmDelete": "Are you sure you want to delete <strong>{{username}}</strong>? This action cannot be undone.",
+    "deleteConfirm": "Delete user \"{{name}}\"? This cannot be undone.",
     "empty": "No users found.",
     "toasts": {
       "created": "User \"{{username}}\" created",
@@ -540,6 +541,7 @@
     "saved": "Saved filter \"{{name}}\"",
     "deleted": "Filter deleted",
     "delete": "Delete saved filter \"{{name}}\"",
+    "deleteConfirm": "Delete the saved filter \"{{name}}\"? This cannot be undone.",
     "confirmName": "Save",
     "cancel": "Cancel"
   },
@@ -561,6 +563,8 @@
     "delete": "Delete",
     "confirm": "Confirm",
     "reset": "Reset",
+    "select": "Select…",
+    "deleteConfirmTitle": "Confirm deletion",
     "loading": "Loading…",
     "exportCsv": "Export CSV",
     "exportAttackLayer": "Export ATT&CK Layer",

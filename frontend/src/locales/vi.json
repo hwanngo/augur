@@ -117,6 +117,7 @@
       "passwordPlaceholder": "tối thiểu 8 ký tự"
     },
     "confirmDelete": "Bạn có chắc chắn muốn xóa <strong>{{username}}</strong>? Hành động này không thể hoàn tác.",
+    "deleteConfirm": "Xóa người dùng \"{{name}}\"? Hành động này không thể hoàn tác.",
     "empty": "Không tìm thấy người dùng nào.",
     "toasts": {
       "created": "Đã tạo người dùng \"{{username}}\"",
@@ -540,6 +541,7 @@
     "saved": "Đã lưu bộ lọc \"{{name}}\"",
     "deleted": "Đã xóa bộ lọc",
     "delete": "Xóa bộ lọc đã lưu \"{{name}}\"",
+    "deleteConfirm": "Xóa bộ lọc đã lưu \"{{name}}\"? Hành động này không thể hoàn tác.",
     "confirmName": "Lưu",
     "cancel": "Hủy"
   },
@@ -561,6 +563,8 @@
     "delete": "Xóa",
     "confirm": "Xác nhận",
     "reset": "Đặt lại",
+    "select": "Chọn…",
+    "deleteConfirmTitle": "Xác nhận xóa",
     "loading": "Đang tải…",
     "exportCsv": "Xuất CSV",
     "exportAttackLayer": "Xuất lớp ATT&CK",

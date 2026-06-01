@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { AlertTriangle, Minus, Loader2, ShieldOff } from 'lucide-react';
+import { AlertTriangle, ShieldOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiDelete, ApiError } from '../lib/api';
 import useAuthStore from '../store/auth';
+import Dialog from '../components/Dialog';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 export interface Session {
@@ -42,72 +42,6 @@ function Toast({ toast }: { toast: ToastState | null }) {
       {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}
       {toast.message}
     </div>
-  );
-}
-
-/* ──────────────────────────── Confirm dialog ────────────────────────────── */
-interface ConfirmDialogProps {
-  title: string;
-  body: string;
-  onClose: () => void;
-  onConfirm: () => void | Promise<void>;
-  loading?: boolean;
-}
-
-function ConfirmDialog({ title, body, onClose, onConfirm, loading }: ConfirmDialogProps) {
-  const { t } = useTranslation();
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
-  const modalRoot = document.getElementById('modal-root') ?? document.body;
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden />
-      <div
-        className="relative z-10 w-full max-w-sm rounded-xl border shadow-xl"
-        style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
-        role="dialog"
-        aria-modal
-        aria-labelledby="confirm-title"
-      >
-        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--border)' }}>
-          <h2 id="confirm-title" className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-ghost p-1"
-            aria-label={t('common.closeDialog')}
-          >
-            <Minus size={14} aria-hidden />
-          </button>
-        </div>
-        <div className="p-4">
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>{body}</p>
-        </div>
-        <div className="flex gap-3 justify-end p-4 border-t" style={{ borderColor: 'var(--border)' }}>
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn-danger"
-            onClick={() => void onConfirm()}
-            disabled={loading}
-          >
-            {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ShieldOff size={14} aria-hidden />}
-            {t('sessions.revoke')}
-          </button>
-        </div>
-      </div>
-    </div>,
-    modalRoot
   );
 }
 
@@ -262,15 +196,16 @@ export default function Sessions() {
         </div>
       )}
 
-      {revokeTarget && (
-        <ConfirmDialog
-          title={t('sessions.revokeTitle')}
-          body={t('sessions.revokeConfirm')}
-          onClose={() => setRevokeTarget(null)}
-          onConfirm={handleRevoke}
-          loading={revoking}
-        />
-      )}
+      <Dialog
+        open={!!revokeTarget}
+        title={t('sessions.revokeTitle')}
+        message={t('sessions.revokeConfirm')}
+        variant="destructive"
+        confirmLabel={t('sessions.revoke')}
+        loading={revoking}
+        onClose={() => setRevokeTarget(null)}
+        onConfirm={handleRevoke}
+      />
 
       <Toast toast={toast} />
     </div>

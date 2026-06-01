@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import {
   UserPlus, Trash2, KeyRound, ChevronUp, ChevronDown, AlertTriangle, Minus, Plus,
-  Loader2
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
+import SharedDialog from '../components/Dialog';
+import { useConfirm } from '../components/useConfirm';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
 export interface User {
@@ -51,80 +51,6 @@ function Toast({ toast }: { toast: ToastState | null }) {
   );
 }
 
-/* ─────────────────────────────── Dialog ────────────────────────────────── */
-interface DialogProps {
-  title: string;
-  onClose: () => void;
-  onConfirm?: () => void | Promise<void>;
-  confirmLabel?: string;
-  confirmDanger?: boolean;
-  children: React.ReactNode;
-  loading?: boolean;
-}
-
-function Dialog({ title, onClose, onConfirm, confirmLabel, confirmDanger, children, loading }: DialogProps) {
-  const { t } = useTranslation();
-
-  // ESC to close
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
-  const modalRoot = document.getElementById('modal-root') ?? document.body;
-
-  const content = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div
-        className="absolute inset-0 bg-black/60"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        className="relative z-10 w-full max-w-md rounded-xl border shadow-xl"
-        style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
-        role="dialog"
-        aria-modal
-        aria-labelledby="dialog-title"
-      >
-        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--border)' }}>
-          <h2 id="dialog-title" className="text-sm font-semibold" style={{ color: 'var(--fg)' }}>
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-ghost p-1"
-            aria-label={t('common.closeDialog')}
-          >
-            <Minus size={14} aria-hidden />
-          </button>
-        </div>
-        <div className="p-4">{children}</div>
-        {onConfirm && (
-          <div className="flex gap-3 justify-end p-4 border-t" style={{ borderColor: 'var(--border)' }}>
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className={confirmDanger ? 'btn-danger' : 'btn-primary'}
-              onClick={() => void onConfirm()}
-              disabled={loading}
-            >
-              {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}
-              {confirmLabel ?? t('common.confirm')}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  return createPortal(content, modalRoot);
-}
-
 /* ─────────────────────────── Field helpers ─────────────────────────────── */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -163,6 +89,7 @@ function RoleSelect({ value, onChange }: { value: string; onChange: (v: string) 
 /* ───────────────────────────── Users page ──────────────────────────────── */
 export default function UsersPage() {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('id');
@@ -171,7 +98,6 @@ export default function UsersPage() {
 
   // Dialogs
   const [createOpen, setCreateOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [resetTarget, setResetTarget] = useState<User | null>(null);
   const [editTarget, setEditTarget] = useState<User | null>(null);
   const [dialogLoading, setDialogLoading] = useState(false);
@@ -224,18 +150,21 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDialogLoading(true);
+  const handleDelete = async (u: User) => {
+    if (
+      !(await confirm({
+        title: t('common.deleteConfirmTitle'),
+        message: t('users.deleteConfirm', { name: u.username }),
+        confirmLabel: t('common.delete'),
+      }))
+    )
+      return;
     try {
-      await apiDelete(`/api/users/${deleteTarget.id}`);
-      showToast(t('users.toasts.deleted', { username: deleteTarget.username }));
-      setDeleteTarget(null);
+      await apiDelete(`/api/users/${u.id}`);
+      showToast(t('users.toasts.deleted', { username: u.username }));
       await fetchUsers();
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : t('users.toasts.failedDelete'), 'error');
-    } finally {
-      setDialogLoading(false);
     }
   };
 
@@ -421,7 +350,7 @@ export default function UsersPage() {
                         type="button"
                         className="btn-ghost px-2 py-1 text-xs"
                         style={{ color: '#ffb4ab' }}
-                        onClick={() => setDeleteTarget(u)}
+                        onClick={() => void handleDelete(u)}
                         aria-label={t('users.actions.delete', { username: u.username })}
                         title={t('common.delete')}
                       >
@@ -444,100 +373,77 @@ export default function UsersPage() {
       )}
 
       {/* Create dialog */}
-      {createOpen && (
-        <Dialog
-          title={t('users.createTitle')}
-          onClose={() => setCreateOpen(false)}
-          onConfirm={handleCreate}
-          confirmLabel={t('common.create')}
-          loading={dialogLoading}
-        >
-          <div className="space-y-4">
-            <Field label={t('users.fields.username')}>
-              <Input
-                type="text"
-                value={newUser.username}
-                onChange={(e) => setNewUser((u) => ({ ...u, username: e.target.value }))}
-                autoFocus
-                placeholder={t('users.fields.usernamePlaceholder')}
-              />
-            </Field>
-            <Field label={t('users.fields.password')}>
-              <Input
-                type="password"
-                value={newUser.password}
-                onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
-                placeholder={t('users.fields.passwordPlaceholder')}
-              />
-              <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                {t('users.fields.passwordHint')}
-              </p>
-            </Field>
-            <Field label={t('users.fields.role')}>
-              <RoleSelect value={newUser.role} onChange={(v) => setNewUser((u) => ({ ...u, role: v }))} />
-            </Field>
-          </div>
-        </Dialog>
-      )}
-
-      {/* Delete confirmation */}
-      {deleteTarget && (
-        <Dialog
-          title={t('users.deleteTitle')}
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={handleDelete}
-          confirmLabel={t('common.delete')}
-          confirmDanger
-          loading={dialogLoading}
-        >
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            {t('users.confirmDelete', { username: '' }).split('<strong>')[0]}
-            <span className="font-semibold" style={{ color: 'var(--fg)' }}>
-              {deleteTarget.username}
-            </span>
-            {t('users.confirmDelete', { username: '' }).split('</strong>')[1]}
-          </p>
-        </Dialog>
-      )}
-
-      {/* Reset password */}
-      {resetTarget && (
-        <Dialog
-          title={t('users.resetPasswordTitle', { username: resetTarget.username })}
-          onClose={() => setResetTarget(null)}
-          onConfirm={handleReset}
-          confirmLabel={t('common.reset')}
-          loading={dialogLoading}
-        >
-          <Field label={t('users.fields.newPassword')}>
+      <SharedDialog
+        open={createOpen}
+        title={t('users.createTitle')}
+        confirmLabel={t('common.create')}
+        loading={dialogLoading}
+        onClose={() => setCreateOpen(false)}
+        onConfirm={handleCreate}
+      >
+        <div className="space-y-4">
+          <Field label={t('users.fields.username')}>
+            <Input
+              type="text"
+              value={newUser.username}
+              onChange={(e) => setNewUser((u) => ({ ...u, username: e.target.value }))}
+              autoFocus
+              placeholder={t('users.fields.usernamePlaceholder')}
+            />
+          </Field>
+          <Field label={t('users.fields.password')}>
             <Input
               type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoFocus
+              value={newUser.password}
+              onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
               placeholder={t('users.fields.passwordPlaceholder')}
             />
+            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
+              {t('users.fields.passwordHint')}
+            </p>
           </Field>
-        </Dialog>
-      )}
+          <Field label={t('users.fields.role')}>
+            <RoleSelect value={newUser.role} onChange={(v) => setNewUser((u) => ({ ...u, role: v }))} />
+          </Field>
+        </div>
+      </SharedDialog>
+
+      {/* Reset password */}
+      <SharedDialog
+        open={!!resetTarget}
+        title={t('users.resetPasswordTitle', { username: resetTarget?.username ?? '' })}
+        confirmLabel={t('common.reset')}
+        loading={dialogLoading}
+        onClose={() => setResetTarget(null)}
+        onConfirm={handleReset}
+      >
+        <Field label={t('users.fields.newPassword')}>
+          <Input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoFocus
+            placeholder={t('users.fields.passwordPlaceholder')}
+          />
+        </Field>
+      </SharedDialog>
 
       {/* Edit role */}
-      {editTarget && (
-        <Dialog
-          title={t('users.editRoleTitle', { username: editTarget.username })}
-          onClose={() => setEditTarget(null)}
-          onConfirm={handleEditRole}
-          confirmLabel={t('common.save')}
-          loading={dialogLoading}
-        >
-          <Field label={t('users.fields.role')}>
-            <RoleSelect
-              value={editTarget.role}
-              onChange={(v) => setEditTarget((u) => u ? { ...u, role: v } : u)}
-            />
-          </Field>
-        </Dialog>
-      )}
+      <SharedDialog
+        open={!!editTarget}
+        title={t('users.editRoleTitle', { username: editTarget?.username ?? '' })}
+        confirmLabel={t('common.save')}
+        loading={dialogLoading}
+        onClose={() => setEditTarget(null)}
+        onConfirm={handleEditRole}
+      >
+        <Field label={t('users.fields.role')}>
+          <RoleSelect
+            value={editTarget?.role ?? 'viewer'}
+            onChange={(v) => setEditTarget((u) => u ? { ...u, role: v } : u)}
+          />
+        </Field>
+      </SharedDialog>
 
       <Toast toast={toast} />
     </div>

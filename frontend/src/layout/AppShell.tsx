@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { ConfirmHost } from '../components/useConfirm';
 import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
@@ -228,6 +229,7 @@ export default function AppShell() {
           <Bell size={14} aria-hidden /> {t('alerts.newAlerts', { count: newCount })}
         </div>
       )}
+      <ConfirmHost />
     </div>
   );
 }

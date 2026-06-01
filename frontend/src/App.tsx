@@ -24,6 +24,7 @@ import Audit from './pages/Audit';
 import Candidates from './pages/Candidates';
 import Alerts from './pages/Alerts';
 import Hunts from './pages/Hunts';
+import Stack from './pages/Stack';
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -76,6 +77,7 @@ export default function App() {
             <Route path="/alerts" element={<RequireRole role="analyst"><Alerts /></RequireRole>} />
             <Route path="/drill" element={<RequireRole role="analyst"><Drill /></RequireRole>} />
             <Route path="/hunts" element={<Hunts />} />
+            <Route path="/stack" element={<Stack />} />
             <Route
               path="/users"
               element={

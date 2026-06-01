@@ -23,6 +23,7 @@
     "closeMenu": "Close navigation menu",
     "appName": "Augur",
     "pivot": "Pivot Graph",
+    "stack": "Stacking",
     "section": {
       "operations": "Operations",
       "investigate": "Investigate",
@@ -668,7 +669,10 @@
     "empty": "No change on the board for the selected window.",
     "basisNote": "Corpus-windowed · deterministic · read-only (the scoring path is untouched).",
     "export": "Export CSV",
-    "window": { "from": "Shift start", "to": "Shift end" },
+    "window": {
+      "from": "Shift start",
+      "to": "Shift end"
+    },
     "summary": "+{{new}} new · {{escalated}} escalated · {{decayed}} decayed · {{gone}} gone · {{hostsEntered}} hosts entered",
     "sections": {
       "new": "New detections",
@@ -679,7 +683,14 @@
       "hostsLeft": "Hosts left the board",
       "hostMovement": "Host risk movement"
     },
-    "col": { "scenario": "Scenario", "prior": "Prior", "current": "Now", "delta": "Δ", "host": "Host", "score": "Score" },
+    "col": {
+      "scenario": "Scenario",
+      "prior": "Prior",
+      "current": "Now",
+      "delta": "Δ",
+      "host": "Host",
+      "score": "Score"
+    },
     "none": "—",
     "triage": {
       "title": "Team triage activity",
@@ -689,8 +700,19 @@
       "emptyNoData": "No triage activity recorded yet.",
       "emptyWindow": "No assignments or resolutions in this window.",
       "export": "Export triage CSV",
-      "sections": { "newAlerts": "New alerts", "assigned": "Assigned", "resolved": "Resolved", "reopened": "Reopened" },
-      "col": { "scenario": "Scenario", "severity": "Severity", "assignee": "Assignee", "status": "Status", "when": "When" }
+      "sections": {
+        "newAlerts": "New alerts",
+        "assigned": "Assigned",
+        "resolved": "Resolved",
+        "reopened": "Reopened"
+      },
+      "col": {
+        "scenario": "Scenario",
+        "severity": "Severity",
+        "assignee": "Assignee",
+        "status": "Status",
+        "when": "When"
+      }
     }
   },
   "attackPaths": {
@@ -758,7 +780,10 @@
       "types": "Types"
     },
     "export": "Export CSV",
-    "mode": { "manual": "Manual watchlist", "paste": "Paste report" },
+    "mode": {
+      "manual": "Manual watchlist",
+      "paste": "Paste report"
+    },
     "extract": {
       "inputLabel": "Paste a threat report, advisory, or email — plain text",
       "placeholder": "Paste a CTI report here. Defanged indicators (hxxp://, 1[.]2[.]3[.]4) are supported.",
@@ -770,9 +795,60 @@
       "push": "Add matchable to watchlist",
       "honesty": "These {{matchable}} indicators are matchable against Augur's endpoint telemetry. These {{unmatchable}} (hash / IP / domain / URL / email / CVE / registry) are extracted for your other tools — Augur's corpus carries no network, file-hash, or registry fields, so it cannot hunt them here.",
       "truncated": "Showing first {{count}} of the extracted indicators.",
-      "cols": { "type": "Type", "value": "Value", "category": "Category", "confidence": "Confidence", "defanged": "Defanged from", "reason": "Reason" },
+      "cols": {
+        "type": "Type",
+        "value": "Value",
+        "category": "Category",
+        "confidence": "Confidence",
+        "defanged": "Defanged from",
+        "reason": "Reason"
+      },
       "noneMatchable": "No matchable indicators found.",
       "noneUnmatchable": "No other indicators extracted."
+    }
+  },
+  "stack": {
+    "title": "Rarity / Frequency Stacking",
+    "subtitle": "Least-frequency-of-occurrence hunting — inspect the rare long tail",
+    "dimension": "Dimension",
+    "dim": {
+      "process": "Rare binary (process)",
+      "parent_child": "Rare lineage (parent → child)",
+      "host_binary": "Anomalous spread (host × binary)"
+    },
+    "maxCount": "Max count",
+    "limit": "Limit",
+    "honesty": "These are LEADS, not detections. Most rare activity is benign — admin tools, one-off installs, a single legitimate script. \"First seen\" means first in this loaded corpus, not first ever. A rare value on a CRITICAL host is a stronger lead but still needs human triage.",
+    "summary": "Showing {{returned}} of {{rare}} rare values ({{total}} total).",
+    "truncated": "Truncated — {{rare}} rare values exceed the limit.",
+    "export": "Export CSV",
+    "empty": "No rare values at this threshold.",
+    "failed": "Failed to load rarity.",
+    "cols": {
+      "value": "Value",
+      "occurrences": "Occurrences",
+      "hostCount": "Hosts",
+      "hosts": "Sample hosts",
+      "flags": "Flags",
+      "firstSeen": "First seen",
+      "lastSeen": "Last seen",
+      "moreHosts": "+{{n}} more",
+      "inspectRow": "Inspect {{value}}"
+    },
+    "flag": {
+      "single": "single-host",
+      "unique": "unique"
+    },
+    "drawer": {
+      "hosts": "Hosts",
+      "samples": "Sample events",
+      "host": "Host",
+      "time": "Time",
+      "command": "Command",
+      "count": "Count",
+      "criticality": "Criticality",
+      "hostsTruncated": "Showing first {{shown}} of {{total}} hosts",
+      "samplesTruncated": "Showing first {{shown}} samples"
     }
   },
   "pivot": {

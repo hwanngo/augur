@@ -23,6 +23,7 @@
     "closeMenu": "Đóng menu điều hướng",
     "appName": "Augur",
     "pivot": "Đồ thị Xoay trục",
+    "stack": "Xếp chồng",
     "section": {
       "operations": "Vận hành",
       "investigate": "Điều tra",
@@ -668,7 +669,10 @@
     "empty": "Không có thay đổi trên bảng trong khoảng đã chọn.",
     "basisNote": "Theo cửa sổ corpus · tất định · chỉ đọc (không đụng tới đường tính điểm).",
     "export": "Xuất CSV",
-    "window": { "from": "Bắt đầu ca", "to": "Kết thúc ca" },
+    "window": {
+      "from": "Bắt đầu ca",
+      "to": "Kết thúc ca"
+    },
     "summary": "+{{new}} mới · {{escalated}} leo thang · {{decayed}} suy giảm · {{gone}} biến mất · {{hostsEntered}} máy vào bảng",
     "sections": {
       "new": "Phát hiện mới",
@@ -679,7 +683,14 @@
       "hostsLeft": "Máy rời bảng rủi ro",
       "hostMovement": "Biến động rủi ro máy"
     },
-    "col": { "scenario": "Kịch bản", "prior": "Trước", "current": "Hiện tại", "delta": "Δ", "host": "Máy", "score": "Điểm" },
+    "col": {
+      "scenario": "Kịch bản",
+      "prior": "Trước",
+      "current": "Hiện tại",
+      "delta": "Δ",
+      "host": "Máy",
+      "score": "Điểm"
+    },
     "none": "—",
     "triage": {
       "title": "Hoạt động phân loại của đội",
@@ -689,8 +700,19 @@
       "emptyNoData": "Chưa ghi nhận hoạt động phân loại nào.",
       "emptyWindow": "Không có giao việc hay xử lý trong khoảng này.",
       "export": "Xuất CSV phân loại",
-      "sections": { "newAlerts": "Cảnh báo mới", "assigned": "Đã giao", "resolved": "Đã xử lý", "reopened": "Mở lại" },
-      "col": { "scenario": "Kịch bản", "severity": "Mức độ", "assignee": "Người nhận", "status": "Trạng thái", "when": "Thời điểm" }
+      "sections": {
+        "newAlerts": "Cảnh báo mới",
+        "assigned": "Đã giao",
+        "resolved": "Đã xử lý",
+        "reopened": "Mở lại"
+      },
+      "col": {
+        "scenario": "Kịch bản",
+        "severity": "Mức độ",
+        "assignee": "Người nhận",
+        "status": "Trạng thái",
+        "when": "Thời điểm"
+      }
     }
   },
   "attackPaths": {
@@ -758,7 +780,10 @@
       "types": "Loại"
     },
     "export": "Xuất CSV",
-    "mode": { "manual": "Danh sách thủ công", "paste": "Dán báo cáo" },
+    "mode": {
+      "manual": "Danh sách thủ công",
+      "paste": "Dán báo cáo"
+    },
     "extract": {
       "inputLabel": "Dán báo cáo mối đe dọa, khuyến cáo hoặc email — văn bản thuần",
       "placeholder": "Dán báo cáo CTI vào đây. Hỗ trợ chỉ báo đã làm vô hại (hxxp://, 1[.]2[.]3[.]4).",
@@ -770,9 +795,60 @@
       "push": "Thêm IOC đối sánh được vào danh sách",
       "honesty": "{{matchable}} chỉ báo này có thể đối sánh với telemetry điểm cuối của Augur. {{unmatchable}} chỉ báo (hash / IP / domain / URL / email / CVE / registry) được trích xuất cho công cụ khác — kho dữ liệu Augur không có trường mạng, hash tệp hay registry, nên không thể truy tìm ở đây.",
       "truncated": "Hiển thị {{count}} chỉ báo đầu tiên đã trích xuất.",
-      "cols": { "type": "Loại", "value": "Giá trị", "category": "Danh mục", "confidence": "Độ tin cậy", "defanged": "Dạng vô hại", "reason": "Lý do" },
+      "cols": {
+        "type": "Loại",
+        "value": "Giá trị",
+        "category": "Danh mục",
+        "confidence": "Độ tin cậy",
+        "defanged": "Dạng vô hại",
+        "reason": "Lý do"
+      },
       "noneMatchable": "Không tìm thấy chỉ báo đối sánh được.",
       "noneUnmatchable": "Không trích xuất chỉ báo nào khác."
+    }
+  },
+  "stack": {
+    "title": "Độ hiếm / Xếp chồng tần suất",
+    "subtitle": "Săn tìm theo tần suất xuất hiện thấp nhất — soi phần đuôi hiếm",
+    "dimension": "Chiều",
+    "dim": {
+      "process": "Tệp thực thi hiếm (tiến trình)",
+      "parent_child": "Quan hệ hiếm (cha → con)",
+      "host_binary": "Phân bố bất thường (máy × tệp)"
+    },
+    "maxCount": "Số đếm tối đa",
+    "limit": "Giới hạn",
+    "honesty": "Đây là MANH MỐI, không phải phát hiện. Phần lớn hoạt động hiếm là lành tính — công cụ quản trị, cài đặt một lần, một script hợp lệ. \"Lần đầu thấy\" nghĩa là lần đầu trong tập dữ liệu này, không phải lần đầu tiên từng có. Giá trị hiếm trên máy CRITICAL là manh mối mạnh hơn nhưng vẫn cần con người xem xét.",
+    "summary": "Hiển thị {{returned}} trong {{rare}} giá trị hiếm (tổng {{total}}).",
+    "truncated": "Đã cắt bớt — {{rare}} giá trị hiếm vượt giới hạn.",
+    "export": "Xuất CSV",
+    "empty": "Không có giá trị hiếm ở ngưỡng này.",
+    "failed": "Không tải được độ hiếm.",
+    "cols": {
+      "value": "Giá trị",
+      "occurrences": "Số lần",
+      "hostCount": "Số máy",
+      "hosts": "Máy mẫu",
+      "flags": "Cờ",
+      "firstSeen": "Lần đầu thấy",
+      "lastSeen": "Lần cuối thấy",
+      "moreHosts": "+{{n}} thêm",
+      "inspectRow": "Xem chi tiết {{value}}"
+    },
+    "flag": {
+      "single": "một-máy",
+      "unique": "duy nhất"
+    },
+    "drawer": {
+      "hosts": "Máy",
+      "samples": "Sự kiện mẫu",
+      "host": "Máy",
+      "time": "Thời gian",
+      "command": "Lệnh",
+      "count": "Số lần",
+      "criticality": "Mức nghiêm trọng",
+      "hostsTruncated": "Đang hiển thị {{shown}} trong {{total}} máy đầu tiên",
+      "samplesTruncated": "Đang hiển thị {{shown}} mẫu đầu tiên"
     }
   },
   "pivot": {

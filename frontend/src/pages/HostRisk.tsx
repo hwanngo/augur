@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Pagination from '../components/Pagination';
+import DetailDrawer from '../components/DetailDrawer';
 import { usePagination } from '../lib/usePagination';
 import { CritChip, type Crit } from '../lib/criticality';
 
@@ -77,6 +79,17 @@ export default function HostRisk() {
   const [sortKey, setSortKey] = useState<SortKey>('score');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [query, setQuery] = useState('');
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedHost = searchParams.get('host');
+  const selectHost = (hostname: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (hostname) next.set('host', hostname); else next.delete('host');
+      return next;
+    });
+  };
+  const selected = hosts.find((h) => h.hostname === selectedHost) ?? null;
 
   useEffect(() => {
     apiGet<HostRiskResponse>('/api/host_risk')
@@ -204,10 +217,26 @@ export default function HostRisk() {
                 <tr
                   key={h.hostname}
                   className="transition-colors hover:bg-[#1e242c]"
-                  style={{ borderBottom: '1px solid var(--border)' }}
+                  style={{
+                    borderBottom: '1px solid var(--border)',
+                    background: selectedHost === h.hostname ? '#1b2129' : undefined,
+                  }}
                 >
-                  <td className="px-3 py-2.5 font-medium font-mono text-xs" style={{ color: 'var(--fg)' }}>
-                    {h.hostname}
+                  <td className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => selectHost(h.hostname)}
+                      aria-selected={selectedHost === h.hostname}
+                      aria-label={t('hostRisk.detail.open', { name: h.hostname })}
+                      className="font-medium font-mono text-xs text-left cursor-pointer hover:underline focus:underline focus:outline-none"
+                      style={{
+                        color: 'var(--fg)',
+                        boxShadow:
+                          selectedHost === h.hostname ? 'inset 2px 0 0 0 var(--accent)' : undefined,
+                      }}
+                    >
+                      {h.hostname}
+                    </button>
                   </td>
                   <td className="px-3 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>
                     {h.zone}
@@ -253,6 +282,70 @@ export default function HostRisk() {
       {!loading && !error && hosts.length > 0 && (
         <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
+
+      <DetailDrawer
+        open={!!selected}
+        title={selected ? t('hostRisk.detail.title', { name: selected.hostname }) : ''}
+        onClose={() => selectHost(null)}
+      >
+        {selected && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.zone')}</div>
+                <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{selected.zone}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.criticality')}</div>
+                <div className="mt-1"><CritChip level={selected.criticality} /></div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.score')}</div>
+                <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{selected.score}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.band')}</div>
+                <div className="mt-1"><BandChip band={selected.band} /></div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.detections')}</div>
+                <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{selected.detection_count}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.maxProximity')}</div>
+                <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{selected.max_proximity}</div>
+              </div>
+              <div>
+                <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.topSeverity')}</div>
+                <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{selected.top_severity ?? '—'}</div>
+              </div>
+            </div>
+            <div>
+              <div className="uppercase tracking-wide mb-2" style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.topScenarios')}</div>
+              {selected.top_scenarios.length === 0 ? (
+                <p style={{ color: 'var(--muted)' }}>{t('hostRisk.detail.noScenarios')}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {selected.top_scenarios.map((s) => (
+                    <li
+                      key={s.scenario_id}
+                      className="rounded-lg border p-2"
+                      style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono" style={{ color: 'var(--muted)' }}>{s.scenario_id}</span>
+                        <span className="tabular-nums" style={{ color: 'var(--fg)' }}>{s.proximity}</span>
+                      </div>
+                      <div className="mt-0.5" style={{ color: 'var(--fg)' }}>{s.name}</div>
+                      <div className="mt-0.5 uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{s.severity}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

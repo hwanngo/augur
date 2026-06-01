@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
@@ -31,6 +31,8 @@ const HOSTS: HostRow[] = [
 ];
 
 const RESP = { hosts: HOSTS };
+// Alias for new tests that reference HOST_RISK_RESPONSE
+const HOST_RISK_RESPONSE = RESP;
 
 beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
@@ -123,5 +125,61 @@ describe('HostRisk page', () => {
     server.use(http.get('/api/host_risk', () => HttpResponse.json({ detail: 'boom' }, { status: 500 })));
     setup();
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+  });
+
+  it('opens the drawer with the FULL top_scenarios list (row truncates it)', async () => {
+    server.use(http.get('/api/host_risk', () => HttpResponse.json(HOST_RISK_RESPONSE)));
+    setup();
+    const first = HOST_RISK_RESPONSE.hosts[0];
+    const btn = await screen.findByRole('button', {
+      name: new RegExp(`view details for ${first.hostname}`, 'i'),
+    });
+    fireEvent.click(btn);
+    const dlg = screen.getByRole('dialog');
+    // every scenario name surfaces in the drawer (row showed only the first)
+    for (const s of first.top_scenarios) {
+      expect(within(dlg).getByText(s.name)).toBeInTheDocument();
+    }
+    expect(within(dlg).getAllByText(String(first.max_proximity)).length).toBeGreaterThan(0);
+  });
+
+  it('opens on load from ?host= deep-link', async () => {
+    server.use(http.get('/api/host_risk', () => HttpResponse.json(HOST_RISK_RESPONSE)));
+    const h = HOST_RISK_RESPONSE.hosts[0].hostname;
+    render(
+      <MemoryRouter initialEntries={[`/host-risk?host=${h}`]}>
+        <HostRisk />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+  });
+
+  it('?host= deep-link: Esc closes drawer, clears param, and flips aria-selected to false', async () => {
+    server.use(http.get('/api/host_risk', () => HttpResponse.json(HOST_RISK_RESPONSE)));
+    const h = HOST_RISK_RESPONSE.hosts[0].hostname;
+    render(
+      <MemoryRouter initialEntries={[`/host-risk?host=${h}`]}>
+        <HostRisk />
+      </MemoryRouter>
+    );
+    // Drawer should be open from the deep-link.
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    // The row button should be aria-selected=true while the drawer is open.
+    const btn = screen.getByRole('button', { name: new RegExp(`view details for ${h}`, 'i') });
+    expect(btn).toHaveAttribute('aria-selected', 'true');
+
+    // Press Escape to close.
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(btn).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('header sort does not open the drawer', async () => {
+    server.use(http.get('/api/host_risk', () => HttpResponse.json(HOST_RISK_RESPONSE)));
+    setup();
+    await screen.findByText(HOST_RISK_RESPONSE.hosts[0].hostname);
+    fireEvent.click(screen.getByText('Score'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

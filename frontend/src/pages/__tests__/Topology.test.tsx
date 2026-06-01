@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -98,5 +98,45 @@ describe('Topology page', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
     });
+  });
+
+  it('opens the detail drawer with the host full asset card on identity-button click', async () => {
+    server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
+    setup();
+    const btn = await screen.findByRole('button', { name: /view details for dc01\.corp/i });
+    fireEvent.click(btn);
+    const dlg = screen.getByRole('dialog');
+    expect(within(dlg).getByText('10.0.0.1')).toBeInTheDocument();          // ip — unique to drawer
+    expect(within(dlg).getByText('Domain Controller')).toBeInTheDocument(); // role
+  });
+
+  it('marks the open row aria-selected and clears it on close', async () => {
+    server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
+    setup();
+    const btn = await screen.findByRole('button', { name: /view details for dc01\.corp/i });
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(btn).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('opens the drawer on load from a ?host= deep-link', async () => {
+    server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
+    render(
+      <MemoryRouter initialEntries={['/topology?host=fw01.dmz']}>
+        <Topology />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    expect(within(screen.getByRole('dialog')).getByText('192.168.1.1')).toBeInTheDocument();
+  });
+
+  it('clicking a sortable header does not open the drawer', async () => {
+    server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
+    setup();
+    await screen.findByText('dc01.corp');
+    fireEvent.click(screen.getByText('Hostname'));   // the <Th>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

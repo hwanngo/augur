@@ -249,7 +249,17 @@
     },
     "ariaLabel": "Assets table",
     "assetCount_one": "{{count}} asset",
-    "assetCount_other": "{{count}} assets"
+    "assetCount_other": "{{count}} assets",
+    "detail": {
+      "open": "View details for {{name}}",
+      "title": "{{name}}",
+      "hostname": "Hostname",
+      "zone": "Zone",
+      "criticality": "Criticality",
+      "os": "OS",
+      "ip": "IP",
+      "role": "Role"
+    }
   },
   "hostRisk": {
     "title": "Host Risk Board",
@@ -276,6 +286,19 @@
       "WATCH": "Watch",
       "LOW": "Low",
       "CLEAR": "Clear"
+    },
+    "detail": {
+      "open": "View details for {{name}}",
+      "title": "{{name}}",
+      "zone": "Zone",
+      "criticality": "Criticality",
+      "score": "Score",
+      "band": "Band",
+      "detections": "Detections",
+      "maxProximity": "Max proximity",
+      "topSeverity": "Top severity",
+      "topScenarios": "Top scenarios",
+      "noScenarios": "No contributing scenarios."
     }
   },
   "coverageGaps": {

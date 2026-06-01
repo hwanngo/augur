@@ -249,7 +249,17 @@
     },
     "ariaLabel": "Bảng tài sản",
     "assetCount_one": "{{count}} tài sản",
-    "assetCount_other": "{{count}} tài sản"
+    "assetCount_other": "{{count}} tài sản",
+    "detail": {
+      "open": "Xem chi tiết {{name}}",
+      "title": "{{name}}",
+      "hostname": "Tên máy",
+      "zone": "Vùng",
+      "criticality": "Mức quan trọng",
+      "os": "Hệ điều hành",
+      "ip": "IP",
+      "role": "Vai trò"
+    }
   },
   "hostRisk": {
     "title": "Bảng rủi ro máy chủ",
@@ -276,6 +286,19 @@
       "WATCH": "Theo dõi",
       "LOW": "Thấp",
       "CLEAR": "Sạch"
+    },
+    "detail": {
+      "open": "Xem chi tiết {{name}}",
+      "title": "{{name}}",
+      "zone": "Vùng",
+      "criticality": "Mức quan trọng",
+      "score": "Điểm",
+      "band": "Dải",
+      "detections": "Phát hiện",
+      "maxProximity": "Độ gần tối đa",
+      "topSeverity": "Mức nghiêm trọng cao nhất",
+      "topScenarios": "Kịch bản hàng đầu",
+      "noScenarios": "Không có kịch bản đóng góp."
     }
   },
   "coverageGaps": {

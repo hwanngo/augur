@@ -47,6 +47,12 @@ html, body {
   }
 }
 
+/* ── Drawer slide-in (DetailDrawer); neutralized by reduced-motion above) ──── */
+@keyframes drawerIn {
+  from { transform: translateX(16px); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
 /* ── Scrollbar (dark) ────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg); }

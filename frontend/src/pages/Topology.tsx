@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
 import Dropdown from '../components/Dropdown';
 import Pagination from '../components/Pagination';
+import DetailDrawer from '../components/DetailDrawer';
 import { usePagination } from '../lib/usePagination';
 import { CritChip, type Crit } from '../lib/criticality';
 
@@ -44,6 +46,17 @@ export default function Topology() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [query, setQuery] = useState('');
   const [zoneFilter, setZoneFilter] = useState('');
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedHost = searchParams.get('host');
+  const selectAsset = (hostname: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (hostname) next.set('host', hostname); else next.delete('host');
+      return next;
+    });
+  };
+  const selected = assets.find((a) => a.hostname === selectedHost) ?? null;
 
   useEffect(() => {
     apiGet<TopologyResponse>('/api/topology')
@@ -185,10 +198,28 @@ export default function Topology() {
                 <tr
                   key={asset.hostname}
                   className="transition-colors hover:bg-[#1e242c]"
-                  style={{ borderBottom: '1px solid var(--border)' }}
+                  style={{
+                    borderBottom: '1px solid var(--border)',
+                    background: selectedHost === asset.hostname ? '#1b2129' : undefined,
+                  }}
                 >
-                  <td className="px-3 py-2.5 font-medium font-mono text-xs" style={{ color: 'var(--fg)' }}>
-                    {asset.hostname}
+                  <td className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => selectAsset(asset.hostname)}
+                      aria-selected={selectedHost === asset.hostname}
+                      aria-label={t('topology.detail.open', { name: asset.hostname })}
+                      className="font-medium font-mono text-xs text-left cursor-pointer hover:underline focus:underline focus:outline-none"
+                      style={{
+                        color: 'var(--fg)',
+                        boxShadow:
+                          selectedHost === asset.hostname
+                            ? 'inset 2px 0 0 0 var(--accent)'
+                            : undefined,
+                      }}
+                    >
+                      {asset.hostname}
+                    </button>
                   </td>
                   <td className="px-3 py-2.5 text-xs" style={{ color: 'var(--muted)' }}>
                     {asset.zone}
@@ -222,6 +253,41 @@ export default function Topology() {
       {!loading && !error && assets.length > 0 && (
         <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
+
+      <DetailDrawer
+        open={!!selected}
+        title={selected ? t('topology.detail.title', { name: selected.hostname }) : ''}
+        onClose={() => selectAsset(null)}
+      >
+        {selected && (
+          <dl className="space-y-3 text-xs">
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.hostname')}</dt>
+              <dd className="font-mono mt-0.5" style={{ color: 'var(--fg)' }}>{selected.hostname}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.zone')}</dt>
+              <dd className="mt-0.5" style={{ color: 'var(--fg)' }}>{selected.zone}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.criticality')}</dt>
+              <dd className="mt-1"><CritChip level={selected.criticality} /></dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.os')}</dt>
+              <dd className="mt-0.5" style={{ color: 'var(--fg)' }}>{selected.os}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.ip')}</dt>
+              <dd className="font-mono mt-0.5" style={{ color: 'var(--fg)' }}>{selected.ip}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('topology.detail.role')}</dt>
+              <dd className="mt-0.5" style={{ color: 'var(--fg)' }}>{selected.role}</dd>
+            </div>
+          </dl>
+        )}
+      </DetailDrawer>
     </div>
   );
 }

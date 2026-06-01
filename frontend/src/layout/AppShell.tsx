@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ConfirmHost } from '../components/useConfirm';
 import Toaster from '../components/Toaster';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
@@ -297,7 +298,10 @@ export default function AppShell() {
         </header>
 
         <main className="flex-1 min-w-0 overflow-auto">
-          <Outlet />
+          {/* Key by route so navigating away from a crashed page clears the error. */}
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
 

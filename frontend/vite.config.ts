@@ -47,6 +47,8 @@ export default defineConfig({
   base: '/',
   build: {
     outDir: 'dist',
+    // Lock intent: never ship source maps for production (avoids leaking source).
+    sourcemap: false,
   },
   resolve: {
     alias: {

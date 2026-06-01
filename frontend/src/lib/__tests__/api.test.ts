@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setupServer } from 'msw/node';
-import { http, HttpResponse } from 'msw';
-import { configureApi, apiGet, apiPost } from '../api';
+import { http, HttpResponse, delay } from 'msw';
+import { configureApi, apiGet, apiPost, ApiError } from '../api';
 
 const server = setupServer();
 
@@ -76,5 +76,29 @@ describe('apiPost', () => {
     expect(result.id).toBe(1);
     expect(body).toEqual({ name: 'test' });
     expect(csrf).toBe('my-csrf');
+  });
+});
+
+describe('request timeout', () => {
+  it('aborts a hung request and throws a clean ApiError(0)', async () => {
+    vi.useFakeTimers();
+    server.use(
+      http.get('/api/slow', async () => {
+        // Never resolves within the timeout window.
+        await delay('infinite');
+        return HttpResponse.json({ ok: true });
+      })
+    );
+    configureApi({ onUnauthorized: vi.fn(), getCsrf: () => null });
+
+    const promise = apiGet('/api/slow');
+    // Assert rejection before advancing so the rejection handler is attached.
+    const assertion = expect(promise).rejects.toBeInstanceOf(ApiError);
+    // Fast-forward past the 30s default timeout to trigger the AbortController.
+    await vi.advanceTimersByTimeAsync(30_001);
+    await assertion;
+    await expect(promise).rejects.toMatchObject({ status: 0 });
+
+    vi.useRealTimers();
   });
 });

@@ -10,6 +10,7 @@ import { apiGet, ApiError } from '../lib/api';
 const CytoscapeComponent = lazy(() => import('react-cytoscapejs'));
 import { CRIT_STYLE, toCrit } from '../lib/criticality';
 import ExportCsvButton from '../components/ExportCsvButton';
+import ErrorBoundary from '../components/ErrorBoundary';
 import Dropdown from '../components/Dropdown';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
@@ -230,19 +231,21 @@ export default function Pivot() {
 
       {data && !error && (
         <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)', height: 560 }}>
-          <Suspense fallback={<div className="w-full h-full flex items-center justify-center"><span className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.loading')}</span></div>}>
-            <CytoscapeComponent
-              elements={elements as never}
-              stylesheet={STYLESHEET as never}
-              layout={cyLayout as never}
-              style={{ width: '100%', height: '100%' }}
-              cy={(cy: { on: (ev: string, sel: string, cb: (e: { target: { id: () => string } }) => void) => void }) => {
-                cy.on('tap', 'node', (evt) => {
-                  setElements((els) => revealNeighbors(els, evt.target.id()));
-                });
-              }}
-            />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<div className="w-full h-full flex items-center justify-center"><span className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.loading')}</span></div>}>
+              <CytoscapeComponent
+                elements={elements as never}
+                stylesheet={STYLESHEET as never}
+                layout={cyLayout as never}
+                style={{ width: '100%', height: '100%' }}
+                cy={(cy: { on: (ev: string, sel: string, cb: (e: { target: { id: () => string } }) => void) => void }) => {
+                  cy.on('tap', 'node', (evt) => {
+                    setElements((els) => revealNeighbors(els, evt.target.id()));
+                  });
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       )}
 

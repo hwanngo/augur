@@ -1,30 +1,35 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import useAuthStore, { setNavigate } from './store/auth';
 import RequireAuth from './routes/RequireAuth';
 import RequireRole from './routes/RequireRole';
 import AppShell from './layout/AppShell';
+// Login stays eager — it is the entry point and part of the first paint.
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Scenarios from './pages/Scenarios';
-import UsersPage from './pages/Users';
-import Topology from './pages/Topology';
-import HostRisk from './pages/HostRisk';
-import CoverageGaps from './pages/CoverageGaps';
-import AttackPaths from './pages/AttackPaths';
-import Intel from './pages/Intel';
-import Timeline from './pages/Timeline';
-import Pivot from './pages/Pivot';
-import Campaign from './pages/Campaign';
-import Handover from './pages/Handover';
-import Drill from './pages/Drill';
-import Account from './pages/Account';
-import Sessions from './pages/Sessions';
-import Audit from './pages/Audit';
-import Candidates from './pages/Candidates';
-import Alerts from './pages/Alerts';
-import Hunts from './pages/Hunts';
-import Stack from './pages/Stack';
+
+// Route-level code-splitting: each page becomes its own chunk so the cytoscape-heavy
+// Pivot/Topology pages (and everything else) load on demand instead of bloating the
+// main bundle. Routing is unchanged.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Scenarios = lazy(() => import('./pages/Scenarios'));
+const UsersPage = lazy(() => import('./pages/Users'));
+const Topology = lazy(() => import('./pages/Topology'));
+const HostRisk = lazy(() => import('./pages/HostRisk'));
+const CoverageGaps = lazy(() => import('./pages/CoverageGaps'));
+const AttackPaths = lazy(() => import('./pages/AttackPaths'));
+const Intel = lazy(() => import('./pages/Intel'));
+const Timeline = lazy(() => import('./pages/Timeline'));
+const Pivot = lazy(() => import('./pages/Pivot'));
+const Campaign = lazy(() => import('./pages/Campaign'));
+const Handover = lazy(() => import('./pages/Handover'));
+const Drill = lazy(() => import('./pages/Drill'));
+const Account = lazy(() => import('./pages/Account'));
+const Sessions = lazy(() => import('./pages/Sessions'));
+const Audit = lazy(() => import('./pages/Audit'));
+const Candidates = lazy(() => import('./pages/Candidates'));
+const Alerts = lazy(() => import('./pages/Alerts'));
+const Hunts = lazy(() => import('./pages/Hunts'));
+const Stack = lazy(() => import('./pages/Stack'));
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -43,6 +48,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthBootstrap>
+        <Suspense fallback={<div className="p-6 text-sm" style={{ color: 'var(--muted)' }} />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route
@@ -97,6 +103,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
+        </Suspense>
       </AuthBootstrap>
     </BrowserRouter>
   );

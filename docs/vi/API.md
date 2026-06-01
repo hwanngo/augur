@@ -439,6 +439,40 @@ vùng) là lỗ hổng topology — **loại khỏi mẫu số `runnable`/`% det
 đọc/bổ sung; chạy hàng loạt `run_drill` (engine không bị đụng); tất định (seed/base-time diễn tập cố định,
 không `now`).
 
+#### `GET /api/timeline`
+
+**Dòng thời gian Vụ việc** — chuỗi sự kiện có thứ tự, tất định, của một phát hiện mà nhà phân tích IR dựng
+lại bằng tay. Trả về các bước kịch bản đã khớp (từ `matched_steps` của chính phát hiện) đan xen với các sự
+kiện ngữ cảnh xung quanh trên (các) máy chủ bị ảnh hưởng, trong một dải thời gian tuyệt đối suy ra từ các
+mốc đã khớp. **Chỉ đọc, tất định, engine không bị đụng** (xương sống đã khớp đến từ phát hiện đã cache; sự
+kiện ngữ cảnh được đọc lại từ feed qua đường chuẩn hóa — không chạy lại engine).
+
+> **TRUNG THỰC:** dòng thời gian là các sự kiện thật theo đúng thứ tự. Các dòng "context" đơn giản là mọi sự
+> kiện đã chuẩn hóa trên (các) máy chủ bị ảnh hưởng trong dải — hiển thị để có nhận thức tình huống, **KHÔNG
+> nhất thiết liên quan tới cuộc tấn công**. Chỉ các dòng `matched_step` mới là sự kiện engine gắn với kịch
+> bản. (Mang trong trường `honesty_note`.)
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `scenario_id` | `str` | — (bắt buộc) | scenario id của phát hiện |
+| `host` | `str \| null` | tất cả host bị ảnh hưởng | Giới hạn một host (phải thuộc `affected_hosts`) |
+| `from` / `to` | `str \| null` | dải đã khớp ±300s | Cận ISO tuyệt đối ghi đè cạnh dải tự động |
+
+**Vai trò yêu cầu:** `viewer`. **Lỗi:** `404` `scenario_id` lạ (không có trong thư viện) **hoặc** kịch bản
+không tạo phát hiện nào trong feed (không có vụ việc); `422` cận sai/đảo hoặc `host ∉ affected_hosts`. Cache
+LRU theo `(scenario_id, host, from, to)`.
+
+**Phản hồi `200`:** `{scenario_id, name, severity, hosts, band: {from, to, pad_seconds: 300}, rows,
+matched_count, context_shown, context_total, context_truncated, honesty_note}`. Mỗi `row` =
+`{timestamp, host, kind, event_kind, label, step_id, step_name, element_id}`, **sắp xếp toàn phần** theo
+`(timestamp, host, event_kind, label, command_line, element_id)` → tính lại giống hệt từng byte. Dải là
+`[first_matched − 300s, last_matched + 300s]` (có thể ghi đè). Context **giới hạn 500** (dòng matched không
+bao giờ bị cắt); vượt giới hạn → `context_truncated: true` với `context_shown`/`context_total` trung thực
+(không bao giờ bỏ ngầm). Một sự kiện matched không bị lặp thành dòng context (dedup theo `(host, timestamp)`).
+Frontend tới đây qua deep-link "Xem hồ sơ" của Dashboard.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

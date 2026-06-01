@@ -450,6 +450,40 @@ OS family + zone match) is a topology/coverage gap — **excluded from the `runn
 never counted as a miss. Read-only/additive; batches `run_drill` (engine untouched); deterministic (fixed
 drill seed/base-time, no `now`).
 
+#### `GET /api/timeline`
+
+The **Case Timeline** — the deterministic, ordered event narrative of a detection that an IR analyst builds
+by hand. Returns the matched scenario steps (from the detection's own `matched_steps`) interleaved with
+surrounding context events on the affected host(s), within an absolute band derived from the matched
+timestamps. **Read-only, deterministic, engine untouched** (the matched backbone comes from the cached
+detection; context events are re-read from the feed via the normalize path — no engine re-run).
+
+> **HONESTY:** the timeline is the literal ordered real events. **"Context" rows are simply all normalized
+> events on the affected host(s) within the band — shown for situational awareness, NOT necessarily related
+> to the attack. Only the `matched_step` rows are events the engine tied to the scenario.** (Carried in the
+> response `honesty_note`.)
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `scenario_id` | `str` | — (required) | The detection's scenario id |
+| `host` | `str \| null` | all affected hosts | Restrict to one host (must be in the detection's `affected_hosts`) |
+| `from` / `to` | `str \| null` | matched band ±300s | Absolute ISO bounds that override the auto band edge |
+
+**Role required:** `viewer`. **Errors:** `404` unknown `scenario_id` (not in the library) **or** the scenario
+produced no detection in the feed (no case to show); `422` unparseable/inverted bounds or `host ∉
+affected_hosts`. LRU-cached on `(scenario_id, host, from, to)`.
+
+**Response `200`:** `{scenario_id, name, severity, hosts, band: {from, to, pad_seconds: 300}, rows,
+matched_count, context_shown, context_total, context_truncated, honesty_note}`. Each `row` =
+`{timestamp, host, kind: "matched_step"|"context", event_kind, label, step_id, step_name, element_id}`,
+**totally ordered** by `(timestamp, host, event_kind, label, command_line, element_id)` → byte-identical
+recompute. The band is `[first_matched − 300s, last_matched + 300s]` (overridable). Context is **capped at
+500** (matched rows are never capped); over the cap → `context_truncated: true` with honest
+`context_shown`/`context_total` (never silently dropped). A matched event is not duplicated as a context
+row (dedup by `(host, timestamp)`). The frontend reaches this from the Dashboard "View case" deep-link.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

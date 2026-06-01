@@ -655,6 +655,87 @@ Mỗi mục trong `steps`:
 - `401` — chưa xác thực.
 - `404` — `id` không khớp với bất kỳ kịch bản nào đã nạp.
 
+#### `GET /api/scenarios/{id}/sigma`
+
+Tạo **quy tắc phát hiện Sigma trung lập với nhà cung cấp** từ các bước của kịch bản — một quy tắc **cho
+mỗi bước**. Chỉ đọc, biến đổi thuần từ schema kịch bản (không engine, không tính điểm, không lưu trữ,
+không `now()`, không ngẫu nhiên).
+
+> **Lưu ý trung thực:** một quy tắc Sigma phẳng là một lựa chọn sự kiện đơn. Nó **không thể** biểu diễn
+> tương quan thời gian giữa các bước (`link_scope`/time-delta) hoặc kiểm soát vùng không gian
+> (`applicable_zones`, được giải quyết bởi topology Augur) của Augur. Mỗi quy tắc do đó chỉ khớp **một
+> bước kỹ thuật riêng lẻ** — một khối xây dựng hunting/alerting, **không phải** là bản tái tạo 1:1 của
+> chuỗi kịch bản Augur đã được xác thực. Các bước không có trường Sigma-biểu diễn được sẽ phát ra quy
+> tắc không kích hoạt `status: unsupported` (lựa chọn sentinel không bao giờ khớp) thay vì quy tắc
+> luôn-đúng nguy hiểm. Ghi chú trung thực này có trong `description` + mục `falsepositives` của mỗi
+> quy tắc, comment header YAML, và trường `honesty_note` trong phản hồi.
+
+Chuyển đổi Sigma sang phương ngữ SIEM thực tế bằng [`sigma-cli`](https://github.com/SigmaHQ/sigma-cli),
+ví dụ `sigma convert -t splunk` / `-t microsoft_xdr` / `-t elasticsearch`.
+
+**Vai trò yêu cầu:** `viewer`.
+
+**Tham số đường dẫn:**
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `str` | ID kịch bản, ví dụ `"SCEN-WIN-001"` |
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `format` | `str` | `json` | `json` → body có cấu trúc (bên dưới); `yaml` → body `text/yaml` thô dạng multi-doc |
+
+**Phản hồi `200` (`format=json`):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | ví dụ: `"SCEN-WIN-001"` |
+| `rules` | `list` | Một dict quy tắc Sigma cho mỗi bước (theo thứ tự bước) |
+| `yaml` | `str` | YAML multi-doc (comment header đầu tiên) — blob tải xuống |
+| `honesty_note` | `str` | Lưu ý trung thực từng bước nguyên văn |
+
+`?format=yaml` trả về cùng YAML multi-doc dưới dạng body `text/yaml` thô (phù hợp để dùng với
+`curl … | sigma convert`).
+
+**Lỗi:** `401` chưa xác thực · `404` `id` không tồn tại.
+
+**Tương đương CLI:** `python -m augur.sigma --scenario <ID>` (stdout) hoặc `--out <DIR>` (một `.yml` mỗi bước).
+
+---
+
+#### `GET /api/sigma_pack`
+
+Xuất **toàn bộ thư viện kịch bản** thành một tệp Sigma multi-doc. Mang tính xác định: thứ tự nạp kịch
+bản, sau đó thứ tự bước trong mỗi kịch bản. Lưu ý trung thực tương tự như route từng kịch bản áp dụng
+cho mọi quy tắc.
+
+**Vai trò yêu cầu:** `viewer`.
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `format` | `str` | `yaml` | `yaml` → tệp đính kèm `text/yaml` (`augur-sigma-pack.yml`); `json` → `{rule_count, scenario_count, yaml, honesty_note}` |
+
+**Phản hồi `200` (`format=yaml`):** tệp đính kèm `text/yaml` (`Content-Disposition: attachment; filename=augur-sigma-pack.yml`) chứa tất cả các quy tắc dưới dạng luồng YAML multi-doc.
+
+**Phản hồi `200` (`format=json`):**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `rule_count` | `int` | Tổng số quy tắc (Σ `step_count` trên tất cả kịch bản) |
+| `scenario_count` | `int` | Số kịch bản trong thư viện |
+| `yaml` | `str` | Cùng blob YAML multi-doc |
+| `honesty_note` | `str` | Lưu ý trung thực từng bước nguyên văn |
+
+**Tương đương CLI:** `python -m augur.sigma` (tất cả kịch bản → stdout) hoặc `--out <DIR>` (một `.yml` mỗi quy tắc).
+
+**Lỗi:** `401` chưa xác thực.
+
+---
+
 #### `GET /api/topology`
 
 Trả về thông tin zone và asset từ tầng topology.

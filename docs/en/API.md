@@ -666,6 +666,85 @@ Each `steps` entry:
 - `401` — unauthenticated.
 - `404` — `id` does not match any loaded scenario.
 
+#### `GET /api/scenarios/{id}/sigma`
+
+Deterministically renders the scenario's steps as **vendor-neutral Sigma detection rules** — one rule
+**per step**. Read-only, pure transform over the scenario schema (no engine, scoring, persistence, `now()`,
+or randomness).
+
+> **Honesty:** a flat Sigma rule is a single-event selection. It **cannot** express Augur's cross-step
+> temporal correlation (`link_scope`/time-delta) or spatial zone gating (`applicable_zones`, resolved by Augur
+> topology). Each rule therefore matches **one technique step in isolation** — a hunting/alerting building
+> block, **not** a 1:1 reproduction of the validated Augur scenario chain. Steps with no Sigma-expressible
+> fields emit a non-firing `status: unsupported` rule (sentinel selection that never matches) rather than a
+> dangerous always-true rule. The honesty caveat rides in each rule's `description` + a `falsepositives`
+> entry, the YAML header comment, and the `honesty_note` response field.
+
+Convert the exported Sigma to a real SIEM dialect with [`sigma-cli`](https://github.com/SigmaHQ/sigma-cli),
+e.g. `sigma convert -t splunk` / `-t microsoft_xdr` / `-t elasticsearch`.
+
+**Role required:** `viewer`.
+
+**Path parameter:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | `str` | Scenario ID, e.g. `"SCEN-WIN-001"` |
+
+**Query parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `format` | `str` | `json` | `json` → structured body (below); `yaml` → raw `text/yaml` multi-doc body |
+
+**Response `200` (`format=json`):**
+
+| Field | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | e.g. `"SCEN-WIN-001"` |
+| `rules` | `list` | One Sigma rule dict per step (in step order) |
+| `yaml` | `str` | Multi-doc YAML (header comment first) — the download blob |
+| `honesty_note` | `str` | The verbatim per-step caveat |
+
+`?format=yaml` returns the same multi-doc YAML as a raw `text/yaml` body (suitable for
+`curl … | sigma convert`).
+
+**Errors:** `401` unauthenticated · `404` unknown `id`.
+
+**CLI equivalent:** `python -m augur.sigma --scenario <ID>` (stdout) or `--out <DIR>` (one `.yml` per step).
+
+---
+
+#### `GET /api/sigma_pack`
+
+Exports the **entire scenario library** as one multi-doc Sigma file. Deterministic: scenario load order,
+then step order within each scenario. Same honesty caveat as the per-scenario route applies to every rule.
+
+**Role required:** `viewer`.
+
+**Query parameters:**
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `format` | `str` | `yaml` | `yaml` → `text/yaml` attachment (`augur-sigma-pack.yml`); `json` → `{rule_count, scenario_count, yaml, honesty_note}` |
+
+**Response `200` (`format=yaml`):** `text/yaml` attachment (`Content-Disposition: attachment; filename=augur-sigma-pack.yml`) containing all rules as a multi-doc YAML stream.
+
+**Response `200` (`format=json`):**
+
+| Field | Type | Description |
+|---|---|---|
+| `rule_count` | `int` | Total number of rules (Σ `step_count` across all scenarios) |
+| `scenario_count` | `int` | Number of scenarios in the library |
+| `yaml` | `str` | The same multi-doc YAML blob |
+| `honesty_note` | `str` | The verbatim per-step caveat |
+
+**CLI equivalent:** `python -m augur.sigma` (all scenarios → stdout) or `--out <DIR>` (one `.yml` per rule).
+
+**Errors:** `401` unauthenticated.
+
+---
+
 #### `GET /api/topology`
 
 Returns zone and asset information from the topology layer.

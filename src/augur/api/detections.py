@@ -13,8 +13,7 @@ from augur.engine.runner import run_engine
 from augur.engine.diagnose import diagnose_stall
 from augur.graph.builder import build_graph
 from augur.graph.networkx_backend import NetworkXBackend
-from augur.ingest.jsonl import read_jsonl
-from augur.normalize.ecs import normalize_events
+from augur.api.feed import load_normalized
 
 
 def _public(d: dict) -> dict:
@@ -28,10 +27,7 @@ def windowed_detections(log_paths, topology, scenarios, *, frm: datetime, to: da
     full pipeline ranks (proximity, severity, recency). ``min_proximity=0`` here — the
     caller applies any proximity floor after windowing.
     """
-    raws: list[dict] = []
-    for p in log_paths:
-        raws.extend(read_jsonl(p))
-    events = sorted(normalize_events(raws), key=lambda e: e.timestamp)
+    events = sorted(load_normalized(log_paths), key=lambda e: e.timestamp)
     events = [e for e in events if frm <= e.timestamp <= to]
     backend = NetworkXBackend()
     build_graph(events, topology, backend)

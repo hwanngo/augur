@@ -31,20 +31,12 @@ def _ev(host, pname, parent=None, ts="2026-01-01T10:00:00+00:00", kind="process_
     )
 
 
-# A small monkeypatch-free harness: compute_rarity reads via read_jsonl+normalize_events over
-# log_paths. We bypass disk by patching the loader the module imported.
+# compute_rarity gets its events from feed.load_normalized (cached read+normalize).
+# Bypass disk + the cache by patching that loader the module imported.
 @pytest.fixture
 def events(monkeypatch):
     bag = {"evs": []}
-
-    def fake_read(_p):
-        return ["RAW"]  # one sentinel per path; normalize turns the whole bag into events once
-
-    def fake_normalize(_raws):
-        return list(bag["evs"])
-
-    monkeypatch.setattr("augur.api.rarity.read_jsonl", fake_read)
-    monkeypatch.setattr("augur.api.rarity.normalize_events", fake_normalize)
+    monkeypatch.setattr("augur.api.rarity.load_normalized", lambda _paths: list(bag["evs"]))
     return bag
 
 

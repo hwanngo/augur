@@ -12,8 +12,7 @@ exact second on the same host is also suppressed (rare at 1s granularity; the ma
 """
 from datetime import datetime, timedelta, timezone
 
-from augur.ingest.jsonl import read_jsonl
-from augur.normalize.registry import normalize_events
+from augur.api.feed import load_normalized
 
 PAD_SECONDS = 300
 MAX_CONTEXT = 500
@@ -76,11 +75,8 @@ def build_case_timeline(detection: dict, log_paths, topology, *, host=None, frm=
         hi_dt = _aware(to)
 
     matched_keys = {(r["host"].lower(), r["timestamp"]) for r in matched_rows}
-    raws = []
-    for p in log_paths:
-        raws.extend(read_jsonl(p))
     context_rows = []
-    for ev in normalize_events(raws):
+    for ev in load_normalized(log_paths):
         evt = _aware(ev.timestamp)
         if ev.host.lower() not in hosts_lower or not (lo_dt <= evt <= hi_dt):
             continue

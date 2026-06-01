@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 # Ensure the PWA manifest is served with a correct content type (not octet-stream).
@@ -30,6 +30,7 @@ from augur.auth.deps import require_role, verify_csrf
 from augur.api.drill import run_drill
 from augur.api.ioc import match_iocs
 from augur.response.playbook import build_playbook
+from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
 from augur.connectors import get_sink
 from augur.alerting.acfg import build_sink_factory
@@ -390,6 +391,32 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                 for s in scen.attack_sequence_flow.steps
             ],
         }
+
+    @app.get("/api/scenarios/{scenario_id}/sigma")
+    def scenario_sigma(scenario_id: str, format: str = "json",
+                       _=Depends(require_role("viewer"))):
+        # Pure read-only Sigma export of one scenario's steps. No engine/scoring/persistence.
+        scen = next((s for s in scenarios if s.scenario_id == scenario_id), None)
+        if scen is None:
+            raise HTTPException(status_code=404, detail=f"unknown scenario_id: {scenario_id!r}")
+        rules = scenario_to_sigma(scen)
+        yaml_text = pack_to_yaml([scen])
+        if format == "yaml":
+            return PlainTextResponse(yaml_text, media_type="text/yaml")
+        return {"scenario_id": scen.scenario_id, "rules": rules,
+                "yaml": yaml_text, "honesty_note": _SIGMA_NOTE}
+
+    @app.get("/api/sigma_pack")
+    def sigma_pack(format: str = "yaml", _=Depends(require_role("viewer"))):
+        # Whole-library multi-doc Sigma export. Deterministic: scenario load order, then step order.
+        yaml_text = pack_to_yaml(scenarios)
+        rule_count = sum(s.step_count for s in scenarios)
+        if format == "json":
+            return {"rule_count": rule_count, "scenario_count": len(scenarios),
+                    "yaml": yaml_text, "honesty_note": _SIGMA_NOTE}
+        return PlainTextResponse(
+            yaml_text, media_type="text/yaml",
+            headers={"Content-Disposition": "attachment; filename=augur-sigma-pack.yml"})
 
     @app.get("/api/topology")
     def topology_endpoint(_=Depends(require_role("viewer"))):

@@ -195,7 +195,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"status": "ready" if ok else "not_ready", "checks": checks}
 
     @app.get("/api/detections")
-    def detections(min_proximity: float = 0.30,
+    def detections(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                    from_: str | None = Query(None, alias="from"),
                    to: str | None = Query(None, alias="to"),
                    _=Depends(require_role("viewer"))):
@@ -207,7 +207,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return [d for d in dets if d["proximity"] >= min_proximity]
 
     @app.get("/api/host_risk")
-    def host_risk(min_proximity: float = 0.30,
+    def host_risk(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                   from_: str | None = Query(None, alias="from"),
                   to: str | None = Query(None, alias="to"),
                   _=Depends(require_role("viewer"))):
@@ -221,7 +221,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"hosts": compute_host_risk(filtered, topology)}
 
     @app.get("/api/momentum")
-    def momentum(min_proximity: float = 0.30,
+    def momentum(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                  steps: int = 6,
                  from_: str | None = Query(None, alias="from"),
                  to: str | None = Query(None, alias="to"),
@@ -247,7 +247,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                 "bounds": [b.isoformat() for b in bounds], "series": series}
 
     @app.get("/api/handover")
-    def handover(min_proximity: float = 0.30,
+    def handover(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                  from_: str | None = Query(None, alias="from"),
                  to: str | None = Query(None, alias="to"),
                  _=Depends(require_role("viewer"))):
@@ -296,7 +296,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                                      from_iso=frm.isoformat(), to_iso=t.isoformat())
 
     @app.get("/api/attack_paths")
-    def attack_paths(min_proximity: float = 0.30,
+    def attack_paths(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                      from_: str | None = Query(None, alias="from"),
                      to: str | None = Query(None, alias="to"),
                      entry_zone: str | None = Query(None),
@@ -321,7 +321,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def campaign(tactic: str | None = Query(None),
                  scenario_ids: str | None = Query(None),
                  os_family: str | None = Query(None),
-                 min_proximity: float = 1.0,
+                 min_proximity: float = Query(1.0, ge=0.0, le=1.0),
                  _=Depends(require_role("viewer"))):
         ids = tuple(s.strip() for s in scenario_ids.split(",") if s.strip()) if scenario_ids else None
         try:
@@ -481,7 +481,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return coverage_gap_matrix(scenarios, topology)
 
     @app.get("/api/navigator_layer")
-    def navigator_layer(type: str = "coverage", min_proximity: float = 0.30,
+    def navigator_layer(type: str = "coverage", min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                         from_: str | None = Query(None, alias="from"),
                         to: str | None = Query(None, alias="to"),
                         _=Depends(require_role("viewer"))):
@@ -538,11 +538,17 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             get_sink("stdout").emit(detection)
             return {"ok": True, "sink": "stdout", "payload": stored}
         if body.sink == "jsonl":                          # [AUDIT #3] server path + close()
-            sink = get_sink("jsonl", path=_dispatch_jsonl_path())
+            path = _dispatch_jsonl_path()
+            sink = get_sink("jsonl", path=path)
             try:
                 sink.emit(detection)
             finally:
                 sink.close()
+                # The temp file is write-proof only; don't leak it on disk per request.
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
             return {"ok": True, "sink": "jsonl", "payload": stored}
         # [AUDIT #4] real sink: resolve ONLY from persisted admin config (never request kwargs).
         cfg = app.state.alerting.cfg.get()

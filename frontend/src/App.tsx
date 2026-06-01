@@ -67,7 +67,7 @@ export default function App() {
             />
             <Route path="/alerts" element={<RequireRole role="analyst"><Alerts /></RequireRole>} />
             <Route path="/drill" element={<RequireRole role="analyst"><Drill /></RequireRole>} />
-            <Route path="/hunts" element={<RequireRole role="analyst"><Hunts /></RequireRole>} />
+            <Route path="/hunts" element={<Hunts />} />
             <Route
               path="/users"
               element={

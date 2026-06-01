@@ -62,12 +62,15 @@ def _validate_scope(scope: dict, st: _HuntsState) -> None:
         raise HTTPException(422, f"unknown zone: {scope['zone']!r}")
     if scope.get("host") and st.topology.lookup(scope["host"]) is None:
         raise HTTPException(422, f"unknown host: {scope['host']!r}")
+    parsed = {}
     for fld in ("from", "to"):
         if scope.get(fld):
             try:
-                datetime.fromisoformat(scope[fld])
+                parsed[fld] = datetime.fromisoformat(scope[fld])
             except (ValueError, TypeError):
                 raise HTTPException(422, f"invalid {fld}: {scope[fld]!r}")
+    if "from" in parsed and "to" in parsed and parsed["from"] > parsed["to"]:
+        raise HTTPException(422, "'from' must be <= 'to'")
     known = {s.scenario_id for s in st.scenarios}
     for sid in scope.get("scenario_ids") or []:
         if sid not in known:

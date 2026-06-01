@@ -67,6 +67,23 @@ def test_patch_status_terminal_requires_note(app):
     assert d["status"] == "confirmed" and d["verdict_evidence_at"]
 
 
+def test_reopen_after_verdict_keeps_labeled_snapshot(app):
+    # confirm -> investigating: the as-of-verdict snapshot must SURVIVE the reopen and stay labeled
+    # (honesty contract: a historical, timestamped snapshot, never shown as current).
+    c = _client(app); hid = _create(c).json()["id"]
+    c.patch(f"/api/hunts/{hid}", json={"status": "confirmed", "verdict_note": "found it"})
+    c.patch(f"/api/hunts/{hid}", json={"status": "investigating"})
+    d = c.get(f"/api/hunts/{hid}").json()
+    assert d["status"] == "investigating"
+    assert d["verdict_evidence"] is not None and d["verdict_evidence_at"]   # snapshot preserved + labeled
+
+
+def test_inverted_scope_bounds_422(app):
+    c = _client(app)
+    assert _create(c, scope={"from": "2026-02-01T00:00:00+00:00",
+                             "to": "2026-01-01T00:00:00+00:00"}).status_code == 422
+
+
 def test_csrf_required_on_mutation(app):
     c = TestClient(app)
     c.post("/api/auth/login", data={"username": "ana", "password": "password1234"})

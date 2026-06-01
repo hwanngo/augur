@@ -51,7 +51,7 @@ export default function AppShell() {
     { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
     { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
     { to: '/drill', label: t('nav.drill'), icon: Crosshair, minRole: 'analyst' as const },
-    { to: '/hunts', label: t('nav.hunts'), icon: Telescope, minRole: 'analyst' as const },
+    { to: '/hunts', label: t('nav.hunts'), icon: Telescope, minRole: 'viewer' as const },
     { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },
     { to: '/alerts', label: t('nav.alerts'), icon: Bell, minRole: 'analyst' as const, badge: openCount },
     { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },

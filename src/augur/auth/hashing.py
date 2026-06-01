@@ -1,5 +1,5 @@
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerificationError
 
 _ph = PasswordHasher()
 
@@ -9,10 +9,14 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password_hash: str, password: str) -> bool:
+    # Catch only the expected argon2 failure modes (wrong password / malformed
+    # stored hash). VerificationError is the parent of VerifyMismatchError. Other
+    # exceptions (e.g. argon2 backend/memory failures) propagate so operational
+    # problems are observable instead of silently denying everyone.
     try:
         _ph.verify(password_hash, password)
         return True
-    except (VerifyMismatchError, InvalidHashError, Exception):
+    except (VerificationError, InvalidHashError):
         return False
 
 

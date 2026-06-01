@@ -1,8 +1,10 @@
+import logging
 import os
 import secrets
 from dataclasses import dataclass
 
 _VALID_ENVS = {"dev", "prod", "test"}
+_log = logging.getLogger("augur.auth")
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,11 @@ def load_config() -> AuthConfig:
     override = os.environ.get("AUGUR_COOKIE_SECURE")
     if override is not None:
         cookie_secure = override.strip().lower() in ("1", "true", "yes", "on")
+    if env == "prod" and not cookie_secure:
+        _log.warning(
+            "AUGUR_COOKIE_SECURE is disabled in prod: session cookies will be sent "
+            "over plaintext HTTP. Only do this behind a TLS-terminating proxy."
+        )
     trust_proxy = os.environ.get("AUGUR_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes", "on")
     ip_max = int(os.environ.get("AUGUR_RL_IP_MAX", AuthConfig.rl_ip_max_failures))
     return AuthConfig(

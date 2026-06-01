@@ -6,23 +6,26 @@ build-backend = "setuptools.build_meta"
 name = "augur"
 version = "0.1.0"
 description = "Deterministic proactive threat-hunting & risk-validation platform"
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
+# Upper bounds cap silent major-version drift for reproducible prod builds; the
+# committed uv.lock pins exact versions (build with `--frozen`). Bump bounds
+# deliberately, not implicitly.
 dependencies = [
-    "pydantic>=2.13.4",
-    "PyYAML>=6.0.3",
-    "networkx>=3.6.1",
-    "fastapi>=0.136.3",
-    "uvicorn>=0.48.0",
+    "pydantic>=2.13.4,<3",
+    "PyYAML>=6.0.3,<7",
+    "networkx>=3.6.1,<4",
+    "fastapi>=0.136.3,<1",
+    "uvicorn>=0.48.0,<1",
     "argon2-cffi>=23.1",      # Argon2id password hashing (auth)
     "python-multipart>=0.0.9", # OAuth2 form login parsing (auth)
 ]
 
 # Opt-in feature extras (NOT required by the test suite).
 [project.optional-dependencies]
-neo4j = ["neo4j>=6.2.0"]
+neo4j = ["neo4j>=6.2.0,<7"]
 # Polyglot microservice slice: the Python gRPC detection-engine server (see services/).
-grpc = ["grpcio>=1.60", "grpcio-tools>=1.60"]
-ai = ["anthropic>=0.50"]
+grpc = ["grpcio>=1.60,<2", "grpcio-tools>=1.60,<2"]
+ai = ["anthropic>=0.50,<1"]
 
 # Dev tooling lives in a dependency-group, which `uv run`/`uv sync` install by default.
 [dependency-groups]

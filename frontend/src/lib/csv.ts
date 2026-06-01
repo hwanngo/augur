@@ -20,7 +20,10 @@ const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 function escapeField(raw: string | number): string {
   let s = String(raw);
-  if (FORMULA_PREFIX.test(s)) {
+  // Only string values can carry a formula-injection payload; a real number
+  // (e.g. a negative proximity delta like -0.5) is never a formula and must
+  // stay numeric so spreadsheets can sum/sort the column.
+  if (typeof raw === 'string' && FORMULA_PREFIX.test(s)) {
     s = `'${s}`;
   }
   if (NEEDS_QUOTING.test(s)) {

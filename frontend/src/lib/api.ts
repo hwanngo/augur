@@ -40,24 +40,30 @@ async function fetchWithTimeout(
   timeoutMs = DEFAULT_TIMEOUT_MS
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
 
-  // Chain any caller-supplied signal into our controller.
+  // Chain any caller-supplied signal into our controller (and clean the
+  // listener up afterwards so it doesn't leak onto a long-lived shared signal).
   const external = init.signal;
+  const onExternalAbort = () => controller.abort();
   if (external) {
     if (external.aborted) controller.abort();
-    else external.addEventListener('abort', () => controller.abort(), { once: true });
+    else external.addEventListener('abort', onExternalAbort, { once: true });
   }
 
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError(0, `Request timed out after ${timeoutMs}ms`);
+      // Only OUR timeout maps to a timeout error; a caller-initiated abort
+      // propagates unchanged so it isn't mislabeled as a timeout.
+      if (timedOut) throw new ApiError(0, `Request timed out after ${timeoutMs}ms`);
     }
     throw err;
   } finally {
     clearTimeout(timer);
+    external?.removeEventListener('abort', onExternalAbort);
   }
 }
 

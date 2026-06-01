@@ -47,6 +47,11 @@ def validate_sink_url(url: str) -> str:
             ip = ipaddress.ip_address(addr)
         except ValueError:
             continue
+        # An IPv4-mapped IPv6 address (e.g. ::ffff:127.0.0.1) is not itself flagged
+        # loopback/link-local by the stdlib — unwrap it so it can't smuggle a
+        # blocked v4 target past the checks below.
+        if ip.version == 6 and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
         if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
             raise ValueError(f"sink url resolves to a blocked address ({addr}): {url!r}")
     return url

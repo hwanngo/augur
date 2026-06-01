@@ -33,6 +33,20 @@ def test_password_spray_across_usernames_locks_the_ip(app):
     assert got_429, "per-IP throttle did not engage on a username-rotating spray"
 
 
+def test_login_rejects_oversized_password_without_hashing(app, monkeypatch):
+    # The pre-auth DoS guard: an absurdly long password is rejected 401 before
+    # any argon2 verify runs (so it can't burn CPU on the spray surface).
+    import augur.auth.router as r
+    calls = {"n": 0}
+    real = r.verify_password
+    monkeypatch.setattr(r, "verify_password", lambda *a, **k: (calls.__setitem__("n", calls["n"] + 1), real(*a, **k))[1])
+    client = TestClient(app)
+    huge = "a" * 5000
+    resp = client.post("/api/auth/login", data={"username": "admin1", "password": huge})
+    assert resp.status_code == 401
+    assert calls["n"] == 0, "argon2 verify must not run for an oversized password"
+
+
 def test_client_ip_ignores_xff_by_default(monkeypatch):
     from augur.auth import config as cfg
     monkeypatch.delenv("AUGUR_TRUST_PROXY", raising=False)

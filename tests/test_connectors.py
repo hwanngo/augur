@@ -150,7 +150,8 @@ def test_validate_sink_url_blocks_metadata_and_loopback():
                 "https://[::1]/x",
                 "file:///etc/passwd",
                 "ftp://example.com/x",
-                "gopher://x"):
+                "gopher://x",
+                "http://[::ffff:127.0.0.1]/x"):  # IPv4-mapped loopback must not slip through
         with pytest.raises(ValueError):
             validate_sink_url(bad)
 

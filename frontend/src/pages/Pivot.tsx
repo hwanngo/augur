@@ -231,7 +231,7 @@ export default function Pivot() {
 
       {data && !error && (
         <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)', height: 560 }}>
-          <ErrorBoundary>
+          <ErrorBoundary key={`${detection}:${hops}`}>
             <Suspense fallback={<div className="w-full h-full flex items-center justify-center"><span className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.loading')}</span></div>}>
               <CytoscapeComponent
                 elements={elements as never}

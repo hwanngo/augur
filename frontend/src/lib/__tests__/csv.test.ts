@@ -65,6 +65,13 @@ describe('toCsv', () => {
     expect(lines[5]).toBe("'\tlead-tab,5");
   });
 
+  it('does not quote negative (or other) numeric values — only strings can be formula payloads', () => {
+    // Regression: a numeric column value like a -0.5 proximity delta must export
+    // as the number -0.5, not the text "'-0.5" (which breaks sum/sort in Excel).
+    const csv = toCsv<Row>([{ name: 'decayed', count: -0.5 as unknown as number }], columns);
+    expect(csv.split('\r\n')[1]).toBe('decayed,-0.5');
+  });
+
   it('leaves benign values that merely contain +/-/=/@ mid-string unchanged', () => {
     const csv = toCsv<Row>([{ name: 'a=b', count: 1 }, { name: 'x-y', count: 2 }], columns);
     const lines = csv.split('\r\n');

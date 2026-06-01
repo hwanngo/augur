@@ -112,6 +112,11 @@ def init_db(conn: sqlite3.Connection) -> None:
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           ts TEXT NOT NULL, username TEXT, event TEXT NOT NULL, ip TEXT, detail TEXT
         );
+        CREATE TABLE IF NOT EXISTS auth_ratelimit(
+          key TEXT PRIMARY KEY,
+          fails TEXT NOT NULL DEFAULT '[]',   -- JSON list of failure epoch seconds
+          locked_until REAL                   -- epoch seconds; NULL when not locked
+        );
         """
     )
     conn.commit()

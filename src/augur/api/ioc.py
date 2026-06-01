@@ -6,8 +6,7 @@ NormalizedEvent fields, and technique against the scenario library + cached dete
 REJECTED (ValueError) — this endpoint telemetry carries no file-hash or network indicators, so silently
 zero-matching them would be dishonest. No engine import, no persistence.
 """
-from augur.ingest.jsonl import read_jsonl
-from augur.normalize.registry import normalize_events
+from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
@@ -82,10 +81,7 @@ def match_iocs(iocs: list, log_paths, scenarios, topology, detections) -> dict:
 
     if event_iocs:
         cf = {(i["type"], i["value"]): i["value"].casefold() for i in event_iocs}
-        raws = []
-        for p in log_paths:
-            raws.extend(read_jsonl(p))
-        for ev in normalize_events(raws):
+        for ev in load_normalized(log_paths):
             ts = ev.timestamp.isoformat()
             lab = _label(ev)
             for i in event_iocs:

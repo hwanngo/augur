@@ -7,8 +7,7 @@ hosts via topology.enrich. No engine import, no scoring, no now(), no randomness
 A rare value is a LEAD for triage, NEVER a detection or verdict — most rare activity is benign. Counts are
 over THIS loaded corpus only; "first seen" means first in this data, not first ever.
 """
-from augur.ingest.jsonl import read_jsonl
-from augur.normalize.registry import normalize_events
+from augur.api.feed import load_normalized
 
 DIMENSIONS = ("process", "parent_child", "host_binary")
 MAX_RESULTS = 500
@@ -59,10 +58,7 @@ def compute_rarity(dimension: str, log_paths, topology, *,
     last: dict = {}                      # key -> max iso
     samples: dict = {}                   # key -> list[(ts_iso, host, cmd)]
 
-    raws = []
-    for p in log_paths:
-        raws.extend(read_jsonl(p))
-    for ev in normalize_events(raws):
+    for ev in load_normalized(log_paths):
         if ev.kind != "process_create":
             continue
         keyed = _key(dimension, ev)

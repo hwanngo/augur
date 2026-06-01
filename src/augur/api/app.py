@@ -18,6 +18,7 @@ from augur.api.host_risk import compute_host_risk
 from augur.api.handover import build_handover
 from augur.api.triage_handover import build_triage_handover
 from augur.api.attack_path import build_attack_paths, HONESTY_NOTE as _ATTACK_PATH_NOTE
+from augur.api.campaign import build_campaign_scorecard
 from augur.enums import Zone
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
@@ -129,6 +130,12 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             frm=datetime.fromisoformat(frm_iso), to=datetime.fromisoformat(to_iso),
         )
         return tuple(dets)
+
+    @lru_cache(maxsize=32)
+    def _campaign_cached(ids: tuple | None, tactic: str | None, os_family: str | None, min_proximity: float):
+        return build_campaign_scorecard(scenarios, topology,
+                                        scenario_ids=list(ids) if ids else None,
+                                        tactic=tactic, os_family=os_family, min_proximity=min_proximity)
 
     # Momentum: event-time span computed ONCE at startup (never re-read per request) and closed over.
     _corpus_min_ts, _corpus_max_ts = corpus_time_span(log_paths)
@@ -261,6 +268,18 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                                    min_proximity=min_proximity, entry_zone=entry_zone, target=target)
         return {"paths": paths, "honesty_note": _ATTACK_PATH_NOTE,
                 "from": frm.isoformat(), "to": t.isoformat()}
+
+    @app.get("/api/campaign")
+    def campaign(tactic: str | None = Query(None),
+                 scenario_ids: str | None = Query(None),
+                 os_family: str | None = Query(None),
+                 min_proximity: float = 1.0,
+                 _=Depends(require_role("viewer"))):
+        ids = tuple(s.strip() for s in scenario_ids.split(",") if s.strip()) if scenario_ids else None
+        try:
+            return _campaign_cached(ids, tactic, os_family, round(min_proximity, 4))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

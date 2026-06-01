@@ -101,16 +101,29 @@ _BEHAVIOR_FIELD = {
 _NO_CLEAN_FIELD = {"ProcessGuid", "Extension", "IsInjected", "ApiHookingDetected"}
 
 
-def _name_value(name: str) -> str:
-    r"""Process/image name → a leading-backslash endswith literal (\rundll32.exe)."""
-    return "\\" + name
+def _path_sep(os_family: str) -> str:
+    """Return the path separator used by the scenario's native OS.
+
+    - linux / macos  → POSIX "/"   (Image paths like /usr/bin/bash)
+    - windows (default) → "\\"     (Image paths like C:\\Windows\\...\\rundll32.exe)
+    The cloud-stub (SCEN-CLD-*) has os_family="linux", so it correctly gets "/".
+    """
+    if os_family in ("linux", "macos"):
+        return "/"
+    return "\\"
 
 
-def _emit_value(field_base: str, modifier: str | None, crit: Any) -> tuple[str, Any]:
+def _name_value(name: str, sep: str = "\\") -> str:
+    r"""Process/image name → a leading-separator endswith literal (e.g. \rundll32.exe or /bash)."""
+    return sep + name
+
+
+def _emit_value(field_base: str, modifier: str | None, crit: Any, sep: str = "\\") -> tuple[str, Any]:
     """Map ONE (field, modifier, criterion) to a (sigma_key, sigma_value) pair.
 
     Mirrors engine.criteria.match_value's operator order exactly (regex→equals→in→exists→literal);
     any other operator dict fails closed with ValueError (never silently drops a criterion).
+    sep: path separator for endswith name literals ("/" for linux/macos, "\\" for windows).
     """
     use_endswith = modifier == "endswith"
 
@@ -127,14 +140,14 @@ def _emit_value(field_base: str, modifier: str | None, crit: Any) -> tuple[str, 
         if "in" in crit:
             vals = crit["in"]
             if use_endswith:
-                vals = [_name_value(str(v)) for v in vals]
+                vals = [_name_value(str(v), sep) for v in vals]
             return key_for(None), list(vals)
         if "exists" in crit:
             return f"{field_base}|exists", bool(crit["exists"])
         raise ValueError(f"unknown operator in {crit!r}")
     # bare scalar == literal equality
     if use_endswith:
-        return key_for(None), _name_value(str(crit))
+        return key_for(None), _name_value(str(crit), sep)
     return field_base, crit
 
 
@@ -165,8 +178,13 @@ def _tags_and_refs(scenario: Scenario) -> tuple[list[str], list[str]]:
     return sorted(tags), refs
 
 
-def _emit_selection(criteria: dict, fieldmap: dict, extra_keys: set[str]) -> tuple[dict, list[str]]:
-    """Build the selection dict + a list of unmapped-field notes."""
+def _emit_selection(
+    criteria: dict, fieldmap: dict, extra_keys: set[str], sep: str = "\\"
+) -> tuple[dict, list[str]]:
+    """Build the selection dict + a list of unmapped-field notes.
+
+    sep: path separator for endswith name literals ("/" for linux/macos, "\\" for windows).
+    """
     selection: dict[str, Any] = {}
     unmapped: list[str] = []
     for key, crit in criteria.items():
@@ -177,7 +195,7 @@ def _emit_selection(criteria: dict, fieldmap: dict, extra_keys: set[str]) -> tup
             unmapped.append(f"{key}: no Sigma field mapping; review")
             continue
         field_base, modifier = spec
-        sk, sv = _emit_value(field_base, modifier, crit)
+        sk, sv = _emit_value(field_base, modifier, crit, sep)
         selection[sk] = sv
         if key in _NO_CLEAN_FIELD:
             unmapped.append(f"{key}: no standard Sigma field — best-effort {field_base}; review")
@@ -191,14 +209,17 @@ def step_to_sigma(scenario: Scenario, step: Step) -> dict:
     os_family = scenario.os_family
     is_cloud = scenario.scenario_id.startswith("SCEN-CLD-")
     product = _OS_PRODUCT.get("windows" if is_cloud else os_family, "windows")
+    # Path separator is keyed on the criteria's native os_family, NOT the mapped product.
+    # Cloud-stub has os_family="linux" → POSIX "/" even though product="windows".
+    sep = _path_sep(os_family)
 
     falsepositives = [
         "Per-step rule — the full Augur scenario chain (temporal + zone) is not reproduced here."
     ]
 
     if kind == "behavior":
-        selection, unmapped = _emit_selection(criteria, _PROCESS_FIELD, BEHAVIOR_KEYS)
-        beh_sel, beh_unmapped = _emit_selection(criteria, _BEHAVIOR_FIELD, set())
+        selection, unmapped = _emit_selection(criteria, _PROCESS_FIELD, BEHAVIOR_KEYS, sep)
+        beh_sel, beh_unmapped = _emit_selection(criteria, _BEHAVIOR_FIELD, set(), sep)
         selection.update(beh_sel)
         unmapped += beh_unmapped
         if "Behavior_Markers" in criteria:
@@ -208,10 +229,10 @@ def step_to_sigma(scenario: Scenario, step: Step) -> dict:
             "Behavior step — EDR-specific; verify field mapping in your SIEM."
         )
     elif kind == "image_load":
-        selection, unmapped = _emit_selection(criteria, _FILE_FIELD, set())
+        selection, unmapped = _emit_selection(criteria, _FILE_FIELD, set(), sep)
         category = "image_load"
     else:
-        selection, unmapped = _emit_selection(criteria, _PROCESS_FIELD, set())
+        selection, unmapped = _emit_selection(criteria, _PROCESS_FIELD, set(), sep)
         category = "process_creation"
 
     tags, refs = _tags_and_refs(scenario)

@@ -280,6 +280,88 @@ def test_no_scenario_emits_empty_firing_selection():
     assert not violations, "Always-true firing rules found:\n" + "\n".join(violations)
 
 
+# ── Fix 3: OS-conditional path separator in endswith literals ─────────────────
+def test_linux_endswith_uses_posix_separator():
+    """Linux scenario ProcessName endswith literals must start with '/', not '\\'."""
+    sc = _SCEN["SCEN-LNX-001"]
+    # step 1: ProcessName {in: ["bash", "sh"]} → Image|endswith ['/bash', '/sh']
+    rule = step_to_sigma(sc, _step(sc, 1))
+    sel = rule["detection"]["selection"]
+    vals = sel["Image|endswith"]
+    assert isinstance(vals, list), f"expected list, got {vals!r}"
+    assert all(v.startswith("/") for v in vals), (
+        f"Linux endswith literals must start with '/': {vals}"
+    )
+    assert not any(v.startswith("\\") for v in vals), (
+        f"Linux endswith literals must NOT start with '\\': {vals}"
+    )
+    # spot-check expected values
+    assert "/bash" in vals and "/sh" in vals
+
+
+def test_macos_endswith_uses_posix_separator():
+    """macOS scenario ProcessName endswith literals must start with '/', not '\\'."""
+    sc = _SCEN["SCEN-MAC-001"]
+    # step 1: ProcessName {in: ["osascript"]} → Image|endswith ['/osascript']
+    rule = step_to_sigma(sc, _step(sc, 1))
+    sel = rule["detection"]["selection"]
+    vals = sel["Image|endswith"]
+    assert isinstance(vals, list)
+    assert all(v.startswith("/") for v in vals), (
+        f"macOS endswith literals must start with '/': {vals}"
+    )
+    assert "/osascript" in vals
+
+
+def test_windows_endswith_uses_backslash():
+    """Windows scenario endswith literals must use backslash (golden regression guard)."""
+    # SCEN-WIN-001 step 1: ProcessName {in: ["rundll32.exe"]}
+    sel = step_to_sigma(_WIN1, _step(_WIN1, 1))["detection"]["selection"]
+    assert sel["Image|endswith"] == ["\\rundll32.exe"], (
+        f"Windows endswith must use backslash: {sel['Image|endswith']}"
+    )
+
+
+def test_cloud_stub_endswith_uses_posix_separator():
+    """Cloud-stub (SCEN-CLD-001, os_family=linux) endswith literals must use POSIX '/'."""
+    sc = _SCEN.get("SCEN-CLD-001")
+    if sc is None:
+        return
+    # step 1: ProcessName {in: ["cat", "grep"]} → Image|endswith ['/cat', '/grep']
+    rule = step_to_sigma(sc, _step(sc, 1))
+    sel = rule["detection"]["selection"]
+    vals = sel.get("Image|endswith", [])
+    assert vals, f"expected Image|endswith in cloud-stub step 1 selection: {sel}"
+    assert all(v.startswith("/") for v in vals), (
+        f"Cloud-stub (linux os_family) endswith literals must use '/': {vals}"
+    )
+    assert "/cat" in vals and "/grep" in vals
+
+
+def test_endswith_separator_sweep_all_scenarios():
+    """Every endswith literal in every scenario rule must use the correct separator for its os_family."""
+    all_scenarios = default_scenarios()
+    violations = []
+    for sc in all_scenarios:
+        expected_sep = "/" if sc.os_family in ("linux", "macos") else "\\"
+        wrong_sep = "\\" if expected_sep == "/" else "/"
+        for rule in scenario_to_sigma(sc):
+            sel = rule["detection"]["selection"]
+            for key, val in sel.items():
+                if "|endswith" not in key:
+                    continue
+                items = val if isinstance(val, list) else [val]
+                for item in items:
+                    if not isinstance(item, str):
+                        continue
+                    if item.startswith(wrong_sep):
+                        violations.append(
+                            f"{sc.scenario_id} (os_family={sc.os_family}) rule "
+                            f"'{rule.get('title','?')}' key={key}: {item!r} uses wrong separator"
+                        )
+    assert not violations, "Separator violations found:\n" + "\n".join(violations)
+
+
 # ── Fix 2: inlined maps match criteria.py (drift guard) ──────────────────────
 def test_inlined_maps_match_criteria():
     """sigma.py inlines BEHAVIOR_KEYS/_PROCESS_KEY_MAP/_FILE_KEY_MAP from criteria.py.

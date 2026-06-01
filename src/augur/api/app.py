@@ -29,6 +29,7 @@ from augur.auth.router import attach_auth
 from augur.auth.deps import require_role, verify_csrf
 from augur.api.drill import run_drill
 from augur.api.ioc import match_iocs
+from augur.api.ioc_extract import extract_iocs
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -354,6 +355,19 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         try:
             return match_iocs([i.model_dump() for i in body.iocs],
                               log_paths, scenarios, topology, all_detections)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    class _IocExtractBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        text: str
+
+    @app.post("/api/ioc_extract")
+    def ioc_extract(body: _IocExtractBody,
+                    _user=Depends(require_role("viewer")),
+                    _csrf: None = Depends(verify_csrf)):
+        try:
+            return extract_iocs(body.text)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 

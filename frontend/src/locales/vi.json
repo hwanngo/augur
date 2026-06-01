@@ -222,6 +222,7 @@
     },
     "list": {
       "title": "Các cuộc săn tìm",
+      "status": "Trạng thái",
       "owner": "Chủ sở hữu",
       "created": "Tạo lúc",
       "filterStatus": "Lọc theo trạng thái",

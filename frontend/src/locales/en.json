@@ -222,6 +222,7 @@
     },
     "list": {
       "title": "Hunts",
+      "status": "Status",
       "owner": "Owner",
       "created": "Created",
       "filterStatus": "Filter by status",

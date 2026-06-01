@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  Sparkles, Eye, Check, X, AlertTriangle, Loader2,
+  Sparkles, Eye, Check, X, Loader2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
 import SharedDialog from '../components/Dialog';
+import { useToast } from '../store/toast';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
 export interface Candidate {
@@ -33,37 +34,6 @@ interface GenerateResponse {
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
 const ROLE_RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
-
-/* ─────────────────────────────── Toast ─────────────────────────────────── */
-interface ToastState { message: string; type: 'success' | 'error' }
-
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div
-      role="alert"
-      aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{
-        background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-        borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-        color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
-      }}
-    >
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}
-      {toast.message}
-    </div>
-  );
-}
 
 /* ─────────────────────────── Field helpers ─────────────────────────────── */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -113,7 +83,7 @@ export default function CandidatesPage() {
   const [items, setItems] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<StatusFilter>('all');
-  const { toast, show: showToast } = useToast();
+  const showToast = useToast();
 
   const [genOpen, setGenOpen] = useState(false);
   const [detail, setDetail] = useState<Candidate | null>(null);
@@ -410,7 +380,6 @@ export default function CandidatesPage() {
         </Field>
       </SharedDialog>
 
-      <Toast toast={toast} />
     </div>
   );
 }

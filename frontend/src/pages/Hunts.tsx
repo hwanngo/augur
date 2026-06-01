@@ -7,6 +7,7 @@ import { useConfirm } from '../components/useConfirm';
 import Dropdown from '../components/Dropdown';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
+import { useToast } from '../store/toast';
 
 export type HuntStatus = 'open' | 'investigating' | 'confirmed' | 'refuted' | 'abandoned';
 const HUNT_STATUSES: HuntStatus[] = ['open', 'investigating', 'confirmed', 'refuted', 'abandoned'];
@@ -79,27 +80,6 @@ const STATUS_COLOR: Record<HuntStatus, string> = {
   open: '#58a6ff', investigating: '#ffae57', confirmed: '#ff6b6b', refuted: '#3fb950', abandoned: '#9aa4b2',
 };
 
-interface ToastState { message: string; type: 'success' | 'error' }
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type }); setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div role="alert" aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{ background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-               borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-               color: toast.type === 'success' ? '#3fb950' : '#ffb4ab' }}>
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}{toast.message}
-    </div>
-  );
-}
-
 function SeverityBadge({ severity }: { severity: string }) {
   const c = SEV_COLOR[severity] ?? SEV_COLOR.LOW;
   return <span className="px-2 py-0.5 rounded-full text-[11px] font-medium uppercase tracking-wide"
@@ -133,7 +113,7 @@ export default function Hunts() {
   const [mine, setMine] = useState(false);
   const [detail, setDetail] = useState<HuntDetail | null>(null);
   const [busy, setBusy] = useState(false);
-  const { toast, show } = useToast();
+  const show = useToast();
 
   // Scope picker data.
   const [scenarios, setScenarios] = useState<ScenarioRow[]>([]);
@@ -330,7 +310,6 @@ export default function Hunts() {
           onComment={(text) => void addComment(text)}
           onDelete={() => void deleteHunt()} />
       )}
-      <Toast toast={toast} />
     </div>
   );
 }

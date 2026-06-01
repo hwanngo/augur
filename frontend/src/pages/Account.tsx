@@ -1,39 +1,9 @@
-import { useState, useCallback } from 'react';
-import { Eye, EyeOff, AlertTriangle, KeyRound } from 'lucide-react';
+import { useState } from 'react';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiPost, ApiError } from '../lib/api';
 import useAuthStore from '../store/auth';
-
-/* ──────────────────────────── Toast ─────────────────────────────────────── */
-interface ToastState { message: string; type: 'success' | 'error' }
-
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div
-      role="alert"
-      aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{
-        background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-        borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-        color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
-      }}
-    >
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}
-      {toast.message}
-    </div>
-  );
-}
+import { useToast } from '../store/toast';
 
 /* ──────────────────────────── Field ─────────────────────────────────────── */
 function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
@@ -103,7 +73,7 @@ export default function Account() {
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { toast, show: showToast } = useToast();
+  const toast = useToast();
 
   /* Inline validation */
   const newPwError = newPw && newPw.length < 12 ? t('account.hints.minLength') : undefined;
@@ -125,21 +95,21 @@ export default function Account() {
         current_password: currentPw,
         new_password: newPw,
       });
-      showToast(t('account.toasts.success'));
+      toast(t('account.toasts.success'));
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          showToast(t('account.toasts.wrongCurrent'), 'error');
+          toast(t('account.toasts.wrongCurrent'), 'error');
         } else if (err.status === 422) {
-          showToast(t('account.toasts.weakPassword'), 'error');
+          toast(t('account.toasts.weakPassword'), 'error');
         } else {
-          showToast(t('account.toasts.failed'), 'error');
+          toast(t('account.toasts.failed'), 'error');
         }
       } else {
-        showToast(t('account.toasts.failed'), 'error');
+        toast(t('account.toasts.failed'), 'error');
       }
     } finally {
       setSubmitting(false);
@@ -247,7 +217,6 @@ export default function Account() {
         </form>
       </div>
 
-      <Toast toast={toast} />
     </div>
   );
 }

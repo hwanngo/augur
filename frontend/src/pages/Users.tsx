@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  UserPlus, Trash2, KeyRound, ChevronUp, ChevronDown, AlertTriangle, Minus, Plus,
+  UserPlus, Trash2, KeyRound, ChevronUp, ChevronDown, Minus, Plus,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
 import SharedDialog from '../components/Dialog';
 import { useConfirm } from '../components/useConfirm';
 import Dropdown from '../components/Dropdown';
+import { useToast } from '../store/toast';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
 export interface User {
@@ -20,37 +21,6 @@ export interface User {
 
 type SortKey = keyof User;
 type SortDir = 'asc' | 'desc';
-
-/* ─────────────────────────────── Toast ─────────────────────────────────── */
-interface ToastState { message: string; type: 'success' | 'error' }
-
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div
-      role="alert"
-      aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{
-        background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-        borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-        color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
-      }}
-    >
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}
-      {toast.message}
-    </div>
-  );
-}
 
 /* ─────────────────────────── Field helpers ─────────────────────────────── */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -96,7 +66,7 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('id');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
-  const { toast, show: showToast } = useToast();
+  const showToast = useToast();
 
   // Dialogs
   const [createOpen, setCreateOpen] = useState(false);
@@ -447,7 +417,6 @@ export default function UsersPage() {
         </Field>
       </SharedDialog>
 
-      <Toast toast={toast} />
     </div>
   );
 }

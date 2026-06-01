@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
@@ -7,6 +7,8 @@ import AlertsPage, { type Alert } from '../Alerts';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
 import * as csv from '../../lib/csv';
+import Toaster from '../../components/Toaster';
+import { useToastStore } from '../../store/toast';
 
 const server = setupServer();
 const ALERTS: Alert[] = [
@@ -38,11 +40,17 @@ beforeEach(() => {
   useAuthStore.setState({ user: 'an', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
   localStorage.clear();
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
-afterEach(() => { server.resetHandlers(); server.close(); localStorage.clear(); });
+afterEach(() => {
+  server.resetHandlers();
+  server.close();
+  localStorage.clear();
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
+});
 
 function setup(initialEntry = '/alerts') {
-  return render(<MemoryRouter initialEntries={[initialEntry]}><AlertsPage /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[initialEntry]}><AlertsPage /><Toaster /></MemoryRouter>);
 }
 
 describe('Alerts page', () => {
@@ -279,7 +287,7 @@ describe('Alerts page', () => {
     fireEvent.click(screen.getByRole('button', { name: /assign to me/i }));
     await waitFor(() => {
       expect(body).toEqual({ assignee: 'an' });
-      expect(screen.getByRole('alert')).toHaveTextContent(/assigned to you/i);
+      expect(screen.getByRole('status')).toHaveTextContent(/assigned to you/i);
     });
   });
 
@@ -333,7 +341,7 @@ describe('Alerts page', () => {
 
     // Submitting with empty note is blocked client-side (no request)
     fireEvent.click(screen.getByRole('button', { name: 'Set status' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
     expect(body).toBeNull();
 
     fireEvent.change(note, { target: { value: 'handled, false positive' } });
@@ -362,7 +370,7 @@ describe('Alerts page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
     await waitFor(() => {
       expect(body).toEqual({ text: 'looks like a drill' });
-      expect(screen.getByRole('alert')).toHaveTextContent(/comment added/i);
+      expect(screen.getByRole('status')).toHaveTextContent(/comment added/i);
     });
   });
 
@@ -402,7 +410,7 @@ describe('Alerts page', () => {
     fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/acknowledged/i));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/acknowledged/i));
   });
 
   it('severity filter can be cleared back to All (Fix 1: empty option restores unfiltered list)', async () => {
@@ -625,7 +633,7 @@ describe('Alerts bulk actions (Task 3.2)', () => {
     const note = await screen.findByRole('textbox', { name: /resolution note/i });
     // submit with empty note
     fireEvent.click(screen.getByRole('button', { name: /^resolve$/i }));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
     expect(statusCalls).toBe(0);
 
     // now with a note it posts for each id
@@ -652,7 +660,7 @@ describe('Alerts bulk actions (Task 3.2)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /select all/i }));
     await screen.findByRole('region', { name: /bulk actions/i });
     fireEvent.click(screen.getByRole('button', { name: /^acknowledge$/i }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/1 updated, 1 failed/i));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/1 updated, 1 failed/i));
   });
 });
 

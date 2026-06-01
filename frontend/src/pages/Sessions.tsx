@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { apiGet, apiDelete, ApiError } from '../lib/api';
 import useAuthStore from '../store/auth';
 import Dialog from '../components/Dialog';
+import { useToast } from '../store/toast';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 export interface Session {
@@ -12,37 +13,6 @@ export interface Session {
   last_seen: string;
   expires_at: string;
   current: boolean;
-}
-
-/* ──────────────────────────── Toast ─────────────────────────────────────── */
-interface ToastState { message: string; type: 'success' | 'error' }
-
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div
-      role="alert"
-      aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{
-        background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-        borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-        color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
-      }}
-    >
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}
-      {toast.message}
-    </div>
-  );
 }
 
 /* ──────────────────────────── Sessions page ─────────────────────────────── */
@@ -54,7 +24,7 @@ export default function Sessions() {
   const [error, setError] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<Session | null>(null);
   const [revoking, setRevoking] = useState(false);
-  const { toast, show: showToast } = useToast();
+  const toast = useToast();
 
   const fetchSessions = useCallback(async () => {
     try {
@@ -75,7 +45,7 @@ export default function Sessions() {
     const wasCurrent = revokeTarget.current;
     try {
       await apiDelete(`/api/auth/sessions/${revokeTarget.id}`);
-      showToast(t('sessions.toasts.revoked'));
+      toast(t('sessions.toasts.revoked'));
       setRevokeTarget(null);
       if (wasCurrent) {
         void logout();
@@ -83,7 +53,7 @@ export default function Sessions() {
       }
       await fetchSessions();
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : t('sessions.toasts.failed'), 'error');
+      toast(err instanceof ApiError ? err.message : t('sessions.toasts.failed'), 'error');
     } finally {
       setRevoking(false);
     }
@@ -207,7 +177,6 @@ export default function Sessions() {
         onConfirm={handleRevoke}
       />
 
-      <Toast toast={toast} />
     </div>
   );
 }

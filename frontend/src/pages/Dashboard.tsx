@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../store/toast';
 import { useNavigate } from 'react-router-dom';
 import { apiGet } from '../lib/api';
 import useAuthStore from '../store/auth';
@@ -25,9 +26,6 @@ export interface DashboardFilter {
   minProximity: number;
   range: TimeRange;
 }
-
-/* ──────────────────────────── Toast ─────────────────────────────────────── */
-interface ToastState { message: string; type: 'success' | 'error' }
 
 /* ──────────────────────────── CSV columns ───────────────────────────────── */
 const DETECTION_CSV_COLUMNS: CsvColumn<Detection>[] = [
@@ -55,11 +53,7 @@ export default function Dashboard() {
   const [severity, setSeverity] = useState('');
   const [zone, setZone] = useState('');
   const [range, setRange] = useState<TimeRange>({ preset: 'all', from: null, to: null });
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  }, []);
+  const showToast = useToast();
 
   const applySavedFilter = useCallback((f: DashboardFilter) => {
     setSeverity(f.severity);
@@ -279,20 +273,6 @@ export default function Dashboard() {
         <Pagination page={page} pageCount={pageCount} total={total} start={start} end={end} onPage={setPage} />
       )}
 
-      {toast && (
-        <div
-          role="alert"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-          style={{
-            background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-            borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-            color: toast.type === 'success' ? '#3fb950' : '#ffb4ab',
-          }}
-        >
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

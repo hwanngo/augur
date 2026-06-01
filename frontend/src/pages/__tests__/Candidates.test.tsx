@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import CandidatesPage, { type Candidate } from '../Candidates';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import Toaster from '../../components/Toaster';
+import { useToastStore } from '../../store/toast';
 
 const server = setupServer();
 
@@ -28,16 +30,19 @@ beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
   useAuthStore.setState({ user: 'admin', role: 'admin', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 afterEach(() => {
   server.resetHandlers();
   server.close();
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 
 function setup() {
   return render(
     <MemoryRouter>
       <CandidatesPage />
+      <Toaster />
     </MemoryRouter>
   );
 }
@@ -93,7 +98,7 @@ describe('Candidates page', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/approved/i));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/approved/i));
   });
 
   it('opens the generate dialog', async () => {

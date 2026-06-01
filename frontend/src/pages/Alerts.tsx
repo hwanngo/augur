@@ -15,6 +15,7 @@ import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
+import { useToast } from '../store/toast';
 
 const WORKFLOW_STATUSES: WorkflowStatus[] = ['open', 'acknowledged', 'in_progress', 'resolved', 'closed'];
 const TERMINAL_STATUSES = new Set<WorkflowStatus>(['resolved', 'closed']);
@@ -74,27 +75,6 @@ const SEV_COLOR: Record<string, { bg: string; fg: string }> = {
 };
 const BAND_COLOR: Record<string, string> = { CONFIRMED: '#ff6b6b', HIGH: '#ffae57', WATCH: '#9aa4b2' };
 
-interface ToastState { message: string; type: 'success' | 'error' }
-function useToast() {
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const show = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type }); setTimeout(() => setToast(null), 4000);
-  }, []);
-  return { toast, show };
-}
-function Toast({ toast }: { toast: ToastState | null }) {
-  if (!toast) return null;
-  return (
-    <div role="alert" aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-lg"
-      style={{ background: toast.type === 'success' ? '#162920' : '#2a1a1a',
-               borderColor: toast.type === 'success' ? '#3fb950' : '#a02020',
-               color: toast.type === 'success' ? '#3fb950' : '#ffb4ab' }}>
-      {toast.type === 'error' ? <AlertTriangle size={14} aria-hidden /> : null}{toast.message}
-    </div>
-  );
-}
-
 function SeverityBadge({ severity }: { severity: string }) {
   const c = SEV_COLOR[severity] ?? SEV_COLOR.LOW;
   return <span className="px-2 py-0.5 rounded-full text-[11px] font-medium uppercase tracking-wide"
@@ -128,7 +108,7 @@ export default function AlertsPage() {
   const [summary, setSummary] = useState<AlertSummary | null>(null);
   const [detail, setDetail] = useState<AlertDetail | null>(null);
   const [busy, setBusy] = useState(false);
-  const { toast, show } = useToast();
+  const show = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const dedupKeyParam = searchParams.get('dedup_key')?.trim() || '';
 
@@ -554,7 +534,6 @@ export default function AlertsPage() {
         onComment={(text) => void addComment(detail, text)}
         onNoteRequired={() => show(t('alerts.detail.resolutionNoteRequired'), 'error')} />}
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} returnFocusRef={helpTriggerRef} />
-      <Toast toast={toast} />
     </div>
   );
 }

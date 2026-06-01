@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import Account from '../Account';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import Toaster from '../../components/Toaster';
+import { useToastStore } from '../../store/toast';
 
 const server = setupServer();
 
@@ -13,16 +15,19 @@ beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
   useAuthStore.setState({ user: 'alice', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 afterEach(() => {
   server.resetHandlers();
   server.close();
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 
 function setup() {
   return render(
     <MemoryRouter>
       <Account />
+      <Toaster />
     </MemoryRouter>
   );
 }

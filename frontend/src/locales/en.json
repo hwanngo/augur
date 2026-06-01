@@ -161,7 +161,20 @@
       "temporalLink": "Temporal link",
       "loading": "Loading scenario detail…",
       "failed": "Failed to load scenario detail"
-    }
+    },
+    "sigma": {
+      "heading": "Sigma rule(s)",
+      "honesty": "Augur-derived per-step detection — each rule matches ONE technique step in isolation. Augur's full detection also requires cross-step temporal correlation and spatial zone gating that a flat Sigma rule cannot express. Convert to Splunk/Sentinel/Elastic with sigma-cli.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyAriaLabel": "Copy Sigma YAML to clipboard",
+      "download": "Download .yml",
+      "downloadAriaLabel": "Download Sigma rules as YAML file",
+      "loading": "Generating Sigma rules…",
+      "failed": "Failed to generate Sigma rules",
+      "packFailed": "Failed to export Sigma pack"
+    },
+    "exportPack": "Export Sigma pack"
   },
   "drill": {
     "title": "Purple-Team Drill",

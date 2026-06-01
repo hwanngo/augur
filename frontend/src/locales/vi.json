@@ -161,7 +161,20 @@
       "temporalLink": "Liên kết thời gian",
       "loading": "Đang tải chi tiết kịch bản…",
       "failed": "Không tải được chi tiết kịch bản"
-    }
+    },
+    "sigma": {
+      "heading": "Quy tắc Sigma",
+      "honesty": "Phát hiện theo từng bước do Augur tạo — mỗi quy tắc chỉ khớp MỘT bước kỹ thuật riêng lẻ. Phát hiện đầy đủ của Augur còn cần tương quan thời gian giữa các bước và kiểm soát vùng không gian mà một quy tắc Sigma phẳng không thể biểu diễn. Chuyển sang Splunk/Sentinel/Elastic bằng sigma-cli.",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "copyAriaLabel": "Sao chép YAML Sigma vào clipboard",
+      "download": "Tải .yml",
+      "downloadAriaLabel": "Tải xuống quy tắc Sigma dạng tệp YAML",
+      "loading": "Đang tạo quy tắc Sigma…",
+      "failed": "Không tạo được quy tắc Sigma",
+      "packFailed": "Không xuất được gói Sigma"
+    },
+    "exportPack": "Xuất gói Sigma"
   },
   "drill": {
     "title": "Diễn tập Đội Tím",

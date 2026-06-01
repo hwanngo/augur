@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../csv';
+import { toCsv, downloadCsv, downloadJson, downloadText, dateStamp, type CsvColumn } from '../csv';
 
 interface Row {
   name: string;
@@ -136,5 +136,32 @@ describe('downloadJson', () => {
       fr.readAsText(captured!);
     });
     expect(JSON.parse(text)).toEqual({ name: 'x', techniques: [] });
+  });
+});
+
+describe('downloadText', () => {
+  const realCreate = URL.createObjectURL;
+  const realRevoke = URL.revokeObjectURL;
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:mock');
+    URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => {
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+  });
+
+  it('creates a blob with the given mime and triggers a download', () => {
+    const clickSpy = vi.fn();
+    const anchor = { href: '', download: '', click: clickSpy, remove: vi.fn() } as unknown as HTMLAnchorElement;
+    const createSpy = vi.spyOn(document, 'createElement').mockReturnValue(anchor);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((n) => n);
+
+    downloadText('rule.yml', 'title: x\n', 'text/yaml');
+
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    expect(anchor.download).toBe('rule.yml');
+    expect(clickSpy).toHaveBeenCalledOnce();
+    createSpy.mockRestore();
   });
 });

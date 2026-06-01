@@ -3,6 +3,8 @@ import { ChevronUp, ChevronDown, Minus, AlertTriangle, Crosshair } from 'lucide-
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
+import { downloadText, dateStamp } from '../lib/csv';
+import { useToast } from '../store/toast';
 import SearchInput from '../components/SearchInput';
 import Dropdown from '../components/Dropdown';
 import Pagination from '../components/Pagination';
@@ -44,6 +46,13 @@ export interface ScenarioDetail {
   steps: ScenarioStep[];
 }
 
+export interface ScenarioSigma {
+  scenario_id: string;
+  rules: Array<Record<string, unknown>>;
+  yaml: string;
+  honesty_note: string;
+}
+
 const SEV_STYLE: Record<Scenario['severity'], { bg: string; fg: string }> = {
   CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
   HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
@@ -58,6 +67,7 @@ const SEV_ORDER = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 
 export default function Scenarios() {
   const { t } = useTranslation();
+  const toast = useToast();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +89,10 @@ export default function Scenarios() {
   const [detail, setDetail] = useState<ScenarioDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [sigma, setSigma] = useState<ScenarioSigma | null>(null);
+  const [sigmaLoading, setSigmaLoading] = useState(false);
+  const [sigmaError, setSigmaError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!selectedId) { setDetail(null); setDetailError(null); setDetailLoading(false); return; }
@@ -96,6 +110,29 @@ export default function Scenarios() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, t]);
+
+  useEffect(() => {
+    if (!selectedId) { setSigma(null); setSigmaError(null); setSigmaLoading(false); return; }
+    let cancelled = false;
+    setSigma(null);
+    setSigmaError(null);
+    setSigmaLoading(true);
+    apiGet<ScenarioSigma>(`/api/scenarios/${encodeURIComponent(selectedId)}/sigma`)
+      .then((s) => { if (!cancelled) { setSigma(s); setSigmaLoading(false); } })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setSigmaError(err instanceof ApiError ? err.message : t('scenarios.sigma.failed'));
+        setSigmaLoading(false);
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, t]);
+
+  const exportPack = () => {
+    apiGet<{ yaml: string }>('/api/sigma_pack?format=json')
+      .then((p) => downloadText('augur-sigma-pack.yml', p.yaml, 'text/yaml'))
+      .catch(() => { toast(t('scenarios.sigma.packFailed'), 'error'); });
+  };
 
   useEffect(() => {
     apiGet<Scenario[]>('/api/scenarios')
@@ -176,6 +213,13 @@ export default function Scenarios() {
                 ...SEVERITIES.map((s) => ({ value: s, label: s })),
               ]}
             />
+            <button
+              type="button"
+              onClick={exportPack}
+              className="btn-secondary py-1.5 px-3 text-xs"
+            >
+              {t('scenarios.exportPack')}
+            </button>
           </div>
         )}
       </div>
@@ -402,6 +446,56 @@ export default function Scenarios() {
                     </li>
                   ))}
                 </ol>
+              )}
+            </div>
+
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>{t('scenarios.sigma.heading')}</div>
+              <p className="mb-2 text-[11px] leading-snug" style={{ color: 'var(--muted)' }}>
+                {sigma ? sigma.honesty_note : t('scenarios.sigma.honesty')}
+              </p>
+              {sigmaLoading && (
+                <div className="flex items-center gap-2 py-2" style={{ color: 'var(--muted)' }}>
+                  <span className="w-4 h-4 rounded-full border-2 animate-spin"
+                    style={{ borderColor: 'var(--border)', borderTopColor: 'var(--accent)' }}
+                    aria-label={t('scenarios.sigma.loading')} />
+                  {t('scenarios.sigma.loading')}
+                </div>
+              )}
+              {sigmaError && <p role="alert" style={{ color: '#ffb4ab' }}>{sigmaError}</p>}
+              {sigma && (
+                <div className="rounded-lg border p-2 space-y-2"
+                  style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      aria-label={t('scenarios.sigma.copyAriaLabel')}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(sigma.yaml).then(() => {
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 1200);
+                        });
+                      }}
+                      className="btn-ghost px-2 py-1 text-xs"
+                    >
+                      {copied ? t('scenarios.sigma.copied') : t('scenarios.sigma.copy')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t('scenarios.sigma.downloadAriaLabel')}
+                      onClick={() => downloadText(
+                        `augur-sigma-${selectedMeta!.scenario_id}-${dateStamp()}.yml`,
+                        sigma.yaml, 'text/yaml')}
+                      className="btn-ghost px-2 py-1 text-xs"
+                    >
+                      {t('scenarios.sigma.download')}
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap break-all font-mono text-[10px]"
+                    style={{ color: 'var(--fg)', margin: 0 }}>
+                    {sigma.yaml}
+                  </pre>
+                </div>
               )}
             </div>
           </div>

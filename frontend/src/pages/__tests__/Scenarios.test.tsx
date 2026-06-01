@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import Scenarios, { type Scenario } from '../Scenarios';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+import * as csv from '../../lib/csv';
+import Toaster from '../../components/Toaster';
+import { useToastStore } from '../../store/toast';
 
 const server = setupServer();
 
@@ -34,16 +37,19 @@ beforeEach(() => {
   server.listen({ onUnhandledRequest: 'error' });
   useAuthStore.setState({ user: 'alice', role: 'analyst', csrf: 'tok', status: 'authed' });
   configureApi({ onUnauthorized: vi.fn(), getCsrf: () => 'tok' });
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 afterEach(() => {
   server.resetHandlers();
   server.close();
+  act(() => useToastStore.setState({ show: false, message: '', status: 'success' }));
 });
 
 function setup() {
   return render(
     <MemoryRouter>
       <Scenarios />
+      <Toaster />
     </MemoryRouter>
   );
 }
@@ -119,10 +125,18 @@ describe('Scenarios page', () => {
     ],
   };
 
+  const S001_SIGMA = {
+    scenario_id: 'S001',
+    rules: [{ title: 'Augur S001 step1 Pass-the-Hash' }],
+    yaml: '# Augur Sigma export — per-step detection\ntitle: Augur S001 step1 Pass-the-Hash\n',
+    honesty_note: 'Augur-derived per-step detection. This rule matches ONE technique step in isolation.',
+  };
+
   it('opens the drawer and fetches step bodies + MITRE on row-button click', async () => {
     server.use(
       http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
       http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
     );
     setup();
     const btn = await screen.findByRole('button', { name: /view details for Lateral Movement/i });
@@ -140,6 +154,7 @@ describe('Scenarios page', () => {
     server.use(
       http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
       http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
     );
     render(
       <MemoryRouter initialEntries={['/scenarios?scenario=S001']}>
@@ -156,6 +171,7 @@ describe('Scenarios page', () => {
     server.use(
       http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
       http.get('/api/scenarios/:id', () => HttpResponse.json({ detail: 'unknown' }, { status: 404 })),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
     );
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /view details for Lateral Movement/i }));
@@ -167,6 +183,7 @@ describe('Scenarios page', () => {
     server.use(
       http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
       http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
     );
     render(
       <MemoryRouter initialEntries={['/scenarios?scenario=S001']}>
@@ -216,6 +233,7 @@ describe('Scenarios page', () => {
         if (params.id === 'S002') return HttpResponse.json(S002_DETAIL);
         return HttpResponse.json({ detail: 'not found' }, { status: 404 });
       }),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
     );
     setup();
 
@@ -236,6 +254,97 @@ describe('Scenarios page', () => {
       const dlg = screen.getByRole('dialog');
       expect(within(dlg).getByText(/Spearphishing email delivery/)).toBeInTheDocument();
       expect(within(dlg).queryByText(/Credential access/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('drawer renders the Sigma section: honesty note + YAML pre + copy + download', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+      http.get('/api/scenarios/:id/sigma', () => HttpResponse.json(S001_SIGMA)),
+    );
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /view details for Lateral Movement/i }));
+    const dlg = await screen.findByRole('dialog');
+    await within(dlg).findByText(/matches ONE technique step in isolation/i);
+    expect(within(dlg).getByText(/title: Augur S001 step1 Pass-the-Hash/)).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: /copy/i })).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: /download/i })).toBeInTheDocument();
+  });
+
+  it('page toolbar has an Export Sigma pack button that calls the pack endpoint', async () => {
+    let packCalled = false;
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/sigma_pack', () => {
+        packCalled = true;
+        return HttpResponse.json({
+          rule_count: 2, scenario_count: 2, yaml: '# pack\ntitle: a\n', honesty_note: 'note',
+        });
+      }),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /export sigma pack/i }));
+    await waitFor(() => expect(packCalled).toBe(true));
+  });
+
+  it('pack export triggers a YAML download with the pack body', async () => {
+    const downloadSpy = vi.spyOn(csv, 'downloadText').mockImplementation(() => {});
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/sigma_pack', () =>
+        HttpResponse.json({
+          rule_count: 2, scenario_count: 2, yaml: '# pack\ntitle: a\n', honesty_note: 'note',
+        }),
+      ),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /export sigma pack/i }));
+    await waitFor(() => expect(downloadSpy).toHaveBeenCalledOnce());
+    const [filename, content, mime] = downloadSpy.mock.calls[0];
+    expect(filename).toBe('augur-sigma-pack.yml');
+    expect(content).toContain('# pack');
+    expect(mime).toBe('text/yaml');
+    downloadSpy.mockRestore();
+  });
+
+  it('pack export shows an error toast when /api/sigma_pack returns 500', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/sigma_pack', () =>
+        HttpResponse.json({ detail: 'internal error' }, { status: 500 }),
+      ),
+    );
+    setup();
+    await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /export sigma pack/i }));
+    await waitFor(() => expect(useToastStore.getState().show).toBe(true));
+    expect(useToastStore.getState().status).toBe('error');
+    expect(useToastStore.getState().message).toMatch(/sigma pack/i);
+  });
+
+  it('Sigma error state renders role="alert" when /api/scenarios/:id/sigma returns 500', async () => {
+    server.use(
+      http.get('/api/scenarios', () => HttpResponse.json(SCENARIOS)),
+      http.get('/api/scenarios/:id', () => HttpResponse.json(S001_DETAIL)),
+      http.get('/api/scenarios/:id/sigma', () =>
+        HttpResponse.json({ detail: 'sigma generation failed' }, { status: 500 }),
+      ),
+    );
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /view details for Lateral Movement/i }));
+    const dlg = await screen.findByRole('dialog');
+    await waitFor(() => {
+      const alerts = within(dlg).getAllByRole('alert');
+      expect(alerts.length).toBeGreaterThan(0);
+      const sigmaAlert = alerts.find((el) =>
+        el.textContent?.toLowerCase().includes('sigma') ||
+        el.textContent?.toLowerCase().includes('generate') ||
+        el.textContent?.toLowerCase().includes('failed'),
+      );
+      expect(sigmaAlert).toBeTruthy();
     });
   });
 });

@@ -101,9 +101,16 @@ def build_pivot_graph(detection: dict, backend: GraphBackend, topology: Topology
                 depth[h.id] = 1
                 _extra_host_ids.append(h.id)
 
-    # 2. BFS k-hop closure over neighbors = edges_from + edges_to (both directions).
+    # 2. BFS k-hop closure — Process/File nodes expand both directions (edges_from + edges_to);
+    #    Host nodes are terminal context: only edges_from(host) is returned.
+    #    This prevents a busy host's full co-resident process set from consuming the MAX_NODES
+    #    budget before the seed's genuinely interesting causal nodes are discovered.
     def neighbor_edges(node_id):
-        return backend.edges_from(node_id) + backend.edges_to(node_id)
+        node = backend.get_node(node_id)
+        out = backend.edges_from(node_id)
+        if not isinstance(node, HostNode):
+            out = out + backend.edges_to(node_id)
+        return out
 
     nodes_total = 0
     edges_seen: dict[str, dict] = {}      # edge id -> emitted edge dict (dedupes EXHIBITED self-loops)

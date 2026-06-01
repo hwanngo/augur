@@ -124,11 +124,17 @@ def test_bad_detection_raises_valueerror():
 
 
 def test_node_and_edge_caps_truncate_with_honest_totals():
-    # Build a hub host with > MAX_NODES processes (each RUNS_ON the host); seed the host.
+    # Build a parent PROCESS that SPAWNED > MAX_NODES child processes; seed from the parent.
+    # This exercises the cap via edges_from(parent) fan-out (Process is non-terminal in BFS).
     b = NetworkXBackend()
     hid = "hub"
     b.add_host(HostNode(id=hid, hostname="HUB", ip="1", os="o",
                         zone=Zone.User_Endpoint, criticality=Criticality.LOW))
+    parent_id = "parent_proc"
+    b.add_process(ProcessNode(id=parent_id, name="parent", path="parent", command_line="parent",
+                              parent_guid=None, parent_process_name=None, host="HUB",
+                              timestamp=T, integrity_level="Low"))
+    b.add_edge(parent_id, hid, "RUNS_ON", T)
     n = MAX_NODES + 50
     for i in range(n):
         pid = f"p{i:04d}"
@@ -136,16 +142,17 @@ def test_node_and_edge_caps_truncate_with_honest_totals():
                                   parent_guid=None, parent_process_name=None, host="HUB",
                                   timestamp=T + timedelta(seconds=i), integrity_level="Low"))
         b.add_edge(pid, hid, "RUNS_ON", T + timedelta(seconds=i))
+        b.add_edge(parent_id, pid, "SPAWNED", T + timedelta(seconds=i))
     topo = Topology(zones=[Zone.User_Endpoint],
                     assets=[Asset(hostname="HUB", ip="1", os="o",
                                   zone=Zone.User_Endpoint, criticality=Criticality.LOW)])
     det = {"scenario_id": "S", "name": "n", "severity": "LOW", "affected_hosts": ["HUB"],
-           "matched_steps": [{"step_id": 1, "name": "s", "element_id": hid,
+           "matched_steps": [{"step_id": 1, "name": "s", "element_id": parent_id,
                               "host": "HUB", "timestamp": T.isoformat()}]}
     res = build_pivot_graph(det, b, topo, hops=1)
     assert res["summary"]["nodes_truncated"] is True
     assert res["summary"]["node_count"] == MAX_NODES
-    assert res["summary"]["nodes_total"] >= n + 1            # honest total discovered (procs + host)
+    assert res["summary"]["nodes_total"] >= n + 1            # honest total discovered (children + parent + host)
     # every emitted edge has both endpoints in the kept node set
     kept = {nn["id"] for nn in res["nodes"]}
     assert all(e["src"] in kept and e["dst"] in kept for e in res["edges"])
@@ -212,11 +219,20 @@ def test_pivot_touches_implicit_node():
 
 
 def test_node_cap_drops_same_nodes_deterministically():
-    """Fix 3 (cap determinism): two calls on the same >MAX_NODES hub return identical node-id lists."""
+    """Fix 3 (cap determinism): two calls on the same >MAX_NODES parent-process fan-out return identical node-id lists.
+
+    Uses a parent PROCESS that SPAWNED > MAX_NODES children (edges_from fan-out, not a host hub)
+    so the cap is exercised via the Process expansion path (hosts are terminal in BFS now).
+    """
     b = NetworkXBackend()
     hid = "hub"
     b.add_host(HostNode(id=hid, hostname="HUB", ip="1", os="o",
                         zone=Zone.User_Endpoint, criticality=Criticality.LOW))
+    parent_id = "parent_proc"
+    b.add_process(ProcessNode(id=parent_id, name="parent", path="parent", command_line="parent",
+                              parent_guid=None, parent_process_name=None, host="HUB",
+                              timestamp=T, integrity_level="Low"))
+    b.add_edge(parent_id, hid, "RUNS_ON", T)
     n = MAX_NODES + 50
     for i in range(n):
         pid = f"p{i:04d}"
@@ -224,11 +240,12 @@ def test_node_cap_drops_same_nodes_deterministically():
                                   parent_guid=None, parent_process_name=None, host="HUB",
                                   timestamp=T + timedelta(seconds=i), integrity_level="Low"))
         b.add_edge(pid, hid, "RUNS_ON", T + timedelta(seconds=i))
+        b.add_edge(parent_id, pid, "SPAWNED", T + timedelta(seconds=i))
     topo = Topology(zones=[Zone.User_Endpoint],
                     assets=[Asset(hostname="HUB", ip="1", os="o",
                                   zone=Zone.User_Endpoint, criticality=Criticality.LOW)])
     det = {"scenario_id": "S", "name": "n", "severity": "LOW", "affected_hosts": ["HUB"],
-           "matched_steps": [{"step_id": 1, "name": "s", "element_id": hid,
+           "matched_steps": [{"step_id": 1, "name": "s", "element_id": parent_id,
                               "host": "HUB", "timestamp": T.isoformat()}]}
     res1 = build_pivot_graph(det, b, topo, hops=1)
     res2 = build_pivot_graph(det, b, topo, hops=1)
@@ -236,3 +253,52 @@ def test_node_cap_drops_same_nodes_deterministically():
     ids2 = [nn["id"] for nn in res2["nodes"]]
     assert ids1 == ids2, "cap must drop the same nodes on every run (determinism)"
     assert len(ids1) == MAX_NODES
+
+
+def test_host_does_not_fan_out_to_coresident_processes():
+    """Host nodes are terminal context — co-resident processes (RUNS_ON only) must NOT appear.
+
+    Build a host with:
+      - seed_proc: the seed process (RUNS_ON host)
+      - co0..co4: five unrelated co-resident processes (RUNS_ON host only; no SPAWNED/LOADED link
+        to seed_proc)
+
+    At hops=2, BFS from seed_proc reaches the host at hop=1 via the explicit §6.1 injection and
+    via seed_proc's own RUNS_ON edge.  Because HostNode is terminal, the BFS does NOT follow
+    edges_to(host) and therefore does NOT discover co0..co4 via the host hub.
+    The host itself IS present; the co-residents are NOT.
+    """
+    b = NetworkXBackend()
+    hostname = "BUSY-HOST"
+    hid = hostname.lower()
+    b.add_host(HostNode(id=hid, hostname=hostname, ip="10.1.1.1", os="linux",
+                        zone=Zone.User_Endpoint, criticality=Criticality.LOW))
+    # Seed process
+    b.add_process(ProcessNode(id="seed_proc", name="seed.sh", path="/bin/seed.sh",
+                              command_line="seed.sh", parent_guid=None, parent_process_name=None,
+                              host=hostname, timestamp=T, integrity_level="Low"))
+    b.add_edge("seed_proc", hid, "RUNS_ON", T)
+    # Co-resident processes — linked to the host ONLY, not to seed_proc
+    for i in range(5):
+        cid = f"co{i}"
+        b.add_process(ProcessNode(id=cid, name=f"co{i}.sh", path=f"/bin/co{i}.sh",
+                                  command_line=f"co{i}.sh", parent_guid=None,
+                                  parent_process_name=None, host=hostname,
+                                  timestamp=T + timedelta(seconds=i + 1), integrity_level="Low"))
+        b.add_edge(cid, hid, "RUNS_ON", T + timedelta(seconds=i + 1))
+
+    topo = Topology(zones=[Zone.User_Endpoint],
+                    assets=[Asset(hostname=hostname, ip="10.1.1.1", os="linux",
+                                  zone=Zone.User_Endpoint, criticality=Criticality.LOW)])
+    det = {"scenario_id": "S-CO", "name": "co-resident test", "severity": "LOW",
+           "affected_hosts": [hostname],
+           "matched_steps": [{"step_id": 1, "name": "s", "element_id": "seed_proc",
+                               "host": hostname, "timestamp": T.isoformat()}]}
+    res = build_pivot_graph(det, b, topo, hops=2)
+    node_ids = {n["id"] for n in res["nodes"]}
+
+    # Host is present (reached via seed_proc's RUNS_ON + explicit §6.1 injection)
+    assert hid in node_ids, "seed's host must be present"
+    # Co-resident processes are NOT present (host is terminal — no edges_to fan-out)
+    for i in range(5):
+        assert f"co{i}" not in node_ids, f"co-resident co{i} must NOT be reachable via host"

@@ -514,10 +514,17 @@ untouched; deterministic (no `now`); no persistence.
 
 The **Investigation Pivot Graph** — a bounded k-hop neighborhood of a detection, rendered as a static
 node-link graph for SOC investigation pivoting. Seeds from the detection's `matched_steps` (resolving the
-synthetic `|EXH|` behavior element_id to its owning process), BFS-expands to `hops` deep over both
-outgoing and incoming graph edges, and returns the full Host/Process/File subgraph enriched with topology
-criticality. **Read-only, deterministic, engine untouched** (no engine re-run; consumes the public detection
-dict + a knowledge graph built once from the static feed at startup).
+synthetic `|EXH|` behavior element_id to its owning process), BFS-expands to `hops` deep, and returns the
+full Host/Process/File subgraph enriched with topology criticality. **Read-only, deterministic, engine
+untouched** (no engine re-run; consumes the public detection dict + a knowledge graph built once from the
+static feed at startup).
+
+**BFS neighbor rule:** Process and File nodes expand in both directions (`edges_from + edges_to`). **Host
+nodes are terminal context** — only `edges_from(host)` is followed; `edges_to(host)` (i.e. co-resident
+processes via RUNS_ON) is intentionally NOT expanded. This prevents a busy host's full process roster from
+consuming the `MAX_NODES` budget before the seed's causal neighbours (spawned children, loaded modules) are
+discovered. The seed's host is always included in the result; click a host node to pivot into its full
+process roster.
 
 > **HONESTY:** edges are host-local causal relationships — process spawn (`SPAWNED`), module load (`LOADED`),
 > exhibited behavior (`EXHIBITED`), and host membership (`RUNS_ON`). They are **NOT network reachability or

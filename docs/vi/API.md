@@ -502,10 +502,17 @@ bị đụng; tất định (không `now`); không lưu trữ.
 
 **Đồ thị Pivot Điều tra** — vùng lân cận k-bước giới hạn của một phát hiện, được kết xuất dưới dạng đồ
 thị node-link tĩnh để điều tra viên SOC thực hiện thao tác pivot. Khởi tạo từ `matched_steps` của phát
-hiện (giải quyết `element_id` hành vi tổng hợp `|EXH|` về process sở hữu), mở rộng BFS đến độ sâu `hops`
-theo cả hai chiều cạnh đồ thị, và trả về đồ thị con Host/Process/File đầy đủ được làm giàu criticality từ
-topology. **Chỉ đọc, tất định, engine không bị đụng** (không chạy lại engine; dùng public detection dict +
-đồ thị kiến thức được xây một lần từ feed tĩnh lúc khởi động).
+hiện (giải quyết `element_id` hành vi tổng hợp `|EXH|` về process sở hữu), mở rộng BFS đến độ sâu `hops`,
+và trả về đồ thị con Host/Process/File đầy đủ được làm giàu criticality từ topology. **Chỉ đọc, tất định,
+engine không bị đụng** (không chạy lại engine; dùng public detection dict + đồ thị kiến thức được xây một
+lần từ feed tĩnh lúc khởi động).
+
+**Quy tắc hàng xóm BFS:** Node Process và File mở rộng theo cả hai chiều (`edges_from + edges_to`). **Node
+Host là ngữ cảnh kết thúc (terminal)** — chỉ `edges_from(host)` được theo; `edges_to(host)` (tức là các
+process cùng host qua RUNS_ON) **không** được mở rộng. Điều này ngăn danh sách process đầy đủ của một host
+bận tiêu hết ngân sách `MAX_NODES` trước khi các node nhân quả quan trọng của seed (process con được spawn,
+module được load) được khám phá. Host của seed luôn được đưa vào kết quả; nhấp vào node host để pivot vào
+danh sách process đầy đủ của nó.
 
 > **TRUNG THỰC:** các cạnh là quan hệ nhân quả nội-host — spawn tiến trình (`SPAWNED`), nạp module
 > (`LOADED`), hành vi biểu hiện (`EXHIBITED`), thành viên host (`RUNS_ON`). Chúng **KHÔNG phải khả năng

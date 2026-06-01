@@ -538,17 +538,11 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             get_sink("stdout").emit(detection)
             return {"ok": True, "sink": "stdout", "payload": stored}
         if body.sink == "jsonl":                          # [AUDIT #3] server path + close()
-            path = _dispatch_jsonl_path()
-            sink = get_sink("jsonl", path=path)
+            sink = get_sink("jsonl", path=_dispatch_jsonl_path())
             try:
                 sink.emit(detection)
             finally:
                 sink.close()
-                # The temp file is write-proof only; don't leak it on disk per request.
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
             return {"ok": True, "sink": "jsonl", "payload": stored}
         # [AUDIT #4] real sink: resolve ONLY from persisted admin config (never request kwargs).
         cfg = app.state.alerting.cfg.get()

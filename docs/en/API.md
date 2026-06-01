@@ -510,6 +510,93 @@ the topology-enriched rollup of every host touching ≥1 IOC `{hostname, zone, c
 (sorted `(-ioc_count, hostname)`). Read-only/additive; one feed pass (reuses read+normalize); engine
 untouched; deterministic (no `now`); no persistence.
 
+#### `GET /api/pivot_graph`
+
+The **Investigation Pivot Graph** — a bounded k-hop neighborhood of a detection, rendered as a static
+node-link graph for SOC investigation pivoting. Seeds from the detection's `matched_steps` (resolving the
+synthetic `|EXH|` behavior element_id to its owning process), BFS-expands to `hops` deep over both
+outgoing and incoming graph edges, and returns the full Host/Process/File subgraph enriched with topology
+criticality. **Read-only, deterministic, engine untouched** (no engine re-run; consumes the public detection
+dict + a knowledge graph built once from the static feed at startup).
+
+> **HONESTY:** edges are host-local causal relationships — process spawn (`SPAWNED`), module load (`LOADED`),
+> exhibited behavior (`EXHIBITED`), and host membership (`RUNS_ON`). They are **NOT network reachability or
+> proof of lateral movement**: the topology carries no host adjacency and every relationship shown is
+> same-host. Expanded neighbors are drawn from the full knowledge graph for context, not from the matched
+> detection alone. (Carried in `summary.honesty_note`.)
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `detection` | `str` | — (required) | The `scenario_id` of the detection to seed from (same key as `/api/timeline`) |
+| `hops` | `int` | `2` | BFS expansion depth — clamped to `1..3`; values outside this range are clamped, never `422` |
+
+**Role required:** `viewer`. **Errors:** `401`/`403` unauthenticated or insufficient role; `404` unknown
+`detection` (not a known `scenario_id` or the scenario produced no detection in the feed); `422`
+unresolvable seed (all `matched_steps` element ids resolve to graph nodes that do not exist — this is a
+data-integrity edge case, not an invalid parameter). LRU-cached on `(scenario_id, hops)`.
+
+**Response `200`:**
+
+```jsonc
+{
+  "seed": {
+    "scenario_id": "SCEN-WIN-001",
+    "name": "Pass-the-Hash",
+    "severity": "CRITICAL",
+    "seed_node_ids": ["p1"],          // resolved graph node ids (post |EXH| resolution)
+    "affected_hosts": ["WS-FIN-07"]
+  },
+  "nodes": [
+    {
+      "id": "p1",
+      "node_type": "Process",          // "Host" | "Process" | "File"
+      "label": "evil.exe",             // hostname | process name | file name
+      "host": "WS-FIN-07",
+      "criticality": "HIGH",           // topology.enrich value; "UNKNOWN" for off-topology hosts
+      "zone": "User_Endpoint",         // topology.enrich value; "Unknown" for off-topology hosts
+      "seed": true,                    // was this node a matched-step node?
+      "hop": 0,                        // 0 = seed; BFS depth otherwise
+      // Process-only fields:
+      "name": "evil.exe",
+      "command": "evil.exe --inject",
+      "integrity_level": "High",
+      // File-only fields:
+      "path": "C:\\Windows\\x.dll",
+      "is_signed": false,
+      "is_injected": true,
+      "extension": ".dll"
+    }
+  ],
+  "edges": [
+    {
+      "id": "p1->ws-fin-07:RUNS_ON:2026-...",  // stable unique id: "{src}->{dst}:{edge_type}:{ts}"
+      "src": "p1",
+      "dst": "ws-fin-07",
+      "edge_type": "RUNS_ON",           // "SPAWNED" | "LOADED" | "EXHIBITED" | "RUNS_ON"
+      "timestamp": "2026-05-01T10:00:00+00:00",
+      "is_injected": true               // LOADED edges only; boolean from edge attrs
+    }
+  ],
+  "summary": {
+    "node_count": 5,
+    "edge_count": 4,
+    "nodes_total": 5,                   // discovered before cap (honest pre-truncation count)
+    "edges_total": 4,
+    "nodes_truncated": false,           // true when > MAX_NODES (300) were discovered
+    "edges_truncated": false,           // true when > MAX_EDGES (600) were discovered
+    "hops": 2,
+    "honesty_note": "Edges are host-local causal relationships..."
+  }
+}
+```
+
+- **Nodes** sorted `(hop, node_type, id)`; **edges** sorted `(timestamp, edge_type, src, dst)` — byte-identical on re-run (Invariant 1).
+- **Caps:** `MAX_NODES = 300`, `MAX_EDGES = 600`; edges are only emitted if both endpoints are in the kept node set. Truncation sets `nodes_truncated`/`edges_truncated` and reports honest `nodes_total`/`edges_total`.
+- **`is_injected`** appears only on `LOADED` edges (drawn from edge attrs); absent on all other edge types.
+- The frontend reaches this from the Dashboard "Pivot" deep-link (`/pivot?detection=<scenario_id>`).
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

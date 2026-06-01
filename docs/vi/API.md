@@ -498,6 +498,93 @@ tổng hợp làm giàu từ topology của mọi host chạm ≥1 IOC `{hostnam
 (sắp `(-ioc_count, hostname)`). Chỉ đọc/bổ sung; một lượt đọc feed (tái dùng read+normalize); engine không
 bị đụng; tất định (không `now`); không lưu trữ.
 
+#### `GET /api/pivot_graph`
+
+**Đồ thị Pivot Điều tra** — vùng lân cận k-bước giới hạn của một phát hiện, được kết xuất dưới dạng đồ
+thị node-link tĩnh để điều tra viên SOC thực hiện thao tác pivot. Khởi tạo từ `matched_steps` của phát
+hiện (giải quyết `element_id` hành vi tổng hợp `|EXH|` về process sở hữu), mở rộng BFS đến độ sâu `hops`
+theo cả hai chiều cạnh đồ thị, và trả về đồ thị con Host/Process/File đầy đủ được làm giàu criticality từ
+topology. **Chỉ đọc, tất định, engine không bị đụng** (không chạy lại engine; dùng public detection dict +
+đồ thị kiến thức được xây một lần từ feed tĩnh lúc khởi động).
+
+> **TRUNG THỰC:** các cạnh là quan hệ nhân quả nội-host — spawn tiến trình (`SPAWNED`), nạp module
+> (`LOADED`), hành vi biểu hiện (`EXHIBITED`), thành viên host (`RUNS_ON`). Chúng **KHÔNG phải khả năng
+> tiếp cận mạng hay bằng chứng di chuyển ngang**: topology không mang adjacency giữa các host và mọi quan
+> hệ hiển thị đều cùng host. Các hàng xóm mở rộng được lấy từ đồ thị kiến thức đầy đủ cho ngữ cảnh,
+> không chỉ từ phát hiện đã khớp. (Mang trong `summary.honesty_note`.)
+
+**Tham số truy vấn:**
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `detection` | `str` | — (bắt buộc) | `scenario_id` của phát hiện để khởi tạo (cùng khóa như `/api/timeline`) |
+| `hops` | `int` | `2` | Độ sâu mở rộng BFS — kẹp vào `1..3`; giá trị ngoài khoảng bị kẹp, không bao giờ `422` |
+
+**Vai trò yêu cầu:** `viewer`. **Lỗi:** `401`/`403` chưa xác thực hoặc không đủ vai trò; `404` `detection`
+lạ (không phải `scenario_id` đã biết hoặc kịch bản không tạo phát hiện trong feed); `422` seed không giải
+quyết được (tất cả `element_id` trong `matched_steps` giải quyết thành node đồ thị không tồn tại — trường
+hợp ngoại lệ tính toàn vẹn dữ liệu, không phải tham số không hợp lệ). Cache LRU theo `(scenario_id, hops)`.
+
+**Phản hồi `200`:**
+
+```jsonc
+{
+  "seed": {
+    "scenario_id": "SCEN-WIN-001",
+    "name": "Pass-the-Hash",
+    "severity": "CRITICAL",
+    "seed_node_ids": ["p1"],          // id node đồ thị đã giải quyết (sau khi xử lý |EXH|)
+    "affected_hosts": ["WS-FIN-07"]
+  },
+  "nodes": [
+    {
+      "id": "p1",
+      "node_type": "Process",          // "Host" | "Process" | "File"
+      "label": "evil.exe",             // tên host | tên process | tên file
+      "host": "WS-FIN-07",
+      "criticality": "HIGH",           // giá trị topology.enrich; "UNKNOWN" nếu host ngoài topology
+      "zone": "User_Endpoint",         // giá trị topology.enrich; "Unknown" nếu host ngoài topology
+      "seed": true,                    // node này có phải là node matched-step không?
+      "hop": 0,                        // 0 = seed; độ sâu BFS cho các node khác
+      // Trường chỉ của Process:
+      "name": "evil.exe",
+      "command": "evil.exe --inject",
+      "integrity_level": "High",
+      // Trường chỉ của File:
+      "path": "C:\\Windows\\x.dll",
+      "is_signed": false,
+      "is_injected": true,
+      "extension": ".dll"
+    }
+  ],
+  "edges": [
+    {
+      "id": "p1->ws-fin-07:RUNS_ON:2026-...",  // id ổn định duy nhất: "{src}->{dst}:{edge_type}:{ts}"
+      "src": "p1",
+      "dst": "ws-fin-07",
+      "edge_type": "RUNS_ON",           // "SPAWNED" | "LOADED" | "EXHIBITED" | "RUNS_ON"
+      "timestamp": "2026-05-01T10:00:00+00:00",
+      "is_injected": true               // chỉ cạnh LOADED; boolean từ attrs cạnh
+    }
+  ],
+  "summary": {
+    "node_count": 5,
+    "edge_count": 4,
+    "nodes_total": 5,                   // phát hiện trước giới hạn (số lượng trung thực trước cắt)
+    "edges_total": 4,
+    "nodes_truncated": false,           // true khi > MAX_NODES (300) được phát hiện
+    "edges_truncated": false,           // true khi > MAX_EDGES (600) được phát hiện
+    "hops": 2,
+    "honesty_note": "Edges are host-local causal relationships..."
+  }
+}
+```
+
+- **Nodes** sắp theo `(hop, node_type, id)`; **edges** sắp theo `(timestamp, edge_type, src, dst)` — tính lại giống hệt từng byte (Bất biến 1).
+- **Giới hạn:** `MAX_NODES = 300`, `MAX_EDGES = 600`; cạnh chỉ được phát nếu cả hai endpoint đều trong tập node giữ lại. Cắt đặt `nodes_truncated`/`edges_truncated` và báo cáo `nodes_total`/`edges_total` trung thực.
+- **`is_injected`** chỉ xuất hiện trên cạnh `LOADED` (từ attrs cạnh); vắng trên tất cả loại cạnh khác.
+- Frontend tới đây qua deep-link "Pivot" của Dashboard (`/pivot?detection=<scenario_id>`).
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

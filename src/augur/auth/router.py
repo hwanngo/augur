@@ -21,6 +21,17 @@ _DUMMY_HASH = hash_password("timing-equalizer-not-a-real-account")
 
 
 def _client_ip(request: Request) -> str:
+    # Only trust X-Forwarded-For when explicitly configured to run behind a proxy;
+    # otherwise XFF is attacker-controlled and would let a client spoof its IP to
+    # evade per-IP throttling. Falls back to the socket peer.
+    try:
+        trust = load_config().trust_proxy
+    except Exception:
+        trust = False
+    if trust:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            return xff.split(",")[0].strip()
     return request.client.host if request.client else "?"
 
 
@@ -28,7 +39,7 @@ def _client_ip(request: Request) -> str:
 def login(request: Request, response: Response, username: str = Form(...),
           password: str = Form(...), state: AuthState = Depends(get_state)):
     ip = _client_ip(request)
-    if state.rl.is_locked(username):
+    if state.rl.is_locked(username) or (state.rl_ip and state.rl_ip.is_locked(ip)):
         state.events.log("login_lockout", username=username, ip=ip)
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many attempts; try later")
     user = state.users.get_by_username(username)
@@ -39,11 +50,15 @@ def login(request: Request, response: Response, username: str = Form(...),
         ok = verify_password(user.password_hash, password)
     if not ok:
         state.rl.record_failure(username)
+        if state.rl_ip:
+            state.rl_ip.record_failure(ip)
         state.events.log("login_failed", username=username, ip=ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
     if needs_rehash(user.password_hash):
         state.users.set_password(user.id, hash_password(password))
     state.rl.reset(username)
+    if state.rl_ip:
+        state.rl_ip.reset(ip)
     sess = state.sessions.create_session(user.id)
     state.events.log("login_ok", username=username, ip=ip)
     response.set_cookie(COOKIE_NAME, sess.id, httponly=True, samesite="strict",
@@ -135,6 +150,8 @@ def attach_auth(app: FastAPI, *, rate_limiter: RateLimiter | None = None) -> Aut
     rl = rate_limiter or RateLimiter(config.rl_max_failures, config.rl_window_seconds,
                                      config.rl_lockout_seconds)
     state = AuthState(conn, config, rl)
+    state.rl_ip = RateLimiter(config.rl_ip_max_failures, config.rl_window_seconds,
+                              config.rl_lockout_seconds)
     app.state.auth = state
     app.include_router(auth_router)
     app.include_router(users_router)

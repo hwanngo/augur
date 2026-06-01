@@ -5,7 +5,7 @@ from augur.auth.config import load_config
 from augur.auth.deps import (COOKIE_NAME, AuthState, get_current_user, get_state, verify_csrf)
 from augur.auth.hashing import hash_password, needs_rehash, verify_password
 from augur.auth.policy import check_password, MAX_PASSWORD_LEN
-from augur.auth.ratelimit import RateLimiter
+from augur.auth.ratelimit import RateLimiter, SqliteRateLimiter
 from augur.auth.store import connect
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -159,11 +159,16 @@ def attach_auth(app: FastAPI, *, rate_limiter: RateLimiter | None = None) -> Aut
 
     config = load_config()
     conn = connect(config.db_path)
-    rl = rate_limiter or RateLimiter(config.rl_max_failures, config.rl_window_seconds,
-                                     config.rl_lockout_seconds)
+    # DB-backed limiters by default so lockout state is shared across worker
+    # processes and survives a restart. A caller may still inject an in-memory
+    # RateLimiter (e.g. unit tests) via `rate_limiter`.
+    rl = rate_limiter or SqliteRateLimiter(conn, config.rl_max_failures,
+                                           config.rl_window_seconds, config.rl_lockout_seconds,
+                                           namespace="user")
     state = AuthState(conn, config, rl)
-    state.rl_ip = RateLimiter(config.rl_ip_max_failures, config.rl_window_seconds,
-                              config.rl_lockout_seconds)
+    state.rl_ip = SqliteRateLimiter(conn, config.rl_ip_max_failures,
+                                    config.rl_window_seconds, config.rl_lockout_seconds,
+                                    namespace="ip")
     app.state.auth = state
     app.include_router(auth_router)
     app.include_router(users_router)

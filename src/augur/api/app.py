@@ -365,6 +365,32 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                  "mitre": [m.model_dump() for m in s.scenario_metadata.mitre_mappings]}
                 for s in scenarios]
 
+    @app.get("/api/scenarios/{scenario_id}")
+    def get_scenario(scenario_id: str, _=Depends(require_role("viewer"))):
+        # Pure read of the closure-loaded scenarios: metadata + MITRE + full step
+        # bodies. No engine, graph, scoring, persistence, now(), or randomness.
+        scen = next((s for s in scenarios if s.scenario_id == scenario_id), None)
+        if scen is None:
+            raise HTTPException(status_code=404, detail=f"unknown scenario_id: {scenario_id!r}")
+        return {
+            "scenario_id": scen.scenario_id,
+            "name": scen.name,
+            "severity": scen.severity.value,
+            "os_family": scen.os_family,
+            "applicable_zones": scen.spatial_constraints.applicable_zones,
+            "mitre": [m.model_dump() for m in scen.scenario_metadata.mitre_mappings],
+            "step_count": scen.step_count,
+            "steps": [
+                {
+                    "step_id": s.step_id,
+                    "name": s.name,
+                    "temporal_link": s.temporal_link.model_dump() if s.temporal_link else None,
+                    "matching_criteria": s.matching_criteria,
+                }
+                for s in scen.attack_sequence_flow.steps
+            ],
+        }
+
     @app.get("/api/topology")
     def topology_endpoint(_=Depends(require_role("viewer"))):
         return {"zones": [z.value for z in topology.zones],

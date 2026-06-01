@@ -416,6 +416,40 @@ show". One path per (entry, CRITICAL target), capped at 50, ordered by `(-realiz
 entry_zone, target_zone, target_hostname)`. The default window derives from the corpus, never `now`.
 Read-only and additive; the engine scoring path is untouched.
 
+#### `GET /api/campaign`
+
+The **Purple-Team Detection-Validation Scorecard** — batch the **Purple-Team Drill** over a scenario subset
+and aggregate a detected/missed scorecard. For each scenario it injects the attack into the deterministic
+simulator on an eligible host and runs the read-only engine, then reports detected vs missed + the proximity
+achieved, an aggregate **% detected**, and the gaps. **HONESTY (read this):** a "detected" cell means the
+simulator's *injected* attack fired the scenario at/above the threshold — a **regression + cross-technique
+coverage + topology-gap check on the library+simulator, NOT a real-world detection-efficacy claim** (a
+scenario authored to be detectable detects its own emitter). The caveat is carried in the response
+`honesty` field and rendered as a persistent banner in the console.
+
+**Query parameters** (one primary selector; precedence `scenario_ids` > `tactic` > `os_family` > all):
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `scenario_ids` | `str \| null` | — | Comma-separated explicit subset (unknown id → 422) |
+| `tactic` | `str \| null` | — | All scenarios whose `mitre_mappings[].tactic` includes it |
+| `os_family` | `str \| null` | — | All scenarios with that `os_family` (windows/linux/macos) |
+| `min_proximity` | `float` | `1.0` | "detected" = proximity ≥ this (default 1.0 = the full chain fired) |
+
+**Role required:** `viewer`. **Errors:** `422` on unknown `scenario_ids` or a resolved scope over the
+**50-scenario cap** (never silently truncated — that would make `% detected` lie). LRU-cached on the
+canonical definition (deterministic → identical request returns the identical scorecard). Cold full-library
+run ≈ 1–2s (~40 sequential drills); instant when cached.
+
+**Response `200`:** `{ definition, rows, aggregate, honesty }`. Each `row` =
+`{scenario_id, name, tactic, technique, os_family, host, status: "detected"|"missed"|"no_eligible_host"|"error",
+detected, proximity, matched_steps, total_steps, feed_summary, note}` (sorted by scenario_id). `aggregate` =
+`{runnable, detected, missed, no_eligible_host, errors, pct_detected = round(detected/runnable,4),
+gaps_by_tactic, no_eligible_host_scenarios}`. **`no_eligible_host`** (a scenario with no topology host whose
+OS family + zone match) is a topology/coverage gap — **excluded from the `runnable`/`% detected` denominator**,
+never counted as a miss. Read-only/additive; batches `run_drill` (engine untouched); deterministic (fixed
+drill seed/base-time, no `now`).
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

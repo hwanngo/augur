@@ -405,6 +405,40 @@ Một đường cho mỗi (điểm vào, mục tiêu CRITICAL), giới hạn 50,
 entry_zone, target_zone, target_hostname)`. Cửa sổ mặc định suy ra từ corpus, không bao giờ `now`. Chỉ đọc
 và bổ sung; đường tính điểm của engine không bị đụng.
 
+#### `GET /api/campaign`
+
+**Bảng điểm Kiểm định Phát hiện của Đội Tím** — chạy hàng loạt **Diễn tập Đội Tím** trên một tập kịch bản
+con và tổng hợp bảng điểm detected/missed. Với mỗi kịch bản, nó tiêm cuộc tấn công vào trình mô phỏng tất
+định trên một máy chủ hợp lệ rồi chạy engine chỉ-đọc, sau đó báo cáo detected vs missed + độ gần đạt được,
+tổng hợp **% detected**, và các lỗ hổng. **TRUNG THỰC (đọc kỹ):** một ô "detected" nghĩa là cuộc tấn công
+*được tiêm* của trình mô phỏng đã kích hoạt kịch bản tại/trên ngưỡng — một **kiểm tra hồi quy + độ phủ
+liên-kỹ-thuật + lỗ hổng topology trên thư viện+trình mô phỏng, KHÔNG phải tuyên bố hiệu quả phát hiện ngoài
+thực tế** (kịch bản được viết để phát hiện sẽ phát hiện chính emitter của nó). Caveat được mang trong trường
+`honesty` của phản hồi và hiển thị dưới dạng banner cố định trên console.
+
+**Tham số truy vấn** (một bộ chọn chính; ưu tiên `scenario_ids` > `tactic` > `os_family` > tất cả):
+
+| Tham số | Kiểu | Mặc định | Mô tả |
+|---|---|---|---|
+| `scenario_ids` | `str \| null` | — | Tập con tường minh, phân tách bằng dấu phẩy (id lạ → 422) |
+| `tactic` | `str \| null` | — | Mọi kịch bản có `mitre_mappings[].tactic` chứa nó |
+| `os_family` | `str \| null` | — | Mọi kịch bản với `os_family` đó (windows/linux/macos) |
+| `min_proximity` | `float` | `1.0` | "detected" = proximity ≥ giá trị này (mặc định 1.0 = toàn chuỗi đã kích hoạt) |
+
+**Vai trò yêu cầu:** `viewer`. **Lỗi:** `422` khi `scenario_ids` lạ hoặc phạm vi vượt **giới hạn 50 kịch
+bản** (không bao giờ cắt ngầm — vì sẽ làm `% detected` nói dối). Cache LRU theo định nghĩa chuẩn tắc (tất
+định → cùng yêu cầu trả về cùng bảng điểm). Chạy nguội toàn thư viện ≈ 1–2s (~40 diễn tập tuần tự); tức thì
+khi đã cache.
+
+**Phản hồi `200`:** `{ definition, rows, aggregate, honesty }`. Mỗi `row` =
+`{scenario_id, name, tactic, technique, os_family, host, status, detected, proximity, matched_steps,
+total_steps, feed_summary, note}` (sắp theo scenario_id). `aggregate` = `{runnable, detected, missed,
+no_eligible_host, errors, pct_detected = round(detected/runnable,4), gaps_by_tactic,
+no_eligible_host_scenarios}`. **`no_eligible_host`** (kịch bản không có máy chủ topology nào khớp họ OS +
+vùng) là lỗ hổng topology — **loại khỏi mẫu số `runnable`/`% detected`**, không bao giờ tính là miss. Chỉ
+đọc/bổ sung; chạy hàng loạt `run_drill` (engine không bị đụng); tất định (seed/base-time diễn tập cố định,
+không `now`).
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

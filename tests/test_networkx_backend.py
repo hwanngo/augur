@@ -46,3 +46,44 @@ def test_reset_clears():
     b = _backend()
     b.reset()
     assert b.find_nodes("Process", lambda n: True) == []
+
+
+def test_edges_to_incoming_spawned_and_runs_on():
+    b = _backend()
+    # add a parent that SPAWNED p1
+    b.add_process(ProcessNode(id="p0", name="parent.exe", path="C:\\p.exe", command_line="y",
+                              parent_guid=None, parent_process_name=None, host="HR_User_PC", timestamp=T))
+    b.add_edge("p0", "p1", "SPAWNED", T)
+    # incoming SPAWNED to p1 -> parent reachable
+    incoming = b.edges_to("p1", "SPAWNED")
+    assert [e.src_id for e in incoming] == ["p0"]
+    assert incoming[0].dst_id == "p1" and incoming[0].edge_type == "SPAWNED"
+    # host reachable via incoming RUNS_ON (p1 -> h)
+    runs_on = b.edges_to("h", "RUNS_ON")
+    assert [e.src_id for e in runs_on] == ["p1"]
+    # unfiltered: all incoming edges of p1 (SPAWNED from p0, EXHIBITED self-loop)
+    all_in = b.edges_to("p1")
+    assert {e.edge_type for e in all_in} == {"SPAWNED", "EXHIBITED"}
+    # filter excludes non-matching types: p1 has no incoming LOADED edge
+    assert b.edges_to("p1", "LOADED") == []
+
+
+def test_edges_to_sorted_by_timestamp_then_src():
+    from datetime import timedelta
+    b = _backend()
+    b.add_process(ProcessNode(id="pA", name="a", path="a", command_line="a",
+                              parent_guid=None, parent_process_name=None, host="HR_User_PC", timestamp=T))
+    b.add_process(ProcessNode(id="pB", name="b", path="b", command_line="b",
+                              parent_guid=None, parent_process_name=None, host="HR_User_PC", timestamp=T))
+    b.add_edge("pB", "h", "RUNS_ON", T)                       # same ts as pA's RUNS_ON below
+    b.add_edge("pA", "h", "RUNS_ON", T)
+    b.add_edge("pA", "h", "RUNS_ON", T + timedelta(seconds=5))  # later ts -> sorts last
+    got = [(e.src_id, e.timestamp) for e in b.edges_to("h", "RUNS_ON")]
+    # same-ts group sorts by src_id (p1 < pA < pB); the +5s edge from pA is last
+    assert got == sorted(got, key=lambda x: (x[1].timestamp(), x[0]))
+    assert got[-1] == ("pA", T + timedelta(seconds=5))
+
+
+def test_edges_to_missing_node_returns_empty():
+    b = _backend()
+    assert b.edges_to("does-not-exist") == []

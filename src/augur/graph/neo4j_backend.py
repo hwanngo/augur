@@ -94,6 +94,18 @@ class Neo4jBackend(GraphBackend):
                               timestamp=datetime.fromisoformat(r["ts"]), attrs=attrs))
         return sorted(edges, key=lambda e: (e.timestamp.timestamp(), e.dst_id))
 
+    def edges_to(self, node_id: str, edge_type: str | None = None) -> list[Edge]:
+        rel = f":{edge_type}" if edge_type else ""
+        rows = self._run(
+            f"MATCH (a)-[r{rel}]->(b {{id:$id}}) RETURN type(r) AS t, a.id AS src, "
+            f"r.ts AS ts, properties(r) AS p", id=node_id)
+        edges = []
+        for r in rows:
+            attrs = {k: v for k, v in r["p"].items() if k != "ts"}
+            edges.append(Edge(src_id=r["src"], dst_id=node_id, edge_type=r["t"],
+                              timestamp=datetime.fromisoformat(r["ts"]), attrs=attrs))
+        return sorted(edges, key=lambda e: (e.timestamp.timestamp(), e.src_id))
+
     def host_of(self, node_id: str) -> HostNode | None:
         node = self.get_node(node_id)
         if isinstance(node, HostNode):

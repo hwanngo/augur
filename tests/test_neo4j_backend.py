@@ -26,4 +26,6 @@ def test_neo4j_roundtrip():
                               timestamp=datetime(2026,5,1,tzinfo=timezone.utc)))
     b.add_edge("p1", "h", "RUNS_ON", datetime(2026,5,1,tzinfo=timezone.utc))
     assert b.host_of("p1").hostname == "HR_User_PC"
+    incoming = b.edges_to("h", "RUNS_ON")
+    assert [e.src_id for e in incoming] == ["p1"]
     b.close()

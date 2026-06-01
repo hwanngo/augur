@@ -43,6 +43,16 @@ class NetworkXBackend(GraphBackend):
                                 timestamp=data["timestamp"], attrs=data["attrs"]))
         return sorted(out, key=lambda e: (e.timestamp.timestamp(), e.dst_id))
 
+    def edges_to(self, node_id: str, edge_type: str | None = None) -> list[Edge]:
+        out = []
+        if node_id not in self._g:
+            return out
+        for s, _d, data in self._g.in_edges(node_id, data=True):
+            if edge_type is None or data["edge_type"] == edge_type:
+                out.append(Edge(src_id=s, dst_id=node_id, edge_type=data["edge_type"],
+                                timestamp=data["timestamp"], attrs=data["attrs"]))
+        return sorted(out, key=lambda e: (e.timestamp.timestamp(), e.src_id))
+
     def host_of(self, node_id: str) -> HostNode | None:
         node = self.get_node(node_id)
         if isinstance(node, HostNode):

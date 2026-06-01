@@ -646,7 +646,18 @@
     "observed": "observed",
     "hypothetical": "hypothetical",
     "noCoverage": "(no library coverage)",
-    "export": "Export CSV"
+    "export": "Export CSV",
+    "viewToggleLabel": "View as graph or table",
+    "view": {
+      "graph": "Graph",
+      "table": "Table"
+    },
+    "legend": "Legend",
+    "legendRealized": "realized / observed",
+    "legendHypothetical": "hypothetical",
+    "legendTarget": "CRITICAL target",
+    "legendStop": "zone stop",
+    "graphAria": "Attack-path graph: {{targets}} targets, {{observed}} observed stops"
   },
   "intel": {
     "title": "Threat-Intel Overlay",

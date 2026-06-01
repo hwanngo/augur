@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Activity, CircleDashed, ShieldAlert, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
+import { CRIT_STYLE, toCrit } from '../lib/criticality';
 import ExportCsvButton from '../components/ExportCsvButton';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
+
+// Lazy-load CytoscapeComponent so it stays out of the static dep graph (mirrors Pivot.tsx).
+// Tests mock 'react-cytoscapejs'; the mock resolves synchronously so React.lazy settles at once.
+const CytoscapeComponent = lazy(() => import('react-cytoscapejs'));
+
+export type CyElement = { data: Record<string, unknown>; classes?: string };
 
 interface Stop {
   zone: string; scenario_id: string | null; scenario_name: string;
@@ -35,8 +43,105 @@ const EXPORT_COLUMNS: CsvColumn<ExportRow>[] = [
   { header: 'total_steps', value: (r) => String(r.stop.total_steps) },
 ];
 
+/** Map the fetched attack-paths response into Cytoscape elements: one lane per CRITICAL
+ *  target. Nodes are the ordered zone stops (last = crown-jewel target). Edges connect
+ *  consecutive stops and carry the DOWNSTREAM stop's status/tactic/severity (observed →
+ *  amber/realized; hypothetical → muted/dashed). Pure + exported for unit testing. */
+export function toElements(data: PathsResponse): CyElement[] {
+  const els: CyElement[] = [];
+  data.paths.forEach((p, li) => {
+    const lastIdx = p.stops.length - 1;
+    p.stops.forEach((s, si) => {
+      const isTarget = si === lastIdx;
+      els.push({
+        data: {
+          id: `L${li}|S${si}`,
+          lane: li,
+          stopIndex: si,
+          zone: s.zone,
+          label: s.zone,
+          node_type: isTarget ? 'target' : 'stop',
+          status: s.status,
+          is_target: isTarget,
+          criticality: isTarget ? p.target.criticality : null,
+          scenario_id: s.scenario_id,
+          scenario_name: s.scenario_name,
+          tactic: s.tactic,
+          severity: s.severity,
+          matched_steps: s.matched_steps,
+          total_steps: s.total_steps,
+          observed_proximity: s.observed_proximity,
+          host: s.host,
+        },
+      });
+    });
+    for (let i = 0; i < lastIdx; i++) {
+      const down = p.stops[i + 1];
+      els.push({
+        data: {
+          id: `L${li}|E${i}`,
+          source: `L${li}|S${i}`,
+          target: `L${li}|S${i + 1}`,
+          lane: li,
+          status: down.status,
+          tactic: down.tactic ?? '',
+          label: down.tactic ?? '',
+          severity: down.severity,
+        },
+      });
+    }
+  });
+  return els;
+}
+
+function critColor(c: string): string {
+  return CRIT_STYLE[toCrit(c)].bg;
+}
+
+const STYLESHEET = [
+  { selector: 'node', style: {
+      label: 'data(label)', 'font-size': 9, color: '#c9d1d9', 'text-valign': 'bottom',
+      'text-margin-y': 3, shape: 'round-rectangle', width: 30, height: 30,
+      'background-color': '#161b22', 'border-width': 1, 'border-color': '#8b949e',
+    } },
+  // observed stop = amber accent border (realized progression)
+  { selector: 'node[status = "observed"]', style: { 'border-width': 3, 'border-color': '#F59E0B' } },
+  // crown-jewel target = CRIT_STYLE fill, larger, octagon, bright accent border
+  { selector: 'node[?is_target]', style: {
+      shape: 'octagon', width: 40, height: 40, 'border-width': 3, 'border-color': '#ffb4ab',
+      'background-color': (ele: { data: (k: string) => string }) => critColor(ele.data('criticality')),
+    } },
+  { selector: 'edge', style: {
+      label: 'data(label)', 'font-size': 7, color: '#8b949e', width: 1, 'line-color': '#30363d',
+      'target-arrow-color': '#30363d', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
+      'line-style': 'dashed',
+    } },
+  // edge into an observed zone = amber, thick, solid (realized)
+  { selector: 'edge[status = "observed"]', style: {
+      'line-color': '#F59E0B', 'target-arrow-color': '#F59E0B', width: 3, 'line-style': 'solid' } },
+];
+
 export default function AttackPaths() {
   const { t } = useTranslation();
+  // Snapshot t into a ref so the fetch effect can reference it without t being a dep
+  // (the i18n function reference may change when the locale loads, but should never retrigger fetch).
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: 'graph' | 'table' = searchParams.get('view') === 'table' ? 'table' : 'graph';
+  const VIEW_OPTIONS = ['graph', 'table'] as const;
+  const setView = useCallback((v: 'graph' | 'table') => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v === 'graph') next.delete('view'); else next.set('view', v);
+      return next;
+    });
+  }, [setSearchParams]);
+
+  // Roving-tabindex refs: one per option in VIEW_OPTIONS order.
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([null, null]);
+
   const [data, setData] = useState<PathsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +150,17 @@ export default function AttackPaths() {
     apiGet<PathsResponse>('/api/attack_paths?min_proximity=0.30')
       .then((d) => { setData(d); setLoading(false); })
       .catch((err: unknown) => {
-        setError(err instanceof ApiError ? err.message : t('attackPaths.failedLoad'));
+        setError(err instanceof ApiError ? err.message : tRef.current('attackPaths.failedLoad'));
         setLoading(false);
       });
-  }, [t]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const elements = useMemo(() => (data ? toElements(data) : []), [data]);
+  const cyLayout = useMemo(
+    () => ({ name: 'breadthfirst', directed: true, animate: false, spacingFactor: 1.2 }),
+    []
+  );
 
   const onExport = () => {
     if (!data) return;
@@ -64,7 +176,49 @@ export default function AttackPaths() {
           <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>{t('attackPaths.title')}</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>{t('attackPaths.subtitle')}</p>
         </div>
-        {data && data.paths.length > 0 && <ExportCsvButton onExport={onExport} label={t('attackPaths.export')} />}
+        <div className="flex items-center gap-3 flex-wrap">
+          {data && data.paths.length > 0 && (
+            <div role="radiogroup" aria-label={t('attackPaths.viewToggleLabel')}
+                 className="inline-flex rounded-lg border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+              {VIEW_OPTIONS.map((v, idx) => {
+                const active = view === v;
+                return (
+                  <button
+                    key={v}
+                    ref={(el) => { radioRefs.current[idx] = el; }}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={t(`attackPaths.view.${v}`)}
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => setView(v)}
+                    onKeyDown={(e) => {
+                      const isNext = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+                      const isPrev = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+                      if (!isNext && !isPrev) return;
+                      e.preventDefault();
+                      const currentIdx = VIEW_OPTIONS.indexOf(view);
+                      const nextIdx = isNext
+                        ? (currentIdx + 1) % VIEW_OPTIONS.length
+                        : (currentIdx - 1 + VIEW_OPTIONS.length) % VIEW_OPTIONS.length;
+                      const nextView = VIEW_OPTIONS[nextIdx];
+                      setView(nextView);
+                      radioRefs.current[nextIdx]?.focus();
+                    }}
+                    className="py-1.5 px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                    style={{
+                      background: active ? 'var(--accent)' : 'var(--panel)',
+                      color: active ? '#0d1117' : 'var(--muted)',
+                    }}
+                  >
+                    {t(`attackPaths.view.${v}`)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {data && data.paths.length > 0 && <ExportCsvButton onExport={onExport} label={t('attackPaths.export')} />}
+        </div>
       </div>
 
       {loading && (
@@ -84,7 +238,77 @@ export default function AttackPaths() {
         <div className="text-center py-16"><p className="text-sm" style={{ color: 'var(--muted)' }}>{t('attackPaths.empty')}</p></div>
       )}
 
-      {data && !error && data.paths.map((p) => (
+      {data && !error && view === 'graph' && data.paths.length > 0 && (
+        <div className="space-y-4">
+          {/* Per-lane summary — real DOM so the graph identity is screen-reader reachable */}
+          <ul className="space-y-1">
+            {data.paths.map((p) => (
+              <li key={`${p.entry.zone}->${p.target.hostname}`}
+                  className="flex items-center gap-2 text-xs" style={{ color: 'var(--fg)' }}>
+                <ShieldAlert size={13} aria-hidden style={{ color: '#ffb4ab' }} />
+                <span className="font-mono">{p.target.hostname}</span>
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold uppercase"
+                      style={{ background: '#71221c', color: '#ffb4ab' }}>{p.target.criticality}</span>
+                <span style={{ color: 'var(--muted)' }}>
+                  · {t('attackPaths.realized', { pct: Math.round(p.realized_pct * 100) })}
+                  · {t('attackPaths.entry')}: {p.entry.zone}
+                  {p.max_severity ? ` · ${p.max_severity}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          {/* Cytoscape canvas — role=img + aria summary; the table toggle is the SR data path */}
+          <div className="rounded-xl border overflow-hidden"
+               style={{ borderColor: 'var(--border)', height: 560 }}
+               role="img"
+               aria-label={t('attackPaths.graphAria', {
+                 targets: data.paths.length,
+                 observed: data.paths.reduce((n, p) => n + p.observed_stop_count, 0),
+               })}>
+            <Suspense fallback={
+              <div className="w-full h-full flex items-center justify-center">
+                <span className="text-sm" style={{ color: 'var(--muted)' }}>{t('attackPaths.loading')}</span>
+              </div>
+            }>
+              <CytoscapeComponent
+                elements={elements as never}
+                stylesheet={STYLESHEET as never}
+                layout={cyLayout as never}
+                style={{ width: '100%', height: '100%' }}
+              />
+            </Suspense>
+          </div>
+
+          {/* Legend — real DOM */}
+          <div className="text-xs flex flex-wrap gap-4 items-center" style={{ color: 'var(--muted)' }}>
+            <span className="font-semibold">{t('attackPaths.legend')}:</span>
+            <span className="inline-flex items-center gap-1">
+              <span style={{ width: 14, height: 0, borderTop: '3px solid #F59E0B', display: 'inline-block' }} />
+              {t('attackPaths.legendRealized')}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span style={{ width: 14, height: 0, borderTop: '1px dashed #8b949e', display: 'inline-block' }} />
+              {t('attackPaths.legendHypothetical')}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: CRIT_STYLE.CRITICAL.bg,
+                             border: '1px solid #ffb4ab', display: 'inline-block' }} />
+              {t('attackPaths.legendTarget')}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: '#161b22',
+                             border: '1px solid #8b949e', display: 'inline-block' }} />
+              {t('attackPaths.legendStop')}
+            </span>
+          </div>
+
+          {/* Honesty panel — real DOM, shown in graph view */}
+          <p className="text-xs italic" style={{ color: 'var(--muted)' }}>{data.honesty_note}</p>
+        </div>
+      )}
+
+      {data && !error && view === 'table' && data.paths.map((p) => (
         <div key={`${p.entry.zone}->${p.target.hostname}`} className="rounded-xl border overflow-hidden"
              style={{ borderColor: 'var(--border)' }}>
           <div className="px-4 py-3 flex items-center justify-between flex-wrap gap-3" style={{ background: 'var(--panel)' }}>

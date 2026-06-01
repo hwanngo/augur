@@ -646,7 +646,18 @@
     "observed": "đã quan sát",
     "hypothetical": "giả định",
     "noCoverage": "(chưa có kỹ thuật trong thư viện)",
-    "export": "Xuất CSV"
+    "export": "Xuất CSV",
+    "viewToggleLabel": "Xem dạng đồ thị hoặc bảng",
+    "view": {
+      "graph": "Đồ thị",
+      "table": "Bảng"
+    },
+    "legend": "Chú giải",
+    "legendRealized": "đã đạt / đã quan sát",
+    "legendHypothetical": "giả định",
+    "legendTarget": "Mục tiêu CRITICAL",
+    "legendStop": "điểm dừng theo vùng",
+    "graphAria": "Đồ thị đường tấn công: {{targets}} mục tiêu, {{observed}} điểm đã quan sát"
   },
   "intel": {
     "title": "Lớp phủ tình báo mối đe dọa",

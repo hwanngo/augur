@@ -67,3 +67,20 @@ def test_api_health_still_200(spa_dist):
     r = client.get("/api/health")
     assert r.status_code == 200
     assert r.json() == {"status": "ok"}
+
+
+def test_path_traversal_does_not_escape_dist(spa_dist, tmp_path):
+    """A percent-encoded ../ path must NOT serve files outside frontend/dist.
+
+    The dist dir is tmp_path/dist; we drop a secret next to it (tmp_path/secret.txt).
+    Starlette URL-decodes %2e%2e into '..' in the path param, so an unguarded
+    `web / full_path` would resolve to tmp_path/secret.txt. The fallback must
+    instead refuse and return the SPA shell.
+    """
+    secret = tmp_path / "secret.txt"
+    secret.write_text("TOP-SECRET-DO-NOT-LEAK")
+    client = _client(spa_dist)
+    r = client.get("/%2e%2e/secret.txt")
+    assert "TOP-SECRET-DO-NOT-LEAK" not in r.text
+    # Should fall back to the SPA shell, not leak the file.
+    assert "Augur React SPA" in r.text

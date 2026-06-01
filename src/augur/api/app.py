@@ -565,9 +565,13 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             # handles client-side deep-links (/users, /scenarios) on hard refresh.
             @app.get("/{full_path:path}", include_in_schema=False)
             async def spa_fallback(request: Request, full_path: str):
-                # Serve real files that exist (favicon, etc.)
-                candidate = web / full_path
-                if candidate.is_file():
+                # Serve real files that exist (favicon, etc.) — but only if they
+                # resolve *inside* the dist root. Without this containment check a
+                # path like %2e%2e/secret (decoded to ../secret) would escape the
+                # web root and leak arbitrary files (DB, .env, source).
+                web_root = web.resolve()
+                candidate = (web / full_path).resolve()
+                if (candidate == web_root or web_root in candidate.parents) and candidate.is_file():
                     return FileResponse(str(candidate))
                 # Fall back to SPA shell
                 return FileResponse(str(spa_index))

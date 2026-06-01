@@ -614,6 +614,47 @@ Liệt kê tất cả các kịch bản đã nạp.
 > Đội Tím dùng chúng để lọc danh sách máy chủ `<select>` xuống các tài sản có họ HĐH khớp **và** có `zone` ∈
 > `applicable_zones`, nên người dùng chỉ được cung cấp những máy chủ thực sự sẽ kích hoạt.
 
+#### `GET /api/scenarios/{id}`
+
+Trả về toàn bộ siêu dữ liệu **và nội dung các bước** của một kịch bản đơn. Chỉ đọc và mang tính xác định —
+đọc thuần từ danh sách kịch bản trong closure; không chạy engine, graph, tính điểm, lưu trữ, `now()`, hay
+ngẫu nhiên.
+
+**Vai trò yêu cầu:** `viewer`.
+
+**Tham số đường dẫn:**
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `id` | `str` | ID kịch bản, ví dụ `"SCEN-WIN-001"` |
+
+**Phản hồi `200`:**
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `scenario_id` | `str` | ví dụ: `"SCEN-WIN-001"` |
+| `name` | `str` | Tên kịch bản |
+| `severity` | `str` | Giá trị severity (`CRITICAL` / `HIGH` / `MEDIUM` / `LOW`) |
+| `os_family` | `str` | Họ HĐH mục tiêu — `windows` / `linux` / `macos` |
+| `applicable_zones` | `list[str]` | Các vùng có thể kích hoạt (từ `spatial_constraints.applicable_zones`) |
+| `mitre` | `list` | Mảng các đối tượng `{tactic, technique}` (từ `scenario_metadata.mitre_mappings`) |
+| `step_count` | `int` | Tổng số bước phát hiện (số nguyên) |
+| `steps` | `list` | Mảng nội dung bước đầy đủ (xem dạng bên dưới) — **khác với trường `steps` là số nguyên của endpoint danh sách** |
+
+Mỗi mục trong `steps`:
+
+| Trường | Kiểu | Mô tả |
+|---|---|---|
+| `step_id` | `int` | Chỉ số bước bắt đầu từ 1; liên tiếp `1..step_count` |
+| `name` | `str` | Tên bước |
+| `temporal_link` | `object \| null` | `null` với bước 1; `{ previous_step, min_time_delta_seconds, max_time_delta_seconds, link_scope }` với các bước sau |
+| `matching_criteria` | `object` | Dict tiêu chí khớp thô của bước này (engine dùng để đánh giá ứng viên) |
+
+**Lỗi:**
+
+- `401` — chưa xác thực.
+- `404` — `id` không khớp với bất kỳ kịch bản nào đã nạp.
+
 #### `GET /api/topology`
 
 Trả về thông tin zone và asset từ tầng topology.

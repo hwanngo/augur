@@ -626,6 +626,46 @@ Lists all loaded scenarios.
 > page uses them to filter the host `<select>` to assets whose OS family matches **and** whose `zone` ∈
 > `applicable_zones`, so users are only offered hosts that will actually fire.
 
+#### `GET /api/scenarios/{id}`
+
+Returns the full metadata **and step bodies** for a single scenario.  Read-only and deterministic — pure
+read of the closure-loaded scenario list; no engine, graph, scoring, persistence, `now()`, or randomness.
+
+**Role required:** `viewer`.
+
+**Path parameter:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | `str` | Scenario ID, e.g. `"SCEN-WIN-001"` |
+
+**Response `200`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `scenario_id` | `str` | e.g. `"SCEN-WIN-001"` |
+| `name` | `str` | Scenario name |
+| `severity` | `str` | Severity value (`CRITICAL` / `HIGH` / `MEDIUM` / `LOW`) |
+| `os_family` | `str` | Target OS family — `windows` / `linux` / `macos` |
+| `applicable_zones` | `list[str]` | Zones the scenario can fire in (from `spatial_constraints.applicable_zones`) |
+| `mitre` | `list` | Array of `{tactic, technique}` objects (from `scenario_metadata.mitre_mappings`) |
+| `step_count` | `int` | Total number of detection steps (integer count) |
+| `steps` | `list` | Full step-body array (see shape below) — **distinct from the list endpoint's `steps` int** |
+
+Each `steps` entry:
+
+| Field | Type | Description |
+|---|---|---|
+| `step_id` | `int` | 1-based step index; contiguous `1..step_count` |
+| `name` | `str` | Step name |
+| `temporal_link` | `object \| null` | `null` for step 1; `{ previous_step, min_time_delta_seconds, max_time_delta_seconds, link_scope }` for later steps |
+| `matching_criteria` | `object` | Raw matching-criteria dict for this step (engine uses these for candidate evaluation) |
+
+**Errors:**
+
+- `401` — unauthenticated.
+- `404` — `id` does not match any loaded scenario.
+
 #### `GET /api/topology`
 
 Returns zone and asset information from the topology layer.

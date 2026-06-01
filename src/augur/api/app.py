@@ -19,6 +19,7 @@ from augur.api.handover import build_handover
 from augur.api.triage_handover import build_triage_handover
 from augur.api.attack_path import build_attack_paths, HONESTY_NOTE as _ATTACK_PATH_NOTE
 from augur.api.campaign import build_campaign_scorecard
+from augur.api.timeline import build_case_timeline
 from augur.enums import Zone
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
@@ -130,6 +131,15 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             frm=datetime.fromisoformat(frm_iso), to=datetime.fromisoformat(to_iso),
         )
         return tuple(dets)
+
+    @lru_cache(maxsize=32)
+    def _timeline_cached(scenario_id: str, host: str | None, frm_iso: str | None, to_iso: str | None):
+        det = next((d for d in all_detections if d["scenario_id"] == scenario_id), None)
+        if det is None:
+            return None
+        frm = datetime.fromisoformat(frm_iso) if frm_iso else None
+        to = datetime.fromisoformat(to_iso) if to_iso else None
+        return build_case_timeline(det, log_paths, topology, host=host, frm=frm, to=to)
 
     @lru_cache(maxsize=32)
     def _campaign_cached(ids: tuple | None, tactic: str | None, os_family: str | None, min_proximity: float):
@@ -280,6 +290,25 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             return _campaign_cached(ids, tactic, os_family, round(min_proximity, 4))
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/api/timeline")
+    def timeline(scenario_id: str,
+                 host: str | None = Query(None),
+                 from_: str | None = Query(None, alias="from"),
+                 to: str | None = Query(None, alias="to"),
+                 _=Depends(require_role("viewer"))):
+        if not any(s.scenario_id == scenario_id for s in scenarios):
+            raise HTTPException(status_code=404, detail=f"unknown scenario_id: {scenario_id!r}")
+        frm, t = _parse_bounds(from_, to)
+        frm_iso = frm.isoformat() if from_ is not None else None
+        to_iso = t.isoformat() if to is not None else None
+        try:
+            result = _timeline_cached(scenario_id, host, frm_iso, to_iso)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"no detection for scenario_id: {scenario_id!r}")
+        return result
 
     @app.get("/api/scenarios")
     def list_scenarios(_=Depends(require_role("viewer"))):

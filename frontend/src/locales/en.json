@@ -22,7 +22,14 @@
     "openMenu": "Open navigation menu",
     "closeMenu": "Close navigation menu",
     "appName": "Augur",
-    "pivot": "Pivot Graph"
+    "pivot": "Pivot Graph",
+    "section": {
+      "operations": "Operations",
+      "investigate": "Investigate",
+      "posture": "Coverage & Posture",
+      "validate": "Validate",
+      "admin": "Admin & Account"
+    }
   },
   "login": {
     "title": "Threat Hunting Console",

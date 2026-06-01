@@ -3,7 +3,7 @@ import { ConfirmHost } from '../components/useConfirm';
 import Toaster from '../components/Toaster';
 import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
 import { useAlertSummary } from '../lib/useAlertSummary';
 
@@ -42,30 +42,79 @@ export default function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
-  const navItems = [
-    { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, minRole: 'viewer' as const },
-    { to: '/scenarios', label: t('nav.scenarios'), icon: BookOpen, minRole: 'viewer' as const },
-    { to: '/topology', label: t('nav.topology'), icon: Network, minRole: 'viewer' as const },
-    { to: '/host-risk', label: t('nav.hostRisk'), icon: ShieldAlert, minRole: 'viewer' as const },
-    { to: '/coverage-gaps', label: t('nav.coverageGaps'), icon: Grid3x3, minRole: 'viewer' as const },
-    { to: '/attack-paths', label: t('nav.attackPaths'), icon: RouteIcon, minRole: 'viewer' as const },
-    { to: '/intel', label: t('nav.intel'), icon: ScanSearch, minRole: 'viewer' as const },
-    { to: '/campaign', label: t('nav.campaign'), icon: ClipboardCheck, minRole: 'viewer' as const },
-    { to: '/handover', label: t('nav.handover'), icon: History, minRole: 'viewer' as const },
-    { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
-    { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
-    { to: '/drill', label: t('nav.drill'), icon: Crosshair, minRole: 'analyst' as const },
-    { to: '/hunts', label: t('nav.hunts'), icon: Telescope, minRole: 'viewer' as const },
-    { to: '/pivot', label: t('nav.pivot'), icon: GitFork, minRole: 'viewer' as const },
-    { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },
-    { to: '/alerts', label: t('nav.alerts'), icon: Bell, minRole: 'analyst' as const, badge: openCount },
-    { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },
-    { to: '/audit', label: t('nav.audit'), icon: ScrollText, minRole: 'admin' as const },
+  type NavItem = {
+    to: string;
+    label: string;
+    icon: React.ElementType;
+    minRole: 'viewer' | 'analyst' | 'admin';
+    badge?: number;
+  };
+
+  type NavSection = {
+    key: string;
+    labelKey: string;
+    items: NavItem[];
+    adminSection?: boolean;
+  };
+
+  const NAV_SECTIONS: NavSection[] = [
+    {
+      key: 'operations',
+      labelKey: 'nav.section.operations',
+      items: [
+        { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, minRole: 'viewer' as const },
+        { to: '/alerts', label: t('nav.alerts'), icon: Bell, minRole: 'analyst' as const, badge: openCount },
+        { to: '/host-risk', label: t('nav.hostRisk'), icon: ShieldAlert, minRole: 'viewer' as const },
+        { to: '/handover', label: t('nav.handover'), icon: History, minRole: 'viewer' as const },
+      ],
+    },
+    {
+      key: 'investigate',
+      labelKey: 'nav.section.investigate',
+      items: [
+        { to: '/hunts', label: t('nav.hunts'), icon: Telescope, minRole: 'viewer' as const },
+        { to: '/pivot', label: t('nav.pivot'), icon: GitFork, minRole: 'viewer' as const },
+        { to: '/intel', label: t('nav.intel'), icon: ScanSearch, minRole: 'viewer' as const },
+      ],
+    },
+    {
+      key: 'posture',
+      labelKey: 'nav.section.posture',
+      items: [
+        { to: '/attack-paths', label: t('nav.attackPaths'), icon: RouteIcon, minRole: 'viewer' as const },
+        { to: '/coverage-gaps', label: t('nav.coverageGaps'), icon: Grid3x3, minRole: 'viewer' as const },
+        { to: '/topology', label: t('nav.topology'), icon: Network, minRole: 'viewer' as const },
+        { to: '/scenarios', label: t('nav.scenarios'), icon: BookOpen, minRole: 'viewer' as const },
+      ],
+    },
+    {
+      key: 'validate',
+      labelKey: 'nav.section.validate',
+      items: [
+        { to: '/campaign', label: t('nav.campaign'), icon: ClipboardCheck, minRole: 'viewer' as const },
+        { to: '/drill', label: t('nav.drill'), icon: Crosshair, minRole: 'analyst' as const },
+        { to: '/candidates', label: t('nav.candidates'), icon: Sparkles, minRole: 'analyst' as const },
+      ],
+    },
+    {
+      key: 'admin',
+      labelKey: 'nav.section.admin',
+      adminSection: true,
+      items: [
+        { to: '/account', label: t('nav.account'), icon: KeyRound, minRole: 'viewer' as const },
+        { to: '/sessions', label: t('nav.sessions'), icon: MonitorSmartphone, minRole: 'viewer' as const },
+        { to: '/users', label: t('nav.users'), icon: Users, minRole: 'admin' as const },
+        { to: '/audit', label: t('nav.audit'), icon: ScrollText, minRole: 'admin' as const },
+      ],
+    },
   ];
 
-  const visibleNav = navItems.filter(
-    (item) => role != null && ROLE_RANK[role] >= ROLE_RANK[item.minRole]
-  );
+  const visibleSections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    visibleItems: section.items.filter(
+      (item) => role != null && ROLE_RANK[role] >= ROLE_RANK[item.minRole]
+    ),
+  })).filter((section) => section.visibleItems.length > 0);
 
   // Normalize language code (e.g. 'en-US' → 'en')
   const currentLang = i18n.language?.split('-')[0] ?? 'en';
@@ -110,29 +159,58 @@ export default function AppShell() {
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 min-h-0 overflow-y-auto py-3 space-y-0.5 px-2" aria-label="Sidebar">
-          {visibleNav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onClick={() => setDrawerOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ` +
-                (isActive
-                  ? 'bg-[#21262d] text-[var(--accent)]'
-                  : 'text-[var(--muted)] hover:bg-[#21262d] hover:text-[var(--fg)]')
-              }
-            >
-              <item.icon size={16} aria-hidden />
-              {item.label}
-              {('badge' in item && (item as { badge?: number }).badge) ? (
-                <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums"
-                      style={{ background: 'var(--accent)', color: '#0d1117' }}>
-                  {(item as { badge?: number }).badge}
-                </span>
-              ) : null}
-            </NavLink>
-          ))}
+        <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-2" aria-label="Sidebar">
+          {visibleSections.map((section, i) => {
+            const sectionLabel = t(section.labelKey);
+            const headerId = `nav-section-${section.key}`;
+            // Inter-section rhythm: first flush to the top, workflow groups get a
+            // 16px gap, the admin block is separated further with a divider.
+            const spacing = section.adminSection
+              ? 'mt-5 pt-4 border-t'
+              : i === 0 ? '' : 'mt-4';
+            return (
+              <div
+                key={section.key}
+                role="group"
+                aria-labelledby={headerId}
+                className={spacing}
+                style={section.adminSection ? { borderColor: 'var(--border)' } : undefined}
+              >
+                <div
+                  id={headerId}
+                  className="px-3 pb-1.5 text-xs uppercase tracking-wider font-medium select-none"
+                  style={{ color: 'var(--muted)' }}
+                  aria-hidden="false"
+                >
+                  {sectionLabel}
+                </div>
+                <div className="space-y-0.5">
+                  {section.visibleItems.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setDrawerOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ` +
+                        (isActive
+                          ? 'bg-[#21262d] text-[var(--accent)]'
+                          : 'text-[var(--muted)] hover:bg-[#21262d] hover:text-[var(--fg)]')
+                      }
+                    >
+                      <item.icon size={16} aria-hidden />
+                      {item.label}
+                      {item.badge ? (
+                        <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums"
+                              style={{ background: 'var(--accent)', color: '#0d1117' }}>
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </nav>
 
         {/* User / logout */}

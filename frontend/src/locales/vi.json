@@ -22,7 +22,14 @@
     "openMenu": "Mở menu điều hướng",
     "closeMenu": "Đóng menu điều hướng",
     "appName": "Augur",
-    "pivot": "Đồ thị Xoay trục"
+    "pivot": "Đồ thị Xoay trục",
+    "section": {
+      "operations": "Vận hành",
+      "investigate": "Điều tra",
+      "posture": "Phạm vi & Tư thế",
+      "validate": "Kiểm định",
+      "admin": "Quản trị & Tài khoản"
+    }
   },
   "login": {
     "title": "Bảng điều khiển săn lùng mối đe dọa",

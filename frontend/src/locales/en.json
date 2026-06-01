@@ -563,7 +563,6 @@
     "empty": "No CRITICAL targets or paths to show.",
     "realized": "{{pct}}% realized",
     "entry": "Entry",
-    "target": "Target",
     "observed": "observed",
     "hypothetical": "hypothetical",
     "noCoverage": "(no library coverage)",

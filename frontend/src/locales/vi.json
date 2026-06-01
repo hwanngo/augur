@@ -563,7 +563,6 @@
     "empty": "Không có mục tiêu CRITICAL hoặc đường nào để hiển thị.",
     "realized": "đạt {{pct}}%",
     "entry": "Điểm vào",
-    "target": "Mục tiêu",
     "observed": "đã quan sát",
     "hypothetical": "giả định",
     "noCoverage": "(chưa có kỹ thuật trong thư viện)",

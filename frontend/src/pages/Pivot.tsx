@@ -10,6 +10,7 @@ import { apiGet, ApiError } from '../lib/api';
 const CytoscapeComponent = lazy(() => import('react-cytoscapejs'));
 import { CRIT_STYLE, toCrit } from '../lib/criticality';
 import ExportCsvButton from '../components/ExportCsvButton';
+import Dropdown from '../components/Dropdown';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 interface PivotNode {
@@ -181,20 +182,21 @@ export default function Pivot() {
         <div className="flex items-center gap-3 flex-wrap">
           <label className="text-xs flex items-center gap-1" style={{ color: 'var(--muted)' }}>
             {t('pivot.hops')}
-            <select aria-label={t('pivot.hops')} value={hops} onChange={(e) => setHops(Number(e.target.value))}
-                    className="bg-transparent border rounded px-1 py-0.5 text-xs"
-                    style={{ borderColor: 'var(--border)', color: 'var(--fg)' }}>
-              {HOPS.map((h) => <option key={h} value={h}>{h}</option>)}
-            </select>
+            <Dropdown
+              aria-label={t('pivot.hops')}
+              value={String(hops)}
+              onChange={(v) => setHops(Number(v))}
+              options={HOPS.map((h) => ({ value: String(h), label: String(h) }))}
+            />
           </label>
           <label className="text-xs flex items-center gap-1" style={{ color: 'var(--muted)' }}>
             {t('pivot.layout')}
-            <select aria-label={t('pivot.layout')} value={layout}
-                    onChange={(e) => setLayout(e.target.value as (typeof LAYOUTS)[number])}
-                    className="bg-transparent border rounded px-1 py-0.5 text-xs"
-                    style={{ borderColor: 'var(--border)', color: 'var(--fg)' }}>
-              {LAYOUTS.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
+            <Dropdown
+              aria-label={t('pivot.layout')}
+              value={layout}
+              onChange={(v) => setLayout(v as (typeof LAYOUTS)[number])}
+              options={LAYOUTS.map((l) => ({ value: l, label: l }))}
+            />
           </label>
           {data && data.nodes.length > 0 && <ExportCsvButton onExport={onExport} label={t('pivot.export')} />}
         </div>

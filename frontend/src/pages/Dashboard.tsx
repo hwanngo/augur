@@ -9,6 +9,7 @@ import Pagination from '../components/Pagination';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import ExportCsvButton from '../components/ExportCsvButton';
 import SavedFilters from '../components/SavedFilters';
+import Dropdown from '../components/Dropdown';
 import DetectionCard, { type Detection, type Momentum } from '../components/DetectionCard';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../lib/csv';
@@ -172,30 +173,24 @@ export default function Dashboard() {
         <TimeRangePicker value={range} onChange={setRange} label={t('common.timeRange.label')} />
         {!loading && !fetchError && (
           <>
-          <select
+          <Dropdown
             value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
+            onChange={setSeverity}
             aria-label={t('dashboard.filters.severity')}
-            className="px-2.5 py-1.5 text-xs rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
-            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-          >
-            <option value="">{t('dashboard.filters.allSeverities')}</option>
-            {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <select
+            options={[
+              { value: '', label: t('dashboard.filters.allSeverities') },
+              ...(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => ({ value: s, label: s })),
+            ]}
+          />
+          <Dropdown
             value={zone}
-            onChange={(e) => setZone(e.target.value)}
+            onChange={setZone}
             aria-label={t('dashboard.filters.zone')}
-            className="px-2.5 py-1.5 text-xs rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
-            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-          >
-            <option value="">{t('dashboard.filters.allZones')}</option>
-            {zoneOptions.map((z) => (
-              <option key={z} value={z}>{z}</option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('dashboard.filters.allZones') },
+              ...zoneOptions.map((z) => ({ value: z, label: z })),
+            ]}
+          />
           </>
         )}
         {!loading && !fetchError && (

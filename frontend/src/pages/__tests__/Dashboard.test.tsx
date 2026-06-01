@@ -187,7 +187,8 @@ describe('Dashboard', () => {
     });
 
     const sev = screen.getByRole('combobox', { name: /severity/i });
-    fireEvent.change(sev, { target: { value: 'CRITICAL' } });
+    fireEvent.click(sev);
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
 
     await waitFor(() => {
       expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
@@ -204,15 +205,65 @@ describe('Dashboard', () => {
     });
 
     const zone = screen.getByRole('combobox', { name: /zone/i });
-    // option union should include 'corp' and 'dmz'
+    // Open the dropdown to verify options
+    fireEvent.click(zone);
     expect(screen.getByRole('option', { name: 'corp' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'dmz' })).toBeInTheDocument();
-
-    fireEvent.change(zone, { target: { value: 'corp' } });
+    fireEvent.click(screen.getByRole('option', { name: 'corp' }));
 
     await waitFor(() => {
       expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
       expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
+    });
+  });
+
+  it('severity filter can be cleared back to All (Fix 1: empty option restores unfiltered list)', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    // Need momentum endpoint too
+    server.use(http.get('/api/momentum', () => HttpResponse.json({ series: [] })));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+    });
+
+    // Select CRITICAL
+    const sev = screen.getByRole('combobox', { name: /severity/i });
+    fireEvent.click(sev);
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
+    await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
+    expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+
+    // Clear by picking "All severities"
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: /all severities/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+    });
+  });
+
+  it('zone filter can be cleared back to All (Fix 1: empty option restores unfiltered list)', async () => {
+    server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
+    server.use(http.get('/api/momentum', () => HttpResponse.json({ series: [] })));
+    setup();
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
+    });
+
+    // Select corp
+    const zone = screen.getByRole('combobox', { name: /zone/i });
+    fireEvent.click(zone);
+    fireEvent.click(screen.getByRole('option', { name: 'corp' }));
+    await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
+
+    // Clear by picking "All zones"
+    fireEvent.click(screen.getByRole('combobox', { name: /zone/i }));
+    fireEvent.click(screen.getByRole('option', { name: /all zones/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
+      expect(screen.getByText('Phishing Campaign')).toBeInTheDocument();
     });
   });
 
@@ -233,7 +284,8 @@ describe('Dashboard', () => {
     expect(calls[0]).toEqual({ from: null, to: null });
 
     const range = screen.getByRole('combobox', { name: /time range/i });
-    fireEvent.change(range, { target: { value: '24h' } });
+    fireEvent.click(range);
+    fireEvent.click(screen.getByRole('option', { name: /last 24 hours/i }));
 
     await waitFor(() => {
       const last = calls[calls.length - 1];
@@ -271,7 +323,8 @@ describe('Dashboard', () => {
     fireEvent.change(slider, { target: { value: '0.99' } });
     // severity filter to an empty combination guarantees zero rows
     const sev = screen.getByRole('combobox', { name: /severity/i });
-    fireEvent.change(sev, { target: { value: 'LOW' } });
+    fireEvent.click(sev);
+    fireEvent.click(screen.getByRole('option', { name: 'LOW' }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /export csv/i })).toBeDisabled();
     });
@@ -285,7 +338,8 @@ describe('Dashboard', () => {
       expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
     });
     // restrict to CRITICAL so only S001 is in `filtered`
-    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'CRITICAL' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
     await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
@@ -358,8 +412,10 @@ describe('Dashboard', () => {
     await waitFor(() => expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument());
 
     // Set a distinctive filter combination
-    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'CRITICAL' } });
-    fireEvent.change(screen.getByRole('combobox', { name: /zone/i }), { target: { value: 'corp' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
+    fireEvent.click(screen.getByRole('combobox', { name: /zone/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'corp' }));
     fireEvent.change(screen.getByRole('slider'), { target: { value: '0.5' } });
     await waitFor(() => expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument());
 
@@ -367,26 +423,32 @@ describe('Dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
     fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'crit-corp' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    // Open saved-filters dropdown to verify 'crit-corp' is in the list
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'crit-corp' })).toBeInTheDocument());
+    // Close saved-filters by pressing Escape
+    fireEvent.keyDown(screen.getByRole('combobox', { name: /saved filters/i }), { key: 'Escape' });
 
-    // Mutate the filters away from the saved snapshot
-    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: '' } });
-    fireEvent.change(screen.getByRole('combobox', { name: /zone/i }), { target: { value: 'dmz' } });
+    // Mutate the filters away from the saved snapshot (set to MEDIUM+dmz so Phishing shows)
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'MEDIUM' }));
+    fireEvent.click(screen.getByRole('combobox', { name: /zone/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'dmz' }));
     fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } });
     await waitFor(() => expect(screen.getByText('Phishing Campaign')).toBeInTheDocument());
 
     // Recall the saved filter
-    const recall = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
-    const id = Array.from(recall.options).find((o) => o.text === 'crit-corp')!.value;
-    fireEvent.change(recall, { target: { value: id } });
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'crit-corp' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('option', { name: 'crit-corp' }));
 
     // Snapshot restored: severity CRITICAL + zone corp + proximity 0.5 → only S001
     await waitFor(() => {
       expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument();
       expect(screen.queryByText('Phishing Campaign')).not.toBeInTheDocument();
     });
-    expect((screen.getByRole('combobox', { name: /severity/i }) as HTMLSelectElement).value).toBe('CRITICAL');
-    expect((screen.getByRole('combobox', { name: /zone/i }) as HTMLSelectElement).value).toBe('corp');
+    expect(screen.getByRole('combobox', { name: /severity/i })).toHaveTextContent('CRITICAL');
+    expect(screen.getByRole('combobox', { name: /zone/i })).toHaveTextContent('corp');
     expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('0.5');
   });
 

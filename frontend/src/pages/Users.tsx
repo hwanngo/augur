@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
 import SharedDialog from '../components/Dialog';
 import { useConfirm } from '../components/useConfirm';
+import Dropdown from '../components/Dropdown';
 
 /* ────────────────────────────────── Types ─────────────────────────────── */
 export interface User {
@@ -72,17 +73,18 @@ function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
 }
 
 function RoleSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation();
   return (
-    <select
+    <Dropdown
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-full px-3 py-2 text-sm rounded-lg border appearance-none"
-      style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-    >
-      <option value="viewer">viewer</option>
-      <option value="analyst">analyst</option>
-      <option value="admin">admin</option>
-    </select>
+      onChange={onChange}
+      aria-label={t('users.fields.role')}
+      options={[
+        { value: 'viewer', label: 'viewer' },
+        { value: 'analyst', label: 'analyst' },
+        { value: 'admin', label: 'admin' },
+      ]}
+    />
   );
 }
 

@@ -8,6 +8,7 @@ import {
   type SavedFilter,
 } from '../lib/savedFilters';
 import { useConfirm } from './useConfirm';
+import Dropdown from './Dropdown';
 
 interface Props<F> {
   scope: 'alerts' | 'dashboard';
@@ -87,20 +88,13 @@ export default function SavedFilters<F>({ scope, user, current, onApply, show }:
 
   return (
     <div className="flex items-center gap-2">
-      <select
+      <Dropdown
         value={selected}
-        onChange={(e) => handleRecall(e.target.value)}
+        onChange={handleRecall}
         aria-label={t('savedFilters.recall')}
-        className={ctl + ' appearance-none'}
-        style={ctlStyle}
-      >
-        <option value="">{t('savedFilters.none')}</option>
-        {list.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
+        placeholder={t('savedFilters.none')}
+        options={list.map((f) => ({ value: f.id, label: f.name }))}
+      />
 
       {saving ? (
         <div className="flex items-center gap-1">

@@ -3,6 +3,7 @@ import { AlertTriangle, ClipboardCheck, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 import ExportCsvButton from '../components/ExportCsvButton';
+import Dropdown from '../components/Dropdown';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
@@ -135,18 +136,17 @@ export default function Campaign() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('campaign.osFamily')}
-          <select
+          <Dropdown
             aria-label={t('campaign.osFamily')}
             value={osFamily}
-            onChange={(e) => setOsFamily(e.target.value as OsOption)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border"
-            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-          >
-            <option value="">{t('campaign.osAny')}</option>
-            <option value="windows">windows</option>
-            <option value="linux">linux</option>
-            <option value="macos">macos</option>
-          </select>
+            onChange={(v) => setOsFamily(v as OsOption)}
+            options={[
+              { value: '', label: t('campaign.osAny') },
+              { value: 'windows', label: 'windows' },
+              { value: 'linux', label: 'linux' },
+              { value: 'macos', label: 'macos' },
+            ]}
+          />
         </label>
 
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>

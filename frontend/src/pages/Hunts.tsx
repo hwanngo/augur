@@ -4,6 +4,7 @@ import { Telescope, AlertTriangle, Eye, Trash2, FileText, Info } from 'lucide-re
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
 import { useConfirm } from '../components/useConfirm';
+import Dropdown from '../components/Dropdown';
 import TimeRangePicker, { type TimeRange } from '../components/TimeRangePicker';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 
@@ -258,11 +259,15 @@ export default function Hunts() {
       )}
 
       <div className="flex items-center gap-2 flex-wrap">
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as '' | HuntStatus)}
-          aria-label={t('hunts.list.filterStatus')} className={ctl} style={ctlStyle}>
-          <option value="">{t('hunts.list.allStatuses')}</option>
-          {HUNT_STATUSES.map((s) => <option key={s} value={s}>{t(`hunts.status.${s}`)}</option>)}
-        </select>
+        <Dropdown
+          value={statusFilter}
+          onChange={(v) => setStatusFilter(v as '' | HuntStatus)}
+          aria-label={t('hunts.list.filterStatus')}
+          options={[
+            { value: '', label: t('hunts.list.allStatuses') },
+            ...HUNT_STATUSES.map((s) => ({ value: s, label: t(`hunts.status.${s}`) })),
+          ]}
+        />
         <button type="button" onClick={() => setMine((v) => !v)} aria-pressed={mine}
           className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors"
           style={{ background: mine ? 'var(--accent)' : 'transparent', color: mine ? '#0d1117' : 'var(--muted)', borderColor: 'var(--border)' }}>
@@ -366,19 +371,27 @@ function NewHuntForm(props: {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('hunts.new.zone')}
-          <select value={zone} onChange={(e) => setZone(e.target.value)}
-            aria-label={t('hunts.new.zone')} className={ctl} style={ctlStyle}>
-            <option value="">{t('hunts.new.anyZone')}</option>
-            {(topology?.zones ?? []).map((z) => <option key={z} value={z}>{z}</option>)}
-          </select>
+          <Dropdown
+            value={zone}
+            onChange={setZone}
+            aria-label={t('hunts.new.zone')}
+            options={[
+              { value: '', label: t('hunts.new.anyZone') },
+              ...(topology?.zones ?? []).map((z) => ({ value: z, label: z })),
+            ]}
+          />
         </label>
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('hunts.new.host')}
-          <select value={host} onChange={(e) => setHost(e.target.value)}
-            aria-label={t('hunts.new.host')} className={ctl} style={ctlStyle}>
-            <option value="">{t('hunts.new.anyHost')}</option>
-            {(topology?.assets ?? []).map((a) => <option key={a.hostname} value={a.hostname}>{a.hostname}</option>)}
-          </select>
+          <Dropdown
+            value={host}
+            onChange={setHost}
+            aria-label={t('hunts.new.host')}
+            options={[
+              { value: '', label: t('hunts.new.anyHost') },
+              ...(topology?.assets ?? []).map((a) => ({ value: a.hostname, label: a.hostname })),
+            ]}
+          />
         </label>
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('hunts.new.tactic')}
@@ -540,10 +553,12 @@ function HuntDetailPanel({ detail, canEdit, currentUser, busy, onClose, onSave, 
           <div className="flex items-end gap-2 flex-wrap">
             <label className="flex flex-col gap-1">
               <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('hunts.detail.status')}</span>
-              <select value={status} onChange={(e) => setStatus(e.target.value as HuntStatus)}
-                aria-label={t('hunts.detail.status')} className={ctl} style={ctlStyle}>
-                {HUNT_STATUSES.map((s) => <option key={s} value={s}>{t(`hunts.status.${s}`)}</option>)}
-              </select>
+              <Dropdown
+                value={status}
+                onChange={(v) => setStatus(v as HuntStatus)}
+                aria-label={t('hunts.detail.status')}
+                options={HUNT_STATUSES.map((s) => ({ value: s, label: t(`hunts.status.${s}`) }))}
+              />
             </label>
             <button type="button" className="btn-secondary text-xs" disabled={busy}
               onClick={() => onSave(status, verdictNote, notes)}>

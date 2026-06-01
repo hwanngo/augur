@@ -37,26 +37,32 @@ function setup(entry = '/drill') {
 }
 
 async function selectScenario() {
-  const scenSelect = await screen.findByLabelText(/scenario/i);
-  fireEvent.change(scenSelect, { target: { value: 'SCEN-WIN-001' } });
+  const scenTrigger = await screen.findByRole('combobox', { name: /scenario/i });
+  fireEvent.click(scenTrigger);
+  fireEvent.click(await screen.findByRole('option', { name: /SCEN-WIN-001/i }));
 }
 
 describe('Drill page', () => {
   it('filters host options to matching os_family AND zone ∈ applicable_zones', async () => {
     setup();
     await selectScenario();
-    const hostSelect = await screen.findByLabelText(/target host/i);
-    await waitFor(() => expect(hostSelect).toHaveTextContent('HR_User_PC'));
+    const hostTrigger = await screen.findByRole('combobox', { name: /target host/i });
+    // Open the host dropdown to check its options
+    fireEvent.click(hostTrigger);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'HR_User_PC' })).toBeInTheDocument());
     // Reverse_Proxy_01 is linux + DMZ → excluded
-    expect(hostSelect).not.toHaveTextContent('Reverse_Proxy_01');
+    expect(screen.queryByRole('option', { name: 'Reverse_Proxy_01' })).not.toBeInTheDocument();
+    // Close dropdown
+    fireEvent.keyDown(hostTrigger, { key: 'Escape' });
   });
 
   it('runs a drill and shows the detection banner + feed summary', async () => {
     setup();
     await selectScenario();
-    const hostSelect = await screen.findByLabelText(/target host/i);
-    await waitFor(() => expect(hostSelect).toHaveTextContent('HR_User_PC'));
-    fireEvent.change(hostSelect, { target: { value: 'HR_User_PC' } });
+    const hostTrigger = await screen.findByRole('combobox', { name: /target host/i });
+    fireEvent.click(hostTrigger);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'HR_User_PC' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('option', { name: 'HR_User_PC' }));
     fireEvent.click(screen.getByRole('button', { name: /run drill/i }));
     expect(await screen.findByText(/detected at 100%/i)).toBeInTheDocument();
     expect(screen.getByText('LSASS dump')).toBeInTheDocument();
@@ -65,8 +71,8 @@ describe('Drill page', () => {
 
   it('preselects the scenario from ?scenario_id=', async () => {
     setup('/drill?scenario_id=SCEN-WIN-001');
-    const scenSelect = await screen.findByLabelText(/scenario/i) as HTMLSelectElement;
-    await waitFor(() => expect(scenSelect.value).toBe('SCEN-WIN-001'));
+    const scenTrigger = await screen.findByRole('combobox', { name: /scenario/i });
+    await waitFor(() => expect(scenTrigger).toHaveTextContent('SCEN-WIN-001'));
   });
 
   it('shows a 422 error message on failure', async () => {
@@ -74,9 +80,10 @@ describe('Drill page', () => {
       HttpResponse.json({ detail: 'host X (zone DMZ) is not in applicable_zones' }, { status: 422 })));
     setup();
     await selectScenario();
-    const hostSelect = await screen.findByLabelText(/target host/i);
-    await waitFor(() => expect(hostSelect).toHaveTextContent('HR_User_PC'));
-    fireEvent.change(hostSelect, { target: { value: 'HR_User_PC' } });
+    const hostTrigger = await screen.findByRole('combobox', { name: /target host/i });
+    fireEvent.click(hostTrigger);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'HR_User_PC' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('option', { name: 'HR_User_PC' }));
     fireEvent.click(screen.getByRole('button', { name: /run drill/i }));
     expect(await screen.findByText(/not in applicable_zones/i)).toBeInTheDocument();
   });

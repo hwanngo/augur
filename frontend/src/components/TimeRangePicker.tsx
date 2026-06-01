@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import Dropdown from './Dropdown';
 
 export type Preset = '24h' | '7d' | '30d' | 'custom' | 'all';
 export type TimeRange = { preset: Preset; from: string | null; to: string | null };
@@ -14,10 +15,6 @@ const PRESET_MS: Record<'24h' | '7d' | '30d', number> = {
   '7d': 7 * 24 * 60 * 60 * 1000,
   '30d': 30 * 24 * 60 * 60 * 1000,
 };
-
-const SELECT =
-  'px-2.5 py-1.5 text-xs rounded-lg border transition-colors ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]';
 
 const INPUT =
   'px-2.5 py-1.5 text-xs rounded-lg border transition-colors ' +
@@ -68,19 +65,18 @@ export default function TimeRangePicker({ value, onChange, label }: Props) {
 
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <select
+      <Dropdown
         value={value.preset}
-        onChange={(e) => onPreset(e.target.value as Preset)}
+        onChange={(v) => onPreset(v as Preset)}
         aria-label={label}
-        className={SELECT}
-        style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-      >
-        <option value="all">{t('common.timeRange.all')}</option>
-        <option value="24h">{t('common.timeRange.last24h')}</option>
-        <option value="7d">{t('common.timeRange.last7d')}</option>
-        <option value="30d">{t('common.timeRange.last30d')}</option>
-        <option value="custom">{t('common.timeRange.custom')}</option>
-      </select>
+        options={[
+          { value: 'all', label: t('common.timeRange.all') },
+          { value: '24h', label: t('common.timeRange.last24h') },
+          { value: '7d', label: t('common.timeRange.last7d') },
+          { value: '30d', label: t('common.timeRange.last30d') },
+          { value: 'custom', label: t('common.timeRange.custom') },
+        ]}
+      />
 
       {value.preset === 'custom' && (
         <>

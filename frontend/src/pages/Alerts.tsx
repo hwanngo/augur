@@ -10,6 +10,7 @@ import SlaChip from '../components/SlaChip';
 import ExportCsvButton from '../components/ExportCsvButton';
 import SavedFilters from '../components/SavedFilters';
 import ShortcutsHelp from '../components/ShortcutsHelp';
+import Dropdown from '../components/Dropdown';
 import { toCsv, downloadCsv, type CsvColumn } from '../lib/csv';
 import { type AlertSummary } from '../lib/useAlertSummary';
 import { type User } from './Users';
@@ -140,7 +141,6 @@ export default function AlertsPage() {
   // --- Keyboard shortcuts (Task 4.1/4.2) ---
   const [activeIndex, setActiveIndex] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
-  const severityRef = useRef<HTMLSelectElement>(null);
   const helpTriggerRef = useRef<HTMLButtonElement>(null);
 
   const applySavedFilter = useCallback((f: AlertsFilter) => {
@@ -345,7 +345,7 @@ export default function AlertsPage() {
         }
         case '/':
           e.preventDefault();
-          severityRef.current?.focus();
+          document.getElementById('alerts-severity-filter')?.focus();
           break;
         case '?':
           e.preventDefault();
@@ -403,13 +403,16 @@ export default function AlertsPage() {
             {t('alerts.filters.myQueue')}
           </button>
           <TimeRangePicker value={range} onChange={setRange} label={t('common.timeRange.label')} />
-          <select ref={severityRef} value={severity} onChange={(e) => setSeverity(e.target.value)}
+          <Dropdown
+            id="alerts-severity-filter"
+            value={severity}
+            onChange={setSeverity}
             aria-label={t('alerts.table.severity')}
-            className="px-3 py-1.5 text-xs rounded-lg border appearance-none"
-            style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
-            <option value="">{t('alerts.filters.allSeverities')}</option>
-            {SEVS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+            options={[
+              { value: '', label: t('alerts.filters.allSeverities') },
+              ...SEVS.map((s) => ({ value: s, label: s })),
+            ]}
+          />
           <SavedFilters<AlertsFilter>
             scope="alerts"
             user={user}
@@ -730,11 +733,14 @@ function TriageActions({ detail, isAdmin, currentUser, busy, onAssign, onSetStat
           <div className="flex items-end gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('alerts.detail.assignee')}</span>
-              <select value={pickAssignee} onChange={(e) => setPickAssignee(e.target.value)}
-                aria-label={t('alerts.actions.assign')} className={ctl} style={ctlStyle}>
-                <option value="">{t('alerts.detail.unassigned')}</option>
-                {users.map((u) => <option key={u.username} value={u.username}>{u.username}</option>)}
-              </select>
+              <Dropdown
+                value={pickAssignee}
+                onChange={setPickAssignee}
+                aria-label={t('alerts.actions.assign')}
+                placeholder={t('alerts.detail.unassigned')}
+                options={users.map((u) => ({ value: u.username, label: u.username }))}
+                menuPortal
+              />
             </label>
             <button type="button" className="btn-secondary text-xs" disabled={busy}
               onClick={() => onAssign(pickAssignee)}>
@@ -749,10 +755,13 @@ function TriageActions({ detail, isAdmin, currentUser, busy, onAssign, onSetStat
         <div className="flex items-end gap-2 flex-wrap">
           <label className="flex flex-col gap-1">
             <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('alerts.detail.status')}</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value as WorkflowStatus)}
-              aria-label={t('alerts.actions.setStatus')} className={ctl} style={ctlStyle}>
-              {WORKFLOW_STATUSES.map((s) => <option key={s} value={s}>{t(`alerts.status.${s}`)}</option>)}
-            </select>
+            <Dropdown
+              value={status}
+              onChange={(v) => setStatus(v as WorkflowStatus)}
+              aria-label={t('alerts.actions.setStatus')}
+              options={WORKFLOW_STATUSES.map((s) => ({ value: s, label: t(`alerts.status.${s}`) }))}
+              menuPortal
+            />
           </label>
           <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={submitStatus}>
             {t('alerts.actions.setStatus')}

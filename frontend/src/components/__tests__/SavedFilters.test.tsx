@@ -42,6 +42,8 @@ describe('SavedFilters', () => {
     const input = screen.getByRole('textbox', { name: /filter name/i });
     fireEvent.change(input, { target: { value: 'my-view' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    // Open the dropdown to see options
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'my-view' })).toBeInTheDocument();
     });
@@ -53,8 +55,9 @@ describe('SavedFilters', () => {
     fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     expect(show).not.toHaveBeenCalled();
-    // only the placeholder option exists
-    expect(screen.getAllByRole('option')).toHaveLength(1);
+    // Open dropdown — no saved filters means zero options
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
 
   it('recalling a saved filter fires onApply with the stored value', async () => {
@@ -62,11 +65,10 @@ describe('SavedFilters', () => {
     fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
     fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'view-a' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    // Open dropdown and click the saved filter option
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'view-a' })).toBeInTheDocument());
-
-    const select = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
-    const id = Array.from(select.options).find((o) => o.text === 'view-a')!.value;
-    fireEvent.change(select, { target: { value: id } });
+    fireEvent.click(screen.getByRole('option', { name: 'view-a' }));
     expect(onApply).toHaveBeenCalledWith({ severity: 'CRITICAL', zone: 'corp' });
   });
 
@@ -75,11 +77,10 @@ describe('SavedFilters', () => {
     fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
     fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'gone' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    // Open dropdown and select 'gone'
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'gone' })).toBeInTheDocument());
-
-    const select = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
-    const id = Array.from(select.options).find((o) => o.text === 'gone')!.value;
-    fireEvent.change(select, { target: { value: id } });
+    fireEvent.click(screen.getByRole('option', { name: 'gone' }));
 
     fireEvent.click(screen.getByRole('button', { name: /delete saved filter "gone"/i }));
     // now a confirm dialog appears — confirm it
@@ -87,7 +88,10 @@ describe('SavedFilters', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: /delete/i }));
     });
-    await waitFor(() => expect(screen.queryByRole('option', { name: 'gone' })).not.toBeInTheDocument());
+    // After deletion, combobox should show placeholder again
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /saved filters/i })).toHaveTextContent(/saved filters…/i);
+    });
     expect(show).toHaveBeenCalledWith('Filter deleted', 'success');
   });
 });

@@ -129,7 +129,8 @@ describe('Alerts page', () => {
     }));
     setup();
     await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
-    fireEvent.change(screen.getByRole('combobox', { name: /time range/i }), { target: { value: '7d' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /time range/i }));
+    fireEvent.click(screen.getByRole('option', { name: /last 7 days/i }));
     await waitFor(() => {
       const last = calls[calls.length - 1];
       expect(last.from).toBeTruthy();
@@ -302,8 +303,9 @@ describe('Alerts page', () => {
     fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
     const sel = await screen.findByRole('combobox', { name: /assign/i });
+    fireEvent.click(sel);
     expect(await screen.findByRole('option', { name: 'bob' })).toBeInTheDocument();
-    fireEvent.change(sel, { target: { value: 'bob' } });
+    fireEvent.click(screen.getByRole('option', { name: 'bob' }));
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect(body).toEqual({ assignee: 'bob' }));
   });
@@ -324,7 +326,8 @@ describe('Alerts page', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     const statusSel = screen.getByRole('combobox', { name: /set status/i });
-    fireEvent.change(statusSel, { target: { value: 'resolved' } });
+    fireEvent.click(statusSel);
+    fireEvent.click(screen.getByRole('option', { name: /resolved/i }));
     // note textarea revealed
     const note = await screen.findByRole('textbox', { name: /resolution note/i });
 
@@ -402,6 +405,31 @@ describe('Alerts page', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/acknowledged/i));
   });
 
+  it('severity filter can be cleared back to All (Fix 1: empty option restores unfiltered list)', async () => {
+    server.use(http.get('/api/alerts', ({ request }) => {
+      const url = new URL(request.url);
+      const sev = url.searchParams.get('severity');
+      const data = sev ? ALERTS.filter((a) => a.severity === sev) : ALERTS;
+      return HttpResponse.json(data);
+    }));
+    setup();
+    await waitFor(() => expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument());
+
+    // Pick CRITICAL
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
+    await waitFor(() => expect(screen.queryByText('SCEN-2026-188')).not.toBeInTheDocument());
+    expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument();
+
+    // Clear by picking "All severities" (the empty-value option)
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: /all severities/i }));
+    await waitFor(() => {
+      expect(screen.getByText('SCEN-2026-001')).toBeInTheDocument();
+      expect(screen.getByText('SCEN-2026-188')).toBeInTheDocument();
+    });
+  });
+
   it('saving a filter then recalling it restores statusFilter, myQueue, severity and range', async () => {
     server.use(http.get('/api/alerts', () => HttpResponse.json(ALERTS)));
     setup();
@@ -410,31 +438,36 @@ describe('Alerts page', () => {
     // Set a distinctive filter combination
     fireEvent.click(screen.getByRole('tab', { name: 'Acknowledged' }));
     fireEvent.click(screen.getByRole('button', { name: /my queue/i }));
-    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: 'HIGH' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'HIGH' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Acknowledged' })).toHaveAttribute('aria-selected', 'true'));
 
     // Save it
     fireEvent.click(screen.getByRole('button', { name: /save filter/i }));
     fireEvent.change(screen.getByRole('textbox', { name: /filter name/i }), { target: { value: 'my-ack-high' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    // Open saved-filters to verify the option was saved
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'my-ack-high' })).toBeInTheDocument());
+    fireEvent.keyDown(screen.getByRole('combobox', { name: /saved filters/i }), { key: 'Escape' });
 
-    // Mutate away
+    // Mutate away (change to CRITICAL, which is different from HIGH)
     fireEvent.click(screen.getByRole('tab', { name: 'Open' }));
     fireEvent.click(screen.getByRole('button', { name: /my queue/i }));
-    fireEvent.change(screen.getByRole('combobox', { name: /severity/i }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'CRITICAL' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Open' })).toHaveAttribute('aria-selected', 'true'));
 
     // Recall
-    const recall = screen.getByRole('combobox', { name: /saved filters/i }) as HTMLSelectElement;
-    const id = Array.from(recall.options).find((o) => o.text === 'my-ack-high')!.value;
-    fireEvent.change(recall, { target: { value: id } });
+    fireEvent.click(screen.getByRole('combobox', { name: /saved filters/i }));
+    await waitFor(() => expect(screen.getByRole('option', { name: 'my-ack-high' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('option', { name: 'my-ack-high' }));
 
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: 'Acknowledged' })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('button', { name: /my queue/i })).toHaveAttribute('aria-pressed', 'true');
     });
-    expect((screen.getByRole('combobox', { name: /severity/i }) as HTMLSelectElement).value).toBe('HIGH');
+    expect(screen.getByRole('combobox', { name: /severity/i })).toHaveTextContent('HIGH');
   });
 
   it('deep-link ?dedup_key= forwards the param and shows the linked-case banner', async () => {
@@ -702,7 +735,8 @@ describe('Alerts keyboard shortcuts (Task 4.1 trigger + 4.2)', () => {
     // open the drawer + reveal the resolve note
     fireEvent.click(screen.getByRole('button', { name: /view alert scen-2026-001/i }));
     await screen.findByRole('dialog');
-    fireEvent.change(screen.getByRole('combobox', { name: /set status/i }), { target: { value: 'resolved' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /set status/i }));
+    fireEvent.click(screen.getByRole('option', { name: /resolved/i }));
     const note = await screen.findByRole('textbox', { name: /resolution note/i });
     note.focus();
     fireEvent.keyDown(note, { key: 'a' });

@@ -7,20 +7,24 @@ const ALL: TimeRange = { preset: 'all', from: null, to: null };
 function setup(value: TimeRange = ALL) {
   const onChange = vi.fn();
   render(<TimeRangePicker value={value} onChange={onChange} label="Detections time range" />);
-  const select = screen.getByRole('combobox', { name: 'Detections time range' });
-  return { onChange: onChange as ReturnType<typeof vi.fn>, select };
+  const trigger = screen.getByRole('combobox', { name: 'Detections time range' });
+  const pick = (name: RegExp) => {
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+  return { onChange: onChange as ReturnType<typeof vi.fn>, trigger, pick };
 }
 
 describe('TimeRangePicker', () => {
-  it('exposes a select with a distinct aria-label', () => {
+  it('exposes a combobox with a distinct aria-label', () => {
     setup();
     expect(screen.getByRole('combobox', { name: 'Detections time range' })).toBeInTheDocument();
   });
 
   it('selecting Last 24h emits absolute ISO from/to (not the literal token)', () => {
-    const { onChange, select } = setup();
+    const { onChange, pick } = setup();
     const before = Date.now();
-    fireEvent.change(select, { target: { value: '24h' } });
+    pick(/last 24 hours/i);
     const after = Date.now();
 
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -40,8 +44,8 @@ describe('TimeRangePicker', () => {
   });
 
   it('selecting Last 7d emits a 7-day window', () => {
-    const { onChange, select } = setup();
-    fireEvent.change(select, { target: { value: '7d' } });
+    const { onChange, pick } = setup();
+    pick(/last 7 days/i);
     const r: TimeRange = onChange.mock.calls[0][0];
     expect(r.preset).toBe('7d');
     const span = new Date(r.to as string).getTime() - new Date(r.from as string).getTime();
@@ -49,8 +53,8 @@ describe('TimeRangePicker', () => {
   });
 
   it('selecting Last 30d emits a 30-day window', () => {
-    const { onChange, select } = setup();
-    fireEvent.change(select, { target: { value: '30d' } });
+    const { onChange, pick } = setup();
+    pick(/last 30 days/i);
     const r: TimeRange = onChange.mock.calls[0][0];
     expect(r.preset).toBe('30d');
     const span = new Date(r.to as string).getTime() - new Date(r.from as string).getTime();
@@ -58,17 +62,18 @@ describe('TimeRangePicker', () => {
   });
 
   it('selecting All time emits null from/to', () => {
-    const { onChange, select } = setup({ preset: '24h', from: 'x', to: 'y' });
-    fireEvent.change(select, { target: { value: 'all' } });
+    const { onChange, pick } = setup({ preset: '24h', from: 'x', to: 'y' });
+    pick(/all time/i);
     expect(onChange).toHaveBeenCalledWith({ preset: 'all', from: null, to: null });
   });
 
   it('Custom reveals two datetime-local inputs', () => {
-    const { select } = setup();
+    const { trigger } = setup();
     expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
 
-    // Render in custom mode to reveal the inputs (parent owns value).
-    fireEvent.change(select, { target: { value: 'custom' } });
+    // Trigger the custom option to fire onChange, then render in custom mode
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: /custom/i }));
     render(
       <TimeRangePicker
         value={{ preset: 'custom', from: null, to: null }}

@@ -3,6 +3,7 @@ import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
+import Dropdown from '../components/Dropdown';
 import Pagination from '../components/Pagination';
 import { usePagination } from '../lib/usePagination';
 
@@ -137,20 +138,15 @@ export default function Audit() {
           {!loading && !error && (
             <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('audit.search')} />
           )}
-          <label htmlFor="audit-limit" className="text-xs" style={{ color: 'var(--muted)' }}>
+          <label className="text-xs" style={{ color: 'var(--muted)' }}>
             {t('audit.limit')}:
           </label>
-          <select
-            id="audit-limit"
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value) as Limit)}
-            className="px-2 py-1 text-xs rounded-lg border appearance-none"
-            style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-          >
-            {LIMITS.map((l) => (
-              <option key={l} value={l}>{l}</option>
-            ))}
-          </select>
+          <Dropdown
+            aria-label={t('audit.limit')}
+            value={String(limit)}
+            onChange={(v) => setLimit(Number(v) as Limit)}
+            options={LIMITS.map((l) => ({ value: String(l), label: String(l) }))}
+          />
         </div>
       </div>
 

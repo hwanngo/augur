@@ -67,8 +67,9 @@ describe('Audit page', () => {
       expect(screen.getAllByText('alice').length).toBeGreaterThanOrEqual(1);
     });
 
-    const select = screen.getByRole('combobox');
-    fireEvent.change(select, { target: { value: '500' } });
+    const trigger = screen.getByRole('combobox');
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: '500' }));
 
     await waitFor(() => {
       expect(fetchedLimits).toContain('500');

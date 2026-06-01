@@ -3,6 +3,7 @@ import { ChevronUp, ChevronDown, Minus, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 import SearchInput from '../components/SearchInput';
+import Dropdown from '../components/Dropdown';
 import Pagination from '../components/Pagination';
 import { usePagination } from '../lib/usePagination';
 import { CritChip, type Crit } from '../lib/criticality';
@@ -121,16 +122,15 @@ export default function Topology() {
         {!loading && !error && (
           <div className="flex items-center gap-2 flex-wrap">
             <SearchInput value={query} onChange={setQuery} label={t('common.search')} placeholder={t('topology.search')} />
-            <select
+            <Dropdown
               value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value)}
+              onChange={setZoneFilter}
               aria-label={t('topology.table.zone')}
-              className="px-3 py-1.5 text-xs rounded-lg border appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
-              style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}
-            >
-              <option value="">{t('common.allZones')}</option>
-              {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-            </select>
+              options={[
+                { value: '', label: t('common.allZones') },
+                ...zones.map((z) => ({ value: z, label: z })),
+              ]}
+            />
           </div>
         )}
       </div>

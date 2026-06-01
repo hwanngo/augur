@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Crosshair, AlertTriangle } from 'lucide-react';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import DetectionCard, { type Detection } from '../components/DetectionCard';
+import Dropdown from '../components/Dropdown';
 
 interface ScenarioRow {
   scenario_id: string;
@@ -92,26 +93,25 @@ export default function Drill() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('drill.selectScenario')}
-          <select aria-label={t('drill.selectScenario')} value={scenarioId}
-                  onChange={(e) => setScenarioId(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs rounded-lg border"
-                  style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
-            <option value="">—</option>
-            {scenarios.map((s) => (
-              <option key={s.scenario_id} value={s.scenario_id}>{s.scenario_id} · {s.name}</option>
-            ))}
-          </select>
+          <Dropdown
+            aria-label={t('drill.selectScenario')}
+            value={scenarioId}
+            onChange={setScenarioId}
+            placeholder="—"
+            options={scenarios.map((s) => ({ value: s.scenario_id, label: `${s.scenario_id} · ${s.name}` }))}
+          />
         </label>
 
         <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
           {t('drill.selectHost')}
-          <select aria-label={t('drill.selectHost')} value={host}
-                  onChange={(e) => setHost(e.target.value)} disabled={!selected}
-                  className="px-2.5 py-1.5 text-xs rounded-lg border"
-                  style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--fg)' }}>
-            <option value="">—</option>
-            {hostOptions.map((a) => <option key={a.hostname} value={a.hostname}>{a.hostname}</option>)}
-          </select>
+          <Dropdown
+            aria-label={t('drill.selectHost')}
+            value={host}
+            onChange={setHost}
+            disabled={!selected}
+            placeholder="—"
+            options={hostOptions.map((a) => ({ value: a.hostname, label: a.hostname }))}
+          />
         </label>
 
         <button type="button" onClick={runDrill} disabled={!scenarioId || !host || running}

@@ -640,6 +640,23 @@
     "noCoverage": "(no library coverage)",
     "export": "Export CSV"
   },
+  "timeline": {
+    "title": "Case Timeline",
+    "subtitle": "Matched scenario steps in temporal context.",
+    "loading": "Loading timeline…",
+    "failedLoad": "Failed to load timeline.",
+    "empty": "No events to show for this case.",
+    "matchedStep": "Step",
+    "context": "context",
+    "band": "Window",
+    "truncated": "Showing {{shown}} of {{total}} context events.",
+    "export": "Export CSV",
+    "col": {
+      "timestamp": "Time",
+      "host": "Host",
+      "label": "Event"
+    }
+  },
   "campaign": {
     "title": "Purple-Team Validation Scorecard",
     "subtitle": "Replay each scenario through the engine and score whether it is detected — a deterministic validation pass, not a live attack.",

@@ -12,7 +12,6 @@ import SavedFilters from '../components/SavedFilters';
 import DetectionCard, { type Detection, type Momentum } from '../components/DetectionCard';
 import { usePagination } from '../lib/usePagination';
 import { toCsv, downloadCsv, downloadJson, dateStamp, type CsvColumn } from '../lib/csv';
-import { dedupKey } from '../lib/dedup';
 
 export type { Detection };
 
@@ -70,7 +69,7 @@ export default function Dashboard() {
 
   const openCase = useCallback(
     (d: Detection) => {
-      navigate(`/alerts?dedup_key=${encodeURIComponent(dedupKey(d.scenario_id, d.affected_hosts))}`);
+      navigate(`/timeline?scenario_id=${encodeURIComponent(d.scenario_id)}`);
     },
     [navigate]
   );

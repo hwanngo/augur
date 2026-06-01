@@ -454,7 +454,7 @@ describe('Dashboard', () => {
     expect(screen.queryByTestId('momentum-spark')).not.toBeInTheDocument();
   });
 
-  it('each DetectionCard has a View case button that navigates to /alerts?dedup_key=', async () => {
+  it('each DetectionCard has a View case button that navigates to /timeline?scenario_id=', async () => {
     server.use(http.get('/api/detections', () => HttpResponse.json(DETECTIONS)));
     setup();
     await waitFor(() => expect(screen.getByText('Lateral Movement via Pass-the-Hash')).toBeInTheDocument());
@@ -463,8 +463,7 @@ describe('Dashboard', () => {
     expect(viewButtons.length).toBeGreaterThan(0);
     fireEvent.click(viewButtons[0]);
 
-    // S001 hosts ['WS01','DC01'] → sorted 'DC01,WS01'
-    const expectedKey = 'S001|DC01,WS01';
-    expect(navigate).toHaveBeenCalledWith(`/alerts?dedup_key=${encodeURIComponent(expectedKey)}`);
+    const scenarioId = 'S001';
+    expect(navigate).toHaveBeenCalledWith(`/timeline?scenario_id=${encodeURIComponent(scenarioId)}`);
   });
 });

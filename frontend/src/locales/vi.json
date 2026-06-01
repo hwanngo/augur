@@ -640,6 +640,23 @@
     "noCoverage": "(chưa có kỹ thuật trong thư viện)",
     "export": "Xuất CSV"
   },
+  "timeline": {
+    "title": "Dòng thời gian vụ việc",
+    "subtitle": "Các bước kịch bản khớp trong bối cảnh thời gian.",
+    "loading": "Đang tải dòng thời gian…",
+    "failedLoad": "Không tải được dòng thời gian.",
+    "empty": "Không có sự kiện nào để hiển thị cho vụ việc này.",
+    "matchedStep": "Bước",
+    "context": "bối cảnh",
+    "band": "Khoảng",
+    "truncated": "Hiển thị {{shown}} trong {{total}} sự kiện bối cảnh.",
+    "export": "Xuất CSV",
+    "col": {
+      "timestamp": "Thời gian",
+      "host": "Máy chủ",
+      "label": "Sự kiện"
+    }
+  },
   "campaign": {
     "title": "Bảng điểm kiểm định Đội Tím",
     "subtitle": "Phát lại từng kịch bản qua động cơ và chấm điểm xem có phát hiện được không — một lượt kiểm định tất định, không phải tấn công thật.",

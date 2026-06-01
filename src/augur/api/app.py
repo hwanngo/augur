@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Query, Request
+from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -172,7 +172,27 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
+        # Cheap liveness probe: the process is up and serving.
         return {"status": "ok"}
+
+    @app.get("/api/ready")
+    def ready(response: Response):
+        # Readiness probe: verify the dependencies the app needs to serve traffic.
+        checks = {"database": False, "graph_backend": False}
+        try:
+            app.state.auth.conn.execute("SELECT 1").fetchone()
+            checks["database"] = True
+        except Exception:
+            pass
+        try:
+            _pivot_backend.get_node("__readiness_probe__")  # cheap reachability call
+            checks["graph_backend"] = True
+        except Exception:
+            pass
+        ok = all(checks.values())
+        if not ok:
+            response.status_code = 503
+        return {"status": "ready" if ok else "not_ready", "checks": checks}
 
     @app.get("/api/detections")
     def detections(min_proximity: float = 0.30,
@@ -547,6 +567,28 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return platform_metrics(app.state.auth)
 
     state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+
+    # Security headers on every response (defense-in-depth behind React's escaping).
+    # CSP allows inline styles (the SPA uses inline style attributes heavily) but no
+    # inline scripts; HSTS only in prod (where TLS is expected).
+    _csp = (
+        "default-src 'self'; script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    )
+    _is_prod = state.config.env == "prod"
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Content-Security-Policy", _csp)
+        if _is_prod:
+            resp.headers.setdefault("Strict-Transport-Security",
+                                    "max-age=63072000; includeSubDomains")
+        return resp
     from augur.generative.router import attach_generative
     attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
     from augur.alerting.router import attach_alerting

@@ -24,7 +24,7 @@ interface Props<F> {
 /**
  * Toolbar control to recall / save / delete named filter snapshots for a page.
  * Owns its own list state (seeded from localStorage, re-keyed when `user`
- * changes). The recall `<select>` gets a unique accessible name so the
+ * changes). The recall `Dropdown` gets a unique accessible name so the
  * scoped-combobox page tests stay unambiguous.
  */
 export default function SavedFilters<F>({ scope, user, current, onApply, show }: Props<F>) {

@@ -41,7 +41,7 @@ function localInputToIso(local: string): string | null {
 }
 
 /**
- * Preset time-range picker. A single `<select>` (All / 24h / 7d / 30d / Custom) plus two
+ * Preset time-range picker. A single `Dropdown` (All / 24h / 7d / 30d / Custom) plus two
  * `datetime-local` inputs revealed for the custom preset. Relative presets are resolved to
  * absolute ISO bounds against the *client* clock (`new Date()`) at change time, so the server
  * and engine only ever see absolute timestamps.

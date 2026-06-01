@@ -564,6 +564,7 @@
     "confirm": "Confirm",
     "reset": "Reset",
     "select": "Select…",
+    "noOptions": "No options",
     "deleteConfirmTitle": "Confirm deletion",
     "loading": "Loading…",
     "exportCsv": "Export CSV",

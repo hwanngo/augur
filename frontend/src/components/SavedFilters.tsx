@@ -94,6 +94,7 @@ export default function SavedFilters<F>({ scope, user, current, onApply, show }:
         aria-label={t('savedFilters.recall')}
         placeholder={t('savedFilters.none')}
         options={list.map((f) => ({ value: f.id, label: f.name }))}
+        disabled={list.length === 0}
       />
 
       {saving ? (

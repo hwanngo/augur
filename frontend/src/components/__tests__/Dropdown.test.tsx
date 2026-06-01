@@ -31,6 +31,31 @@ describe('Dropdown', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument(); // closed
   });
 
+  it('mousedown on a (portaled) option does not close the menu before the click selects', () => {
+    // Real-browser regression: the menu is portaled to <body>, outside the container.
+    // A mousedown on an option must be treated as "inside" so the outside-click handler
+    // does not close it before the click fires (RTL's fireEvent.click skips mousedown,
+    // which is why this needs an explicit test).
+    const { onChange } = setup();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Fruit' }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body); // genuine outside → closes
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    // re-open; mousedown ON the option must keep it open, then click selects
+    fireEvent.click(screen.getByRole('combobox', { name: 'Fruit' }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Banana' }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Banana' }));
+    expect(onChange).toHaveBeenCalledWith('b');
+  });
+
+  it('shows a no-options state when options is empty (no empty box)', () => {
+    render(<Dropdown value="" onChange={() => {}} options={[]} aria-label="Empty" />);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Empty' }));
+    expect(screen.getByRole('listbox')).toHaveTextContent(/no options/i);
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+  });
+
   it('keyboard: ArrowDown highlights, Enter selects, focus returns to trigger', () => {
     const { onChange } = setup();
     const trigger = screen.getByRole('combobox', { name: 'Fruit' });

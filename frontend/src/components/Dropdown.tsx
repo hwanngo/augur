@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,7 @@ export interface DropdownProps {
   disabled?: boolean;
   id?: string;
   className?: string;
-  /** Render the listbox via a portal so it escapes overflow:hidden/auto containers. */
+  /** @deprecated The listbox is always portaled now; this prop is accepted for back-compat. */
   menuPortal?: boolean;
 }
 
@@ -38,38 +38,51 @@ export default function Dropdown({
   disabled,
   id,
   className,
-  menuPortal = false,
 }: DropdownProps) {
   const { t } = useTranslation();
-  const [open, setOpen, containerRef] = useOutsideClick();
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The listbox is portaled to <body>, so it lives outside the container in the DOM.
+  // Pass menuRef as the "extra inside" element so a mousedown on an option doesn't
+  // register as an outside click and close the menu before the click selects.
+  const [open, setOpen, containerRef] = useOutsideClick(menuRef);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const autoId = useId();
   const triggerId = id ?? autoId;
   const listboxId = `${triggerId}-listbox`;
 
-  // Portal: track the trigger's position so we can position the listbox absolutely
+  // Position the portaled listbox at the trigger (fixed = viewport coords; no scroll offset).
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
 
   const selectedIndex = options.findIndex((o) => o.value === value);
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
   const resolvedPlaceholder = placeholder ?? t('common.select');
 
+  const positionMenu = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    setMenuStyle({
+      position: 'fixed',
+      top: rect.bottom + 4,
+      left: rect.left,
+      minWidth: rect.width,
+      zIndex: 9999,
+    });
+  }, []);
+
   useEffect(() => {
-    if (open) {
-      setHighlightedIndex(selectedIndex >= 0 ? selectedIndex : 0);
-      if (menuPortal && triggerRef.current) {
-        const rect = triggerRef.current.getBoundingClientRect();
-        setMenuStyle({
-          position: 'fixed',
-          top: rect.bottom + window.scrollY + 4,
-          left: rect.left + window.scrollX,
-          width: rect.width,
-          zIndex: 9999,
-        });
-      }
-    }
-  }, [open, selectedIndex, menuPortal]);
+    if (!open) return;
+    setHighlightedIndex(selectedIndex >= 0 ? selectedIndex : 0);
+    positionMenu();
+    // Keep the fixed menu attached to the trigger as the page/containers scroll or resize.
+    const reposition = () => positionMenu();
+    window.addEventListener('scroll', reposition, true); // capture: catch scrolling ancestors
+    window.addEventListener('resize', reposition);
+    return () => {
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
+    };
+  }, [open, selectedIndex, positionMenu]);
 
   const selectAt = (i: number) => {
     const opt = options[i];
@@ -123,49 +136,44 @@ export default function Dropdown({
 
   const listbox = open ? (
     <div
+      ref={menuRef}
       id={listboxId}
       role="listbox"
       aria-label={ariaLabel ?? label}
       className="rounded-lg border overflow-auto max-h-60 shadow-xl"
-      style={
-        menuPortal
-          ? { ...menuStyle, background: 'var(--panel)', borderColor: 'var(--border)' }
-          : {
-              position: 'absolute',
-              zIndex: 50,
-              top: '100%',
-              left: 0,
-              right: 0,
-              marginTop: 4,
-              background: 'var(--panel)',
-              borderColor: 'var(--border)',
-            }
-      }
+      style={{ ...menuStyle, background: 'var(--panel)', borderColor: 'var(--border)' }}
     >
-      {options.map((opt, i) => {
-        const isSelected = opt.value === value;
-        const isHighlighted = i === highlightedIndex;
-        return (
-          <div
-            key={opt.value}
-            id={`${triggerId}-opt-${i}`}
-            role="option"
-            aria-selected={isSelected}
-            aria-disabled={opt.disabled || undefined}
-            onClick={() => selectAt(i)}
-            onMouseEnter={() => !opt.disabled && setHighlightedIndex(i)}
-            className="px-3 py-2 text-sm cursor-pointer transition-colors"
-            style={{
-              background: isHighlighted && !opt.disabled ? '#21262d' : 'transparent',
-              color: opt.disabled ? 'var(--muted)' : isSelected ? 'var(--accent)' : 'var(--fg)',
-              opacity: opt.disabled ? 0.5 : 1,
-              cursor: opt.disabled ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {opt.label}
-          </div>
-        );
-      })}
+      {options.length === 0 ? (
+        <div className="px-3 py-2 text-sm" style={{ color: 'var(--muted)' }}>
+          {t('common.noOptions')}
+        </div>
+      ) : (
+        options.map((opt, i) => {
+          const isSelected = opt.value === value;
+          const isHighlighted = i === highlightedIndex;
+          return (
+            <div
+              key={opt.value}
+              id={`${triggerId}-opt-${i}`}
+              role="option"
+              aria-selected={isSelected}
+              aria-disabled={opt.disabled || undefined}
+              title={opt.label}
+              onClick={() => selectAt(i)}
+              onMouseEnter={() => !opt.disabled && setHighlightedIndex(i)}
+              className="px-3 py-2 text-sm transition-colors truncate"
+              style={{
+                background: isHighlighted && !opt.disabled ? '#21262d' : 'transparent',
+                color: opt.disabled ? 'var(--muted)' : isSelected ? 'var(--accent)' : 'var(--fg)',
+                opacity: opt.disabled ? 0.5 : 1,
+                cursor: opt.disabled ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {opt.label}
+            </div>
+          );
+        })
+      )}
     </div>
   ) : null;
 
@@ -206,10 +214,9 @@ export default function Dropdown({
           />
         </button>
 
-        {!menuPortal && listbox}
       </div>
 
-      {menuPortal && listbox && createPortal(listbox, document.body)}
+      {listbox && createPortal(listbox, document.body)}
 
       {hint && !error && <p className="text-xs" style={{ color: 'var(--muted)' }}>{hint}</p>}
       {error && <p className="text-xs" style={{ color: '#ffb4ab' }}>{error}</p>}

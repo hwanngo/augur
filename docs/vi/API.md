@@ -1153,6 +1153,34 @@ các số liệu thống kê chu kỳ khác.
 
 ---
 
+### Bàn làm việc Giả thuyết Săn tìm — `/api/hunts`
+
+Vòng lặp săn tìm theo giả thuyết của đội xanh, dưới dạng một hiện vật hạng nhất. Một cuộc săn tìm chỉ lưu
+**giả thuyết, phạm vi, trạng thái, ghi chú và kết luận của con người** — **không bao giờ lưu kết quả của
+công cụ**. **Bằng chứng được tính lại trực tiếp** từ công cụ tất định theo phạm vi của cuộc săn tìm mỗi lần
+đọc, nên một cuộc săn tìm đã lưu không bao giờ hiển thị độ gần cũ như thể là hiện tại. Bằng chứng lưu duy
+nhất là ảnh chụp "tại thời điểm kết luận" được gắn nhãn và đóng dấu thời gian, luôn hiển thị riêng, không
+bao giờ như bằng chứng trực tiếp. Bàn làm việc **không tự kết luận** — nhà phân tích sở hữu kết luận.
+
+Một **phạm vi** = `{ scenario_ids?: [], tactic?, zone?, host?, from?, to? }`; bằng chứng = các phát hiện
+theo cửa sổ trong phạm vi, mỗi cái kèm độ gần, số bước khớp/tổng, và **bước tiếp theo cần săn**. Trạng thái:
+`open · investigating · confirmed · refuted · abandoned`.
+
+| Phương thức | Đường dẫn | Vai trò | Ghi chú |
+|---|---|---|---|
+| `POST` | `/api/hunts` | analyst | CSRF. Body `{hypothesis, scope}`; xác thực phạm vi (422); `owner` = người gọi. |
+| `GET` | `/api/hunts` | viewer | Lọc `status`, `owner` (`owner=me`). Danh sách (không kèm bằng chứng). |
+| `GET` | `/api/hunts/{id}` | viewer | Chi tiết kèm `evidence` **tính lại trực tiếp**, `scope_resolved`, `honesty_note`, `verdict_evidence` (gắn nhãn + `verdict_evidence_at`), và `events`. |
+| `PATCH` | `/api/hunts/{id}` | analyst | CSRF. Tùy chọn `status`/`verdict_note`/`notes`/`scope`. `confirmed`/`refuted` cần `verdict_note` (422) và chụp ảnh as-of. |
+| `POST` | `/api/hunts/{id}/comment` | analyst | CSRF. `{text}`. |
+| `DELETE` | `/api/hunts/{id}` | analyst (chủ) / admin | CSRF. Chỉ chủ-hoặc-admin (ngược lại 403). |
+| `GET` | `/api/hunts/{id}/report` | viewer | `?format=md` (mặc định) hoặc `json`. |
+
+Chỉ đọc/bổ sung: bằng chứng là tái sử dụng tất định của `_windowed_cached`; đường tính điểm của công cụ
+không bị đụng. Store chạy trên kết nối sqlite per-thread dùng chung (an toàn đồng thời).
+
+---
+
 ## Biến Môi Trường
 
 Các biến môi trường chính ảnh hưởng đến hành vi API:

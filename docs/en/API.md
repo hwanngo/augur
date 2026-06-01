@@ -1165,6 +1165,35 @@ other cycle statistics.
 
 ---
 
+### Hunt Hypothesis Workbench — `/api/hunts`
+
+The blue-team hypothesis-driven hunt loop as a first-class artifact. A hunt persists **only the human's**
+hypothesis, scope, status, notes, and verdict — **never an engine result**. Its **evidence is recomputed
+live** from the deterministic engine over the hunt's scope on every read, so a saved hunt can never show a
+stale proximity as current. The only stored evidence is a labeled "as-of-verdict" snapshot captured when a
+terminal verdict is recorded; it is always shown separately and timestamped, never as live. The workbench
+**does not auto-conclude** — the analyst owns the verdict.
+
+A **scope** = `{ scenario_ids?: [], tactic?, zone?, host?, from?, to? }`; evidence = the windowed engine
+detections within scope, each with proximity, matched/total steps, and the **next step to hunt**
+(`missing_steps[0]` + criteria/temporal) and the `stall` near-miss. Statuses:
+`open · investigating · confirmed · refuted · abandoned`.
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| `POST` | `/api/hunts` | analyst | CSRF. Body `{hypothesis, scope}`; validates scope (422 on unknown zone/host/scenario or bad bounds); `owner` = caller. |
+| `GET` | `/api/hunts` | viewer | Filters `status`, `owner` (`owner=me`). List view (no evidence). |
+| `GET` | `/api/hunts/{id}` | viewer | Detail with **live-recomputed** `evidence`, `scope_resolved`, `honesty_note`, the labeled `verdict_evidence` (+ `verdict_evidence_at`), and `events`. |
+| `PATCH` | `/api/hunts/{id}` | analyst | CSRF. Optional `status`/`verdict_note`/`notes`/`scope`. Terminal `confirmed`/`refuted` requires a `verdict_note` (422) and captures the as-of snapshot. |
+| `POST` | `/api/hunts/{id}/comment` | analyst | CSRF. `{text}`. |
+| `DELETE` | `/api/hunts/{id}` | analyst (owner) / admin | CSRF. Owner-or-admin only (403 otherwise); deletes events then the hunt. |
+| `GET` | `/api/hunts/{id}/report` | viewer | `?format=md` (default) or `json`: hypothesis, scope, **live evidence**, verdict, notes, honesty note. |
+
+Read-only/additive: evidence is deterministic reuse of `_windowed_cached`; the engine scoring path is
+untouched. The store runs on the shared per-thread sqlite connection (concurrency-safe).
+
+---
+
 ## Environment Variables
 
 Key environment variables that affect API behaviour:

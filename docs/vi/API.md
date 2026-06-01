@@ -473,6 +473,31 @@ bao giờ bị cắt); vượt giới hạn → `context_truncated: true` với 
 (không bao giờ bỏ ngầm). Một sự kiện matched không bị lặp thành dòng context (dedup theo `(host, timestamp)`).
 Frontend tới đây qua deep-link "Xem hồ sơ" của Dashboard.
 
+#### `POST /api/ioc_match`
+
+**Lớp phủ IOC / Threat-Intel** — đối chiếu một watchlist từ bên ngoài với telemetry đã nạp (vòng lặp làm
+giàu CTI → SOC). Chỉ đọc, tất định. **Vai trò yêu cầu:** `viewer` + **CSRF** (là POST chỉ vì mang body
+danh sách; không thay đổi trạng thái).
+
+> **TRUNG THỰC:** lớp phủ chỉ đánh giá các loại IOC mà telemetry này thực sự mang. **IOC `hash`, `ip`,
+> `domain` bị từ chối cứng (`422`)** — corpus endpoint không mang trường file-hash hay mạng, nên trả về
+> "không khớp" cho chúng sẽ gây hiểu lầm. IOC `technique` khớp với **thư viện kịch bản + phát hiện**, không
+> phải sự kiện thô (một mục tiêu khác). Caveat mang trong `summary.honesty_note`.
+
+**Body** (`extra="forbid"`): `{ "iocs": [ {"type": "...", "value": "..."} ] }`. `type` khớp được ∈
+`{process_name (chính xác, không phân biệt hoa thường), image (chuỗi con trên image_loaded/process_path),
+command (chuỗi con trên command_line), technique (chính xác, vs mitre của kịch bản)}`. **Lỗi (`422`):**
+`iocs` rỗng; `> 256` IOC; loại `hash`/`ip`/`domain`/lạ (kèm lý do trung thực); value rỗng; trường body thừa.
+
+**Phản hồi `200`:** `{ summary: {iocs_total, iocs_matched, hosts_touched, honesty_note}, iocs: [...], hosts:
+[...] }`. Mỗi `iocs[]` = `{type, value, target: "event"|"scenario", matched, hit_count, hits, truncated}`
+(IOC technique còn mang `covered`/`covered_scenarios`). Event hit = `{host, timestamp, label, matched_field,
+snippet}` (sắp theo `(timestamp, host, matched_field, snippet)`, giới hạn **200**/IOC với `truncated`/
+`hit_count` trung thực); scenario hit = `{scenario_id, name, proximity, affected_hosts}`. `hosts` = bảng
+tổng hợp làm giàu từ topology của mọi host chạm ≥1 IOC `{hostname, zone, criticality, ioc_count, types}`
+(sắp `(-ioc_count, hostname)`). Chỉ đọc/bổ sung; một lượt đọc feed (tái dùng read+normalize); engine không
+bị đụng; tất định (không `now`); không lưu trữ.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

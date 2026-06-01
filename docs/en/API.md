@@ -484,6 +484,32 @@ recompute. The band is `[first_matched − 300s, last_matched + 300s]` (overrida
 `context_shown`/`context_total` (never silently dropped). A matched event is not duplicated as a context
 row (dedup by `(host, timestamp)`). The frontend reaches this from the Dashboard "View case" deep-link.
 
+#### `POST /api/ioc_match`
+
+The **IOC / Threat-Intel Overlay** — match an external watchlist against the loaded telemetry (the CTI →
+SOC enrichment loop). Read-only, deterministic. **Role required:** `viewer` + **CSRF** (it's a POST only
+because it carries a list body; it changes no state).
+
+> **HONESTY:** the overlay only evaluates IOC types this telemetry can actually carry. **`hash`, `ip`, and
+> `domain` IOCs are hard-rejected (`422`)** — the endpoint corpus carries no file-hash or network fields, so
+> silently returning "no match" for them would mislead. `technique` IOCs match the **scenario library +
+> detections**, not raw events (a different target). The caveat is carried in `summary.honesty_note`.
+
+**Body** (`extra="forbid"`): `{ "iocs": [ {"type": "...", "value": "..."} ] }`. Matchable `type` ∈
+`{process_name (exact, case-insensitive), image (substring over image_loaded/process_path), command
+(substring over command_line), technique (exact, vs scenario mitre mappings)}`. **Errors (`422`):** empty
+`iocs`; `> 256` IOCs; a `hash`/`ip`/`domain`/unknown type (with the honest reason); empty value; any extra
+body field.
+
+**Response `200`:** `{ summary: {iocs_total, iocs_matched, hosts_touched, honesty_note}, iocs: [...], hosts:
+[...] }`. Each `iocs[]` = `{type, value, target: "event"|"scenario", matched, hit_count, hits, truncated}`
+(technique IOCs also carry `covered`/`covered_scenarios`). Event hits = `{host, timestamp, label,
+matched_field, snippet}` (sorted `(timestamp, host, matched_field, snippet)`, capped at **200** per IOC with
+honest `truncated`/`hit_count`); scenario hits = `{scenario_id, name, proximity, affected_hosts}`. `hosts` =
+the topology-enriched rollup of every host touching ≥1 IOC `{hostname, zone, criticality, ioc_count, types}`
+(sorted `(-ioc_count, hostname)`). Read-only/additive; one feed pass (reuses read+normalize); engine
+untouched; deterministic (no `now`); no persistence.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

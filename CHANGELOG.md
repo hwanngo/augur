@@ -12,6 +12,19 @@ Augur is pre-1.0: minor versions may include breaking changes to the API and con
 - Frequency-stacking / least-frequency-of-occurrence rarity engine and `/stack` console page (`GET /api/rarity`).
 - Production-readiness documentation: `docs/en/CONFIGURATION.md` (+ `docs/vi/` mirror) enumerating every
   environment variable, expanded `.env.example`, `SECURITY.md`, and the Vietnamese `THREAT_MODEL.md` mirror.
+- Observability: Prometheus `GET /metrics` (request counts + latency), structured JSON logging
+  (`AUGUR_LOG_FORMAT=json`, `AUGUR_LOG_LEVEL`), per-request access log, and `GET /api/ready` readiness probe.
+- Operations: `augur.maintenance backup --out` (WAL-safe sqlite online backup) and schema version stamping
+  (`PRAGMA user_version`) with a downgrade guard that refuses a DB written by a newer schema.
+
+### Security
+- Fixed an unauthenticated path-traversal in the SPA fallback; SSRF guard on sink URLs; per-IP login
+  throttle + DB-backed (cross-worker, restart-persistent) rate limiting; strict security headers
+  (CSP/HSTS/nosniff/frame-ancestors); pre-auth password-length cap.
+
+### Changed
+- The static log feed is read+normalized once (cached) instead of per request, removing a full-corpus
+  recompute on windowed / IOC / rarity / timeline endpoints.
 
 ## [0.1.0]
 

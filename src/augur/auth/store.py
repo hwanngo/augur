@@ -8,6 +8,10 @@ from pathlib import Path
 ROLES = ("viewer", "analyst", "admin")
 _RANK = {"viewer": 0, "analyst": 1, "admin": 2}
 
+# Bump when the schema changes; init_db stamps PRAGMA user_version and refuses to
+# open a DB written by a newer schema (prevents a rolled-back binary corrupting it).
+SCHEMA_VERSION = 1
+
 
 def role_rank(role: str) -> int:
     return _RANK[role]
@@ -89,6 +93,12 @@ def connect(db_path: str) -> sqlite3.Connection:
 
 
 def init_db(conn: sqlite3.Connection) -> None:
+    on_disk = conn.execute("PRAGMA user_version").fetchone()[0]
+    if on_disk > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"database schema version {on_disk} is newer than this build supports "
+            f"({SCHEMA_VERSION}); upgrade Augur or restore a compatible backup."
+        )
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS users(
@@ -119,6 +129,9 @@ def init_db(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    # Stamp the schema version (a no-op on an already-current DB; future bumps add
+    # ordered migration steps here before re-stamping).
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
 
 

@@ -38,6 +38,22 @@ def _do_prune(db_path: str, days: int) -> None:
     )
 
 
+def _do_backup(db_path: str, out_path: str) -> None:
+    import sqlite3
+    from pathlib import Path
+
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(db_path)
+    dst = sqlite3.connect(out_path)
+    try:
+        with dst:                       # sqlite online backup: consistent snapshot, WAL-safe
+            src.backup(dst)
+    finally:
+        src.close()
+        dst.close()
+    print(f"backup written: {out_path}")
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="augur.maintenance",
                                      description="Augur maintenance tasks")
@@ -55,9 +71,22 @@ def main(argv=None) -> None:
         help="Path to sqlite database (default: data/augur.db or AUGUR_DB)",
     )
 
+    backup_parser = sub.add_parser("backup", help="Write a consistent copy of the DB")
+    backup_parser.add_argument(
+        "--db",
+        default=os.environ.get("AUGUR_DB", "data/augur.db"),
+        help="Path to sqlite database (default: data/augur.db or AUGUR_DB)",
+    )
+    backup_parser.add_argument(
+        "--out", required=True,
+        help="Destination path for the backup copy",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "prune":
         _do_prune(args.db, args.days)
+    elif args.command == "backup":
+        _do_backup(args.db, args.out)
 
 
 if __name__ == "__main__":

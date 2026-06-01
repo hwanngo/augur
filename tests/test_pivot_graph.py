@@ -176,6 +176,41 @@ def test_file_seed_host_present_at_hops_1():
     assert by_id["ws-fin-07"]["node_type"] == "Host"
 
 
+def test_pivot_touches_implicit_node():
+    """Regression lock: implicit nodes (add_edge to a never-add_node'd parent id) must not crash.
+
+    NetworkX creates a stub graph node when add_edge references an id that was never
+    add_node'd — those stubs have no 'obj' attribute so get_node() returns None.
+    build_pivot_graph must skip them silently (try_add_node returns False) rather than
+    raising AttributeError / NoneType errors.
+    """
+    b = NetworkXBackend()
+    hostname = "WS-FIN-07"
+    hid = hostname.lower()
+    b.add_host(HostNode(id=hid, hostname=hostname, ip="10.0.0.7", os="windows",
+                        zone=Zone.User_Endpoint, criticality=Criticality.HIGH))
+    # p1 is properly added
+    b.add_process(ProcessNode(id="p1", name="evil.exe", path="C:\\evil.exe",
+                              command_line="evil.exe", parent_guid=None,
+                              parent_process_name=None, host=hostname,
+                              timestamp=T, integrity_level="High"))
+    b.add_edge("p1", hid, "RUNS_ON", T)
+    # "ghost_parent" is NEVER add_node'd — it becomes an implicit NetworkX stub node
+    # (no 'obj' key).  This mirrors builder.py adding a SPAWNED edge for a parent_process_guid
+    # that never appeared in the log as a process_create event (e.g. HR_User_PC:1, DMZ-WEB02:1).
+    b.add_edge("ghost_parent", "p1", "SPAWNED", T)
+
+    topo = _topology(hostname)
+    det = _detection(["p1"], hostname=hostname)
+    # Must not raise; BFS will discover "ghost_parent" as a neighbor but try_add_node skips it.
+    result = build_pivot_graph(det, b, topo, hops=3)
+    assert result["summary"]["node_count"] >= 1
+    node_ids = {n["id"] for n in result["nodes"]}
+    assert "p1" in node_ids
+    # ghost_parent has no obj -> skipped; must NOT appear in result nodes
+    assert "ghost_parent" not in node_ids
+
+
 def test_node_cap_drops_same_nodes_deterministically():
     """Fix 3 (cap determinism): two calls on the same >MAX_NODES hub return identical node-id lists."""
     b = NetworkXBackend()

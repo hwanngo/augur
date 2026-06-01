@@ -81,7 +81,7 @@ class NetworkXBackend(GraphBackend):
 
     def get_node(self, node_id: str) -> Node | None:
         if node_id in self._g:
-            return self._g.nodes[node_id]["obj"]
+            return self._g.nodes[node_id].get("obj")
         return None
 
     def reset(self) -> None:

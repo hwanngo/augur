@@ -20,6 +20,8 @@ from augur.api.triage_handover import build_triage_handover
 from augur.api.attack_path import build_attack_paths, HONESTY_NOTE as _ATTACK_PATH_NOTE
 from augur.api.campaign import build_campaign_scorecard
 from augur.api.timeline import build_case_timeline
+from augur.api.pivot_graph import build_pivot_graph
+from augur.pipeline import build_backend
 from augur.enums import Zone
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
@@ -147,6 +149,17 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return build_campaign_scorecard(scenarios, topology,
                                         scenario_ids=list(ids) if ids else None,
                                         tactic=tactic, os_family=os_family, min_proximity=min_proximity)
+
+    # Pivot graph: the feed is static, so the knowledge graph is constant — build the backend ONCE
+    # at startup (closure), then BFS per request. LRU on (scenario_id, hops). No engine re-run.
+    _pivot_backend = build_backend(log_paths, topology)
+
+    @lru_cache(maxsize=32)
+    def _pivot_cached(scenario_id: str, hops: int):
+        det = next((d for d in all_detections if d["scenario_id"] == scenario_id), None)
+        if det is None:
+            return None
+        return build_pivot_graph(det, _pivot_backend, topology, hops=hops)
 
     # Momentum: event-time span computed ONCE at startup (never re-read per request) and closed over.
     _corpus_min_ts, _corpus_max_ts = corpus_time_span(log_paths)
@@ -309,6 +322,19 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(e))
         if result is None:
             raise HTTPException(status_code=404, detail=f"no detection for scenario_id: {scenario_id!r}")
+        return result
+
+    @app.get("/api/pivot_graph")
+    def pivot_graph(detection: str,
+                    hops: int = 2,
+                    _=Depends(require_role("viewer"))):
+        hops = max(1, min(3, hops))                 # clamp, never 422
+        try:
+            result = _pivot_cached(detection, hops)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"no detection for: {detection!r}")
         return result
 
     class _IocItem(BaseModel):

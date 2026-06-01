@@ -6,6 +6,7 @@
     "hostRisk": "Rủi ro máy chủ",
     "coverageGaps": "Lỗ hổng phạm vi",
     "attackPaths": "Đường tấn công",
+    "intel": "Tình báo mối đe dọa",
     "campaign": "Kiểm định",
     "handover": "Bàn giao",
     "drill": "Diễn tập",
@@ -638,6 +639,48 @@
     "observed": "đã quan sát",
     "hypothetical": "giả định",
     "noCoverage": "(chưa có kỹ thuật trong thư viện)",
+    "export": "Xuất CSV"
+  },
+  "intel": {
+    "title": "Lớp phủ tình báo mối đe dọa",
+    "subtitle": "Đối chiếu IOC với sự kiện đã thu thập và thư viện kịch bản.",
+    "inputLabel": "IOC — mỗi dòng một IOC, dạng type:value",
+    "placeholder": "command:Invoke-kerberoast\nprocess_name:rundll32.exe\ntechnique:T1003.001",
+    "validTypes": "Loại hợp lệ: process_name, image, command, technique.",
+    "unsupportedNote": "hash / ip / domain không được đánh giá.",
+    "run": "Kiểm tra nguồn",
+    "running": "Đang kiểm tra…",
+    "failed": "Đối chiếu IOC thất bại.",
+    "summary": "{{matched}} trên {{total}} IOC khớp · {{hosts}} máy chủ liên quan",
+    "matched": "khớp",
+    "noMatch": "không khớp",
+    "hits": "{{count}} lượt khớp",
+    "truncated": "Hiển thị 200 trên {{total}} lượt khớp.",
+    "eventHits": {
+      "host": "Máy chủ",
+      "time": "Thời gian",
+      "label": "Sự kiện",
+      "field": "Trường khớp",
+      "snippet": "Trích đoạn"
+    },
+    "techniqueSection": "Phạm vi kỹ thuật",
+    "techniqueNote": "Đối chiếu với thư viện kịch bản / phát hiện, không phải sự kiện thô.",
+    "covered": "có phủ",
+    "notCovered": "chưa phủ",
+    "fired": {
+      "scenario": "Kịch bản",
+      "name": "Tên",
+      "proximity": "Mức tiệm cận",
+      "hosts": "Máy chủ ảnh hưởng"
+    },
+    "hostsSection": "Máy chủ liên quan",
+    "hostsTable": {
+      "host": "Máy chủ",
+      "zone": "Vùng",
+      "criticality": "Mức trọng yếu",
+      "iocCount": "IOC",
+      "types": "Loại"
+    },
     "export": "Xuất CSV"
   },
   "timeline": {

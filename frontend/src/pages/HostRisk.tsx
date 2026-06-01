@@ -9,7 +9,7 @@ import { usePagination } from '../lib/usePagination';
 const PAGE_SIZE = 12;
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
-type Crit = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+export type Crit = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 type Band = 'CRITICAL' | 'HIGH' | 'WATCH' | 'LOW' | 'CLEAR';
 
 export interface TopScenario {
@@ -36,7 +36,7 @@ interface HostRiskResponse {
 }
 
 /* ──────────────────────── Criticality chip ──────────────────────────────── */
-const CRIT_STYLE: Record<Crit, { bg: string; fg: string }> = {
+export const CRIT_STYLE: Record<Crit, { bg: string; fg: string }> = {
   CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
   HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
   MEDIUM:   { bg: '#39402a', fg: '#d8e08a' },

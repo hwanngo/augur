@@ -624,6 +624,101 @@ hợp ngoại lệ tính toàn vẹn dữ liệu, không phải tham số không
 - **`is_injected`** chỉ xuất hiện trên cạnh `LOADED` (từ attrs cạnh); vắng trên tất cả loại cạnh khác.
 - Frontend tới đây qua deep-link "Pivot" của Dashboard (`/pivot?detection=<scenario_id>`).
 
+#### `GET /api/rarity` — Độ hiếm / xếp chồng tần suất (viewer)
+
+Phân tích tần suất xuất hiện thấp nhất ("xếp chồng") xác định trên toàn bộ corpus đã nạp. Đếm thuần túy —
+không có engine, không có scoring, không có `now()`, không có ML. **Giá trị hiếm là MANH MỐI để triage,
+không phải phát hiện hay kết luận.**
+
+**Tham số truy vấn**
+
+| Tham số | Kiểu | Mặc định | Ghi chú |
+|---|---|---|---|
+| `dimension` | `str` | `process` | `process` (tệp thực thi hiếm) · `parent_child` (quan hệ hiếm `cha → con`) · `host_binary` (phân bố bất thường — tệp xuất hiện trên ít máy nhất). Giá trị không hợp lệ → **422**. |
+| `max_count` | `int` | `5` | Chỉ trả về bucket có `occurrences ≤ max_count`. Kẹp vào `[1, 50]` — không bao giờ 422. |
+| `limit` | `int` | `100` | N hàng hiếm nhất sau ngưỡng. Kẹp vào `[1, 500]` — không bao giờ 422. |
+
+**Vai trò yêu cầu:** `viewer` (GET chỉ đọc; không cần CSRF).
+
+**Chỉ đếm — không bao giờ là điểm tổng hợp.** Chỉ hoạt động trên sự kiện `process_create`. Bucket là
+`process_name` viết thường (process), cặp `(cha, con)` (parent_child), hoặc tên tệp nhị phân theo số máy
+(host_binary). Với `process`/`parent_child`: xếp hạng hiếm nhất trước (tăng dần `occurrences`, rồi
+`host_count`, rồi `value`); với `host_binary`: xếp hạng ít máy nhất trước (tăng dần `host_count`, rồi
+`occurrences`, rồi `value`). Thứ tự hoàn toàn xác định. `first_seen`/`last_seen` là min/max thời gian
+**trong corpus này** — lần đầu trong dữ liệu này, không phải lần đầu tiên từng có.
+
+**Phản hồi lỗi:**
+- `401 Unauthorized` — chưa xác thực.
+- `422 Unprocessable Entity` — giá trị `dimension` không hợp lệ (các lỗi tham số khác được kẹp, không bị từ chối).
+
+**Phản hồi `200`:**
+
+```jsonc
+{
+  "dimension": "parent_child",
+  "params": { "max_count": 5, "limit": 100 },
+  "summary": {
+    "total_values": 412,
+    "rare_values": 87,
+    "returned": 87,
+    "truncated": false,
+    "honesty_note": "Rarity is a LEAD for triage, not a detection or verdict. Most rare activity is benign …"
+  },
+  "rows": [
+    {
+      "value": "winword.exe → rundll32.exe",
+      "occurrences": 1,
+      "host_count": 1,
+      "single_host": true,
+      "unique": true,
+      "first_seen": "2026-05-01T10:00:00+00:00",
+      "last_seen":  "2026-05-01T10:00:00+00:00",
+      "hosts": [
+        { "hostname": "FIN-CFO-PC", "zone": "Finance", "criticality": "CRITICAL", "count": 1 }
+      ],
+      "hosts_truncated": false,
+      "samples": [
+        { "host": "FIN-CFO-PC", "timestamp": "2026-05-01T10:00:00+00:00", "command": "rundll32.exe …" }
+      ],
+      "samples_truncated": false
+    }
+  ]
+}
+```
+
+| Trường phản hồi | Kiểu | Mô tả |
+|---|---|---|
+| `dimension` | `str` | Dimension đã gửi lại |
+| `params` | `object` | `max_count` + `limit` sau khi kẹp |
+| `summary.total_values` | `int` | Tổng bucket khác biệt trong corpus (trước lọc ngưỡng) |
+| `summary.rare_values` | `int` | Bucket có `occurrences ≤ max_count` |
+| `summary.returned` | `int` | Hàng thực sự trả về (≤ `limit`) |
+| `summary.truncated` | `bool` | `true` khi `rare_values > returned` — đuôi dài hơn `limit` |
+| `summary.honesty_note` | `str` | Lưu ý trung thực, hiển thị trong bảng điều khiển trên trang console |
+| `rows[].value` | `str` | Khóa hiển thị: tên tệp nhị phân viết thường, hoặc chuỗi `"cha → con"` |
+| `rows[].occurrences` | `int` | Tổng số sự kiện cho bucket này |
+| `rows[].host_count` | `int` | Số máy khác biệt bucket xuất hiện |
+| `rows[].single_host` | `bool` | `host_count == 1` |
+| `rows[].unique` | `bool` | `occurrences == 1` |
+| `rows[].first_seen` | `str` | ISO 8601 thời gian sự kiện sớm nhất trong corpus |
+| `rows[].last_seen` | `str` | ISO 8601 thời gian sự kiện muộn nhất trong corpus |
+| `rows[].hosts` | `list` | Tối đa 25 máy, sắp theo số lần đếm per-host giảm dần rồi tên máy; mỗi mục `{hostname, zone, criticality, count}` |
+| `rows[].hosts_truncated` | `bool` | `true` khi có hơn 25 máy; các đếm (`host_count`) vẫn chính xác |
+| `rows[].samples` | `list` | Tối đa 5 sự kiện mẫu sắp theo `(timestamp, host)`: mỗi mục `{host, timestamp, command}` |
+| `rows[].samples_truncated` | `bool` | `true` khi bucket có hơn 5 mẫu |
+
+**Lưu ý trung thực (ghi trong `summary.honesty_note` và hiển thị như bảng điều khiển cố định trên trang
+`/stack`):** Độ hiếm là MANH MỐI để triage, không phải phát hiện hay kết luận. Phần lớn hoạt động hiếm là
+lành tính — công cụ quản trị, cài đặt một lần, một script hợp lệ. Những hàng này là điểm khởi đầu cho một
+cuộc săn, không phải phát hiện. Các đếm chỉ tính trong corpus này: "lần đầu thấy" nghĩa là lần đầu trong
+dữ liệu này, không phải lần đầu tiên từng có. Giá trị hiếm trên máy CRITICAL là manh mối mạnh hơn nhưng
+vẫn cần con người xem xét. Không có scoring, không có ML, không có xác suất — chỉ là đếm số lần xuất hiện.
+
+Cờ `*_truncated` tiết lộ nơi danh sách máy hoặc mẫu bị kẹp trong khi giữ đếm tổng hợp chính xác. LRU-cached
+theo `(dimension, max_count, limit)`. Engine không bị chạm; xác định; không có `now()`, không ngẫu nhiên.
+
+Frontend tới đây qua mục điều hướng Investigate dưới dạng trang `/stack` (Xếp chồng).
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

@@ -635,6 +635,104 @@ data-integrity edge case, not an invalid parameter). LRU-cached on `(scenario_id
 - **`is_injected`** appears only on `LOADED` edges (drawn from edge attrs); absent on all other edge types.
 - The frontend reaches this from the Dashboard "Pivot" deep-link (`/pivot?detection=<scenario_id>`).
 
+#### `GET /api/rarity` — Rarity / frequency-stacking (viewer)
+
+Deterministic least-frequency-of-occurrence ("stacking") over the loaded corpus. Pure counting — no
+engine, no scoring, no `now()`, no ML. **A rare value is a LEAD for triage, not a detection or
+verdict.**
+
+**Query parameters**
+
+| Parameter | Type | Default | Notes |
+|---|---|---|---|
+| `dimension` | `str` | `process` | `process` (rare binary) · `parent_child` (rare lineage `parent → child`) · `host_binary` (anomalous spread — binary seen on fewest hosts). Unknown value → **422**. |
+| `max_count` | `int` | `5` | Only buckets with `occurrences ≤ max_count` are returned. Clamped to `[1, 50]` — never 422. |
+| `limit` | `int` | `100` | The N rarest rows after the threshold. Clamped to `[1, 500]` — never 422. |
+
+**Role required:** `viewer` (read-only GET; no CSRF required).
+
+**Counts only — never a synthesised score.** Operates on `process_create` events only. Buckets are
+casefolded `process_name` (process), `(parent, child)` pair (parent_child), or binary name keyed by
+host spread (host_binary). For `process` / `parent_child` rows are ranked rarest-first (ascending
+`occurrences`, then `host_count`, then `value`); for `host_binary` rows are ranked by fewest distinct
+hosts first (ascending `host_count`, then `occurrences`, then `value`). Total ordering is
+deterministic. `first_seen` / `last_seen` are min/max timestamps **within this corpus only** — first
+in this data, not first ever.
+
+**Error responses:**
+- `401 Unauthorized` — unauthenticated.
+- `422 Unprocessable Entity` — unrecognised `dimension` value (all other param errors are clamped, not rejected).
+
+**Response `200`:**
+
+```jsonc
+{
+  "dimension": "parent_child",
+  "params": { "max_count": 5, "limit": 100 },
+  "summary": {
+    "total_values": 412,
+    "rare_values": 87,
+    "returned": 87,
+    "truncated": false,
+    "honesty_note": "Rarity is a LEAD for triage, not a detection or verdict. Most rare activity is benign …"
+  },
+  "rows": [
+    {
+      "value": "winword.exe → rundll32.exe",
+      "occurrences": 1,
+      "host_count": 1,
+      "single_host": true,
+      "unique": true,
+      "first_seen": "2026-05-01T10:00:00+00:00",
+      "last_seen":  "2026-05-01T10:00:00+00:00",
+      "hosts": [
+        { "hostname": "FIN-CFO-PC", "zone": "Finance", "criticality": "CRITICAL", "count": 1 }
+      ],
+      "hosts_truncated": false,
+      "samples": [
+        { "host": "FIN-CFO-PC", "timestamp": "2026-05-01T10:00:00+00:00", "command": "rundll32.exe …" }
+      ],
+      "samples_truncated": false
+    }
+  ]
+}
+```
+
+| Response field | Type | Description |
+|---|---|---|
+| `dimension` | `str` | Echoed dimension |
+| `params` | `object` | Echoed `max_count` + `limit` after clamping |
+| `summary.total_values` | `int` | Total distinct buckets seen in the corpus (before threshold filter) |
+| `summary.rare_values` | `int` | Buckets with `occurrences ≤ max_count` |
+| `summary.returned` | `int` | Rows actually returned (≤ `limit`) |
+| `summary.truncated` | `bool` | `true` when `rare_values > returned` — the long tail is longer than `limit` |
+| `summary.honesty_note` | `str` | Persistent caveat surfaced in the console's honesty panel |
+| `rows[].value` | `str` | Display key: casefolded binary name, or `"parent → child"` string |
+| `rows[].occurrences` | `int` | Total event count for this bucket |
+| `rows[].host_count` | `int` | Distinct hosts on which the bucket appeared |
+| `rows[].single_host` | `bool` | `host_count == 1` |
+| `rows[].unique` | `bool` | `occurrences == 1` |
+| `rows[].first_seen` | `str` | ISO 8601 timestamp of earliest event in corpus |
+| `rows[].last_seen` | `str` | ISO 8601 timestamp of latest event in corpus |
+| `rows[].hosts` | `list` | Up to 25 hosts sorted by per-host count desc, then hostname; each `{hostname, zone, criticality, count}` |
+| `rows[].hosts_truncated` | `bool` | `true` when more than 25 hosts exist; counts (`host_count`) remain accurate |
+| `rows[].samples` | `list` | Up to 5 representative events sorted by `(timestamp, host)`: each `{host, timestamp, command}` |
+| `rows[].samples_truncated` | `bool` | `true` when more than 5 samples exist for this bucket |
+
+**Honesty note (carried in `summary.honesty_note` and rendered as a persistent panel in the `/stack`
+console page):** Rarity is a LEAD for triage, not a detection or verdict. Most rare activity is
+benign — admin tools, one-off installs, a single legitimate script. These rows are starting points for
+a hunt, not findings. Counts are over this loaded corpus only: "first seen" means first in this data,
+not first ever. A rare value on a CRITICAL host is a stronger lead but still needs human triage. No
+scoring, no ML, no probability — just occurrence counts.
+
+The `*_truncated` flags disclose where host or sample lists were capped while keeping the aggregate
+counts (`host_count`, `occurrences`) accurate. LRU-cached on `(dimension, max_count, limit)` —
+identical parameters return a byte-identical result. Engine untouched; deterministic; no `now()`, no
+randomness.
+
+The frontend reaches this from the Investigate navigation section as the `/stack` page (Stacking).
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

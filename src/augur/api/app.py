@@ -370,6 +370,8 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
     from augur.alerting.router import attach_alerting
     attach_alerting(app, state, scan_source_path=log_paths[0])   # mounts /api/alerts; scans the configured feed
+    from augur.hunts.router import attach_hunts
+    attach_hunts(app, state, windowed_at=_windowed_cached, scenarios=scenarios, topology=topology)
 
     web = _web_dir()
     if web is not None:

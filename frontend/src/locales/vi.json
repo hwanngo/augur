@@ -6,6 +6,7 @@
     "hostRisk": "Rủi ro máy chủ",
     "coverageGaps": "Lỗ hổng phạm vi",
     "attackPaths": "Đường tấn công",
+    "campaign": "Kiểm định",
     "handover": "Bàn giao",
     "drill": "Diễn tập",
     "hunts": "Săn tìm",
@@ -638,5 +639,43 @@
     "hypothetical": "giả định",
     "noCoverage": "(chưa có kỹ thuật trong thư viện)",
     "export": "Xuất CSV"
+  },
+  "campaign": {
+    "title": "Bảng điểm kiểm định Đội Tím",
+    "subtitle": "Phát lại từng kịch bản qua động cơ và chấm điểm xem có phát hiện được không — một lượt kiểm định tất định, không phải tấn công thật.",
+    "osFamily": "Họ hệ điều hành",
+    "osAny": "Mọi HĐH",
+    "tactic": "Chiến thuật",
+    "minProximity": "Độ gần tối thiểu",
+    "run": "Chạy kiểm định",
+    "running": "Đang chạy…",
+    "failedLoad": "Không chạy được kiểm định.",
+    "empty": "Không có kịch bản nào khớp phạm vi hiện tại.",
+    "ariaLabel": "Bảng điểm kiểm định",
+    "export": "Xuất CSV",
+    "pctDetected": "phát hiện {{pct}}%",
+    "detected": "{{n}} phát hiện",
+    "missed": "{{n}} bỏ sót",
+    "noHost": "{{n}} không có máy chủ phù hợp",
+    "status": {
+      "detected": "đã phát hiện",
+      "missed": "bỏ sót",
+      "no_eligible_host": "không có máy chủ phù hợp",
+      "error": "lỗi"
+    },
+    "col": {
+      "scenario": "Kịch bản",
+      "name": "Tên",
+      "tactic": "Chiến thuật",
+      "host": "Máy chủ",
+      "status": "Trạng thái",
+      "proximity": "Độ gần",
+      "steps": "Số bước"
+    },
+    "gaps": {
+      "title": "Lỗ hổng cấu trúc mạng / phạm vi",
+      "note": "Không có máy chủ phù hợp trong cấu trúc mạng hiện tại — đây là lỗ hổng phạm vi/lập kế hoạch, không phải bỏ sót phát hiện.",
+      "noHostHeading": "Không có máy chủ phù hợp"
+    }
   }
 }

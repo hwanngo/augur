@@ -6,6 +6,7 @@
     "hostRisk": "Host Risk",
     "coverageGaps": "Coverage Gaps",
     "attackPaths": "Attack Paths",
+    "campaign": "Validation",
     "handover": "Handover",
     "drill": "Drill",
     "hunts": "Hunts",
@@ -638,5 +639,43 @@
     "hypothetical": "hypothetical",
     "noCoverage": "(no library coverage)",
     "export": "Export CSV"
+  },
+  "campaign": {
+    "title": "Purple-Team Validation Scorecard",
+    "subtitle": "Replay each scenario through the engine and score whether it is detected — a deterministic validation pass, not a live attack.",
+    "osFamily": "OS family",
+    "osAny": "Any OS",
+    "tactic": "Tactic",
+    "minProximity": "Min proximity",
+    "run": "Run validation",
+    "running": "Running…",
+    "failedLoad": "Failed to run validation.",
+    "empty": "No scenarios match the current scope.",
+    "ariaLabel": "Validation scorecard",
+    "export": "Export CSV",
+    "pctDetected": "{{pct}}% detected",
+    "detected": "{{n}} detected",
+    "missed": "{{n}} missed",
+    "noHost": "{{n}} no eligible host",
+    "status": {
+      "detected": "detected",
+      "missed": "missed",
+      "no_eligible_host": "no eligible host",
+      "error": "error"
+    },
+    "col": {
+      "scenario": "Scenario",
+      "name": "Name",
+      "tactic": "Tactic",
+      "host": "Host",
+      "status": "Status",
+      "proximity": "Proximity",
+      "steps": "Steps"
+    },
+    "gaps": {
+      "title": "Topology / coverage gaps",
+      "note": "No eligible host in the current topology — a coverage/planning gap, not a detection miss.",
+      "noHostHeading": "No eligible host"
+    }
   }
 }

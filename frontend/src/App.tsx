@@ -12,6 +12,7 @@ import Topology from './pages/Topology';
 import HostRisk from './pages/HostRisk';
 import CoverageGaps from './pages/CoverageGaps';
 import AttackPaths from './pages/AttackPaths';
+import Campaign from './pages/Campaign';
 import Handover from './pages/Handover';
 import Drill from './pages/Drill';
 import Account from './pages/Account';
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="/host-risk" element={<HostRisk />} />
             <Route path="/coverage-gaps" element={<CoverageGaps />} />
             <Route path="/attack-paths" element={<AttackPaths />} />
+            <Route path="/campaign" element={<Campaign />} />
             <Route path="/handover" element={<Handover />} />
             <Route path="/account" element={<Account />} />
             <Route path="/sessions" element={<Sessions />} />

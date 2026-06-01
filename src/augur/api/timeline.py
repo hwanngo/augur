@@ -5,6 +5,10 @@ with surrounding context events on the affected host(s), within an absolute band
 timestamps. Re-reads the static feed via the established read_jsonl -> normalize_events path (like
 windowed_detections); no engine import, no scoring, no persistence. The timeline is the literal ordered real
 events — context rows are NOT necessarily attack-related (only matched rows are engine-tied).
+
+Dedup edge: a context row is suppressed when it shares a matched step's exact (host, timestamp) — so a
+matched event isn't duplicated as context. A genuinely-distinct context event landing at a matched step's
+exact second on the same host is also suppressed (rare at 1s granularity; the matched row is authoritative).
 """
 from datetime import datetime, timedelta, timezone
 

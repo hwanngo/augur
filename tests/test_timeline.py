@@ -93,3 +93,25 @@ def test_deterministic_recompute_identical(tmp_path):
     a = build_case_timeline(_det(), feed, _topo())
     b = build_case_timeline(_det(), feed, _topo())
     assert a == b
+
+
+def test_multi_host_band_spans_both_hosts(tmp_path):
+    # cross-host case: matched steps on two hosts; context on each; band spans both; both hosts present.
+    det = _det(affected_hosts=["HOSTA", "HOSTB"], matched_steps=[
+        {"step_id": 1, "name": "Foothold A", "element_id": "a1", "host": "HOSTA",
+         "timestamp": "2026-01-01T09:00:00+00:00"},
+        {"step_id": 2, "name": "Pivot B", "element_id": "b1", "host": "HOSTB",
+         "timestamp": "2026-01-01T09:00:10+00:00"},
+    ])
+    feed = _write_feed(tmp_path, [
+        _ctx_line("2026-01-01T09:00:05+00:00", "HOSTA", "a.exe"),
+        _ctx_line("2026-01-01T09:00:06+00:00", "HOSTB", "b.exe"),
+    ])
+    out = build_case_timeline(det, feed, _topo(), host=None)
+    assert out["hosts"] == ["HOSTA", "HOSTB"]
+    assert {r["host"] for r in out["rows"]} == {"HOSTA", "HOSTB"}
+    assert out["matched_count"] == 2
+    labels = {(r["host"], r["label"]) for r in out["rows"]}
+    assert ("HOSTA", "a.exe") in labels and ("HOSTB", "b.exe") in labels
+    assert out["band"]["from"] == "2026-01-01T08:55:00+00:00"   # 09:00:00 (HOSTA) - 300s
+    assert out["band"]["to"] == "2026-01-01T09:05:10+00:00"     # 09:00:10 (HOSTB) + 300s

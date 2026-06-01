@@ -14,6 +14,7 @@ import CoverageGaps from './pages/CoverageGaps';
 import AttackPaths from './pages/AttackPaths';
 import Intel from './pages/Intel';
 import Timeline from './pages/Timeline';
+import Pivot from './pages/Pivot';
 import Campaign from './pages/Campaign';
 import Handover from './pages/Handover';
 import Drill from './pages/Drill';
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="/attack-paths" element={<AttackPaths />} />
             <Route path="/intel" element={<Intel />} />
             <Route path="/timeline" element={<Timeline />} />
+            <Route path="/pivot" element={<Pivot />} />
             <Route path="/campaign" element={<Campaign />} />
             <Route path="/handover" element={<Handover />} />
             <Route path="/account" element={<Account />} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle, ExternalLink, Send, X } from 'lucide-react';
+import { Check, Circle, Copy, ChevronDown, ChevronRight, AlertTriangle, ExternalLink, Send, X, GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatCriteria, formatTemporal, formatStall, type Temporal, type Stall } from '../lib/nextStep';
 import { apiGet, apiPost } from '../lib/api';
@@ -157,10 +157,12 @@ function QueryBlock({ q }: { q: HuntingQuery }) {
 export default function DetectionCard({
   d,
   onOpenCase,
+  onPivot,
   showPlaybook = false,
 }: {
   d: Detection;
   onOpenCase: (d: Detection) => void;
+  onPivot?: (d: Detection) => void;
   showPlaybook?: boolean;
 }) {
   const { t } = useTranslation();
@@ -230,6 +232,15 @@ export default function DetectionCard({
           >
             <ExternalLink size={12} aria-hidden />
             {t('dashboard.openCase')}
+          </button>
+          <button
+            type="button"
+            onClick={() => onPivot?.(d)}
+            className="btn-ghost px-2 py-1 text-xs flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            aria-label={t('dashboard.pivot')}
+          >
+            <GitFork size={12} aria-hidden />
+            {t('dashboard.pivot')}
           </button>
         </div>
       </div>

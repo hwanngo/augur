@@ -74,6 +74,13 @@ export default function Dashboard() {
     [navigate]
   );
 
+  const openPivot = useCallback(
+    (d: Detection) => {
+      navigate(`/pivot?detection=${encodeURIComponent(d.scenario_id)}`);
+    },
+    [navigate]
+  );
+
   // Fetch on mount + whenever the time range changes (windowing re-runs the engine server-side).
   useEffect(() => {
     const params = new URLSearchParams({ min_proximity: '0' });
@@ -269,7 +276,7 @@ export default function Dashboard() {
       {/* Cards */}
       <div className="space-y-4">
         {pageItems.map((d) => (
-          <DetectionCard key={d.scenario_id} d={{ ...d, momentum: momentum.get(d.scenario_id) }} onOpenCase={openCase} showPlaybook />
+          <DetectionCard key={d.scenario_id} d={{ ...d, momentum: momentum.get(d.scenario_id) }} onOpenCase={openCase} onPivot={openPivot} showPlaybook />
         ))}
       </div>
 

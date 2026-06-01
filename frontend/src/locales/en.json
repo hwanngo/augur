@@ -21,7 +21,8 @@
     "toggleLanguage": "Toggle language",
     "openMenu": "Open navigation menu",
     "closeMenu": "Close navigation menu",
-    "appName": "Augur"
+    "appName": "Augur",
+    "pivot": "Pivot Graph"
   },
   "login": {
     "title": "Threat Hunting Console",
@@ -49,6 +50,7 @@
     "copied": "Copied",
     "copyToClipboard": "Copy to clipboard",
     "openCase": "View case",
+    "pivot": "Pivot",
     "filters": {
       "severity": "Severity",
       "zone": "Zone",
@@ -682,6 +684,24 @@
       "types": "Types"
     },
     "export": "Export CSV"
+  },
+  "pivot": {
+    "title": "Investigation Pivot Graph",
+    "subtitle": "Click a node to expand its neighbors from the knowledge graph.",
+    "noDetection": "Open a case from the Dashboard to pivot from a detection.",
+    "loading": "Loading graph…",
+    "failedLoad": "Failed to load pivot graph",
+    "nodes": "nodes",
+    "edges": "edges",
+    "hops": "Hops",
+    "layout": "Layout",
+    "legend": "Legend",
+    "process": "Process",
+    "file": "File",
+    "host": "Host",
+    "export": "Export CSV",
+    "truncated": "Showing {{shown}} of {{total}} nodes (capped for readability).",
+    "edgesTruncated": "Showing {{shown}} of {{total}} edges (capped for readability)."
   },
   "timeline": {
     "title": "Case Timeline",

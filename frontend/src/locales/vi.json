@@ -21,7 +21,8 @@
     "toggleLanguage": "Chuyển ngôn ngữ",
     "openMenu": "Mở menu điều hướng",
     "closeMenu": "Đóng menu điều hướng",
-    "appName": "Augur"
+    "appName": "Augur",
+    "pivot": "Đồ thị Xoay trục"
   },
   "login": {
     "title": "Bảng điều khiển săn lùng mối đe dọa",
@@ -49,6 +50,7 @@
     "copied": "Đã sao chép",
     "copyToClipboard": "Sao chép vào clipboard",
     "openCase": "Xem hồ sơ",
+    "pivot": "Xoay trục",
     "filters": {
       "severity": "Mức độ",
       "zone": "Vùng",
@@ -682,6 +684,24 @@
       "types": "Loại"
     },
     "export": "Xuất CSV"
+  },
+  "pivot": {
+    "title": "Đồ thị Xoay trục Điều tra",
+    "subtitle": "Nhấp vào một nút để mở rộng các nút lân cận từ đồ thị tri thức.",
+    "noDetection": "Mở một vụ việc từ Bảng điều khiển để xoay trục từ một phát hiện.",
+    "loading": "Đang tải đồ thị…",
+    "failedLoad": "Không tải được đồ thị xoay trục",
+    "nodes": "nút",
+    "edges": "cạnh",
+    "hops": "Bước nhảy",
+    "layout": "Bố cục",
+    "legend": "Chú giải",
+    "process": "Tiến trình",
+    "file": "Tệp",
+    "host": "Máy chủ",
+    "export": "Xuất CSV",
+    "truncated": "Hiển thị {{shown}} trên {{total}} nút (đã giới hạn để dễ đọc).",
+    "edgesTruncated": "Hiển thị {{shown}} trên {{total}} cạnh (đã giới hạn để dễ đọc)."
   },
   "timeline": {
     "title": "Dòng thời gian vụ việc",

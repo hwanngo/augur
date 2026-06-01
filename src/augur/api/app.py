@@ -30,6 +30,7 @@ from augur.auth.deps import require_role, verify_csrf
 from augur.api.drill import run_drill
 from augur.api.ioc import match_iocs
 from augur.api.ioc_extract import extract_iocs
+from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESULTS
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -338,6 +339,22 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         if result is None:
             raise HTTPException(status_code=404, detail=f"no detection for: {detection!r}")
         return result
+
+    @lru_cache(maxsize=16)
+    def _rarity_cached(dimension: str, max_count: int, limit: int) -> dict:
+        return compute_rarity(dimension, log_paths, topology, max_count=max_count, limit=limit)
+
+    @app.get("/api/rarity")
+    def rarity(dimension: str = "process",
+               max_count: int = 5,
+               limit: int = 100,
+               _=Depends(require_role("viewer"))):
+        if dimension not in DIMENSIONS:
+            raise HTTPException(status_code=422,
+                                detail=f"unknown dimension: {dimension!r}; allowed: {', '.join(DIMENSIONS)}")
+        max_count = max(1, min(MAX_COUNT_CAP, max_count))   # clamp, never 422
+        limit = max(1, min(MAX_RESULTS, limit))             # clamp, never 422
+        return _rarity_cached(dimension, max_count, limit)
 
     class _IocItem(BaseModel):
         model_config = ConfigDict(extra="forbid")

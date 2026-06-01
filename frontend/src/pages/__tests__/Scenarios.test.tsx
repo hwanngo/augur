@@ -197,15 +197,15 @@ describe('Scenarios page', () => {
       expect(within(screen.getByRole('dialog')).getByText(/Credential access/)).toBeInTheDocument();
     });
 
-    // Row button must be aria-selected=true while the drawer is open.
+    // Row button must be aria-current=true while the drawer is open.
     const btn = screen.getByRole('button', { name: /view details for Lateral Movement/i });
-    expect(btn).toHaveAttribute('aria-selected', 'true');
+    expect(btn).toHaveAttribute('aria-current', 'true');
 
     // Press Escape to close.
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(btn).toHaveAttribute('aria-selected', 'false');
+    expect(btn).toHaveAttribute('aria-current', 'false');
   });
 
   it('switching scenarios refetches: opening a second scenario shows its own steps and not the first\'s', async () => {

@@ -24,4 +24,15 @@ i18n
     },
   });
 
+// Keep <html lang> in sync with the active language (a11y + SEO + correct
+// hyphenation/voice-over). Normalize e.g. 'en-US' → 'en'.
+function syncHtmlLang(lng: string | undefined): void {
+  if (typeof document === 'undefined') return;
+  const lang = (lng ?? i18n.language ?? 'en').split('-')[0];
+  document.documentElement.lang = lang;
+}
+
+syncHtmlLang(i18n.language);
+i18n.on('languageChanged', syncHtmlLang);
+
 export default i18n;

@@ -102,6 +102,8 @@ export default function SavedFilters<F>({ scope, user, current, onApply, show }:
           <input
             type="text"
             value={name}
+            // Focus-on-open: the inline rename field appears on demand; focusing it is the expected edit-mode UX.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {

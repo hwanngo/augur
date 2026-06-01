@@ -108,7 +108,7 @@ export default function Scenarios() {
         setDetailLoading(false);
       });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [selectedId, t]);
 
   useEffect(() => {
@@ -125,7 +125,7 @@ export default function Scenarios() {
         setSigmaLoading(false);
       });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [selectedId, t]);
 
   const exportPack = () => {
@@ -281,7 +281,7 @@ export default function Scenarios() {
                       <button
                         type="button"
                         onClick={() => selectScenario(s.scenario_id)}
-                        aria-selected={selectedId === s.scenario_id}
+                        aria-current={selectedId === s.scenario_id}
                         aria-label={t('scenarios.detail.open', { name: s.name })}
                         className="text-xs font-mono tabular-nums text-left cursor-pointer hover:underline focus:underline focus:outline-none"
                         style={{

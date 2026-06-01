@@ -110,15 +110,15 @@ describe('Topology page', () => {
     expect(within(dlg).getByText('Domain Controller')).toBeInTheDocument(); // role
   });
 
-  it('marks the open row aria-selected and clears it on close', async () => {
+  it('marks the open row aria-current and clears it on close', async () => {
     server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
     setup();
     const btn = await screen.findByRole('button', { name: /view details for dc01\.corp/i });
     fireEvent.click(btn);
-    expect(btn).toHaveAttribute('aria-selected', 'true');
+    expect(btn).toHaveAttribute('aria-current', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(btn).toHaveAttribute('aria-selected', 'false');
+    expect(btn).toHaveAttribute('aria-current', 'false');
   });
 
   it('opens the drawer on load from a ?host= deep-link', async () => {

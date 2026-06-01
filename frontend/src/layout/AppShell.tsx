@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ConfirmHost } from '../components/useConfirm';
 import Toaster from '../components/Toaster';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
@@ -297,16 +298,21 @@ export default function AppShell() {
         </header>
 
         <main className="flex-1 min-w-0 overflow-auto">
-          <Outlet />
+          {/* Key by route so navigating away from a crashed page clears the error. */}
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
 
       {newCount > 0 && (
-        <div role="alert" aria-live="polite"
-             className="fixed bottom-5 right-5 z-50 flex items-center gap-2 px-4 py-3 rounded-lg border text-sm shadow-lg cursor-pointer"
+        <div role="alert" aria-live="polite" className="fixed bottom-5 right-5 z-50">
+          <button type="button"
+             className="flex items-center gap-2 px-4 py-3 rounded-lg border text-sm shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
              style={{ background: '#3a2600', borderColor: '#ffae57', color: '#ffae57' }}
              onClick={() => { clearNew(); navigate('/alerts'); }}>
-          <Bell size={14} aria-hidden /> {t('alerts.newAlerts', { count: newCount })}
+            <Bell size={14} aria-hidden /> {t('alerts.newAlerts', { count: newCount })}
+          </button>
         </div>
       )}
       <ConfirmHost />

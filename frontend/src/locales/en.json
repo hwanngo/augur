@@ -938,5 +938,11 @@
       "feedInjected": "Injected events",
       "note": "Note"
     }
+  },
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "message": "This page hit an unexpected error. The rest of the console is unaffected — you can reload to recover.",
+    "reload": "Reload page",
+    "details": "Error details"
   }
 }

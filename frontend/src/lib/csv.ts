@@ -13,9 +13,19 @@ export interface CsvColumn<T> {
 }
 
 const NEEDS_QUOTING = /[",\n\r]/;
+// Spreadsheet formula-injection vectors: a leading =, +, -, @, tab or CR makes
+// Excel/Sheets evaluate the cell as a formula. Neutralize by prefixing a single
+// quote before the value (then apply normal RFC-4180 quoting on top).
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 function escapeField(raw: string | number): string {
-  const s = String(raw);
+  let s = String(raw);
+  // Only string values can carry a formula-injection payload; a real number
+  // (e.g. a negative proximity delta like -0.5) is never a formula and must
+  // stay numeric so spreadsheets can sum/sort the column.
+  if (typeof raw === 'string' && FORMULA_PREFIX.test(s)) {
+    s = `'${s}`;
+  }
   if (NEEDS_QUOTING.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

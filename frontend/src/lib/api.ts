@@ -26,6 +26,47 @@ export class ApiError extends Error {
   }
 }
 
+/** Default request timeout (ms). A slow/hung backend should not wedge the UI. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * fetch() with a default abort-timeout. A timeout (or an aborted request)
+ * surfaces as a normal Error (status 0) that callers already handle via the
+ * existing catch paths. Honors an optionally caller-supplied AbortSignal.
+ */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+
+  // Chain any caller-supplied signal into our controller (and clean the
+  // listener up afterwards so it doesn't leak onto a long-lived shared signal).
+  const external = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (external) {
+    if (external.aborted) controller.abort();
+    else external.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      // Only OUR timeout maps to a timeout error; a caller-initiated abort
+      // propagates unchanged so it isn't mislabeled as a timeout.
+      if (timedOut) throw new ApiError(0, `Request timed out after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    external?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 async function apiFetch<T>(
   url: string,
   options: RequestInit = {}
@@ -39,7 +80,7 @@ async function apiFetch<T>(
     headers['X-CSRF-Token'] = csrf;
   }
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     credentials: 'include',
     ...options,
     headers,
@@ -87,7 +128,7 @@ export const apiPostForm = <T>(url: string, data: Record<string, string>) => {
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join('&');
 
-  return fetch(url, {
+  return fetchWithTimeout(url, {
     method: 'POST',
     credentials: 'include',
     headers,

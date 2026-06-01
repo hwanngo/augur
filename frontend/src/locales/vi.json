@@ -938,5 +938,11 @@
       "feedInjected": "Sự kiện tiêm",
       "note": "Ghi chú"
     }
+  },
+  "errorBoundary": {
+    "title": "Đã xảy ra lỗi",
+    "message": "Trang này gặp lỗi không mong muốn. Phần còn lại của bảng điều khiển không bị ảnh hưởng — bạn có thể tải lại để khôi phục.",
+    "reload": "Tải lại trang",
+    "details": "Chi tiết lỗi"
   }
 }

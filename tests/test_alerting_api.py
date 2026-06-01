@@ -50,6 +50,19 @@ def test_ack_transitions_state(client):
     assert any(e["event"] == "ack" for e in detail["events"])
 
 
+def test_config_rejects_ssrf_sink_url(client):
+    """Admin cannot persist a sink pointing at cloud metadata / loopback (SSRF guard)."""
+    h = _auth(client, "admin1")
+    base = client.get("/api/alerts/config", headers=h).json()
+    base["sinks"] = {"evil": {"type": "webhook", "url": "http://169.254.169.254/latest/meta-data/"}}
+    r = client.put("/api/alerts/config", headers=h, json=base)
+    assert r.status_code == 422, r.text
+    # A legitimate https sink is still accepted.
+    base["sinks"] = {"ok": {"type": "webhook", "url": "https://hooks.example.com/x"}}
+    r2 = client.put("/api/alerts/config", headers=h, json=base)
+    assert r2.status_code == 200, r2.text
+
+
 def test_rbac_and_csrf(client):
     # viewer cannot list
     _auth(client, "viewer1")

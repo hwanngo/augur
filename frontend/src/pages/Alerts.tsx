@@ -442,6 +442,8 @@ export default function AlertsPage() {
             {t('alerts.bulk.assignToMe')}
           </button>
           {resolving && (
+            // Focus-on-open: the bulk-resolve note field appears on demand; focusing it is the expected edit-mode UX.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             <input type="text" value={bulkNote} autoFocus onChange={(e) => setBulkNote(e.target.value)}
               aria-label={t('alerts.bulk.notePlaceholder')} placeholder={t('alerts.bulk.notePlaceholder')}
               className="px-2.5 py-1.5 text-xs rounded-lg border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"

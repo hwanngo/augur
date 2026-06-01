@@ -43,6 +43,41 @@ describe('toCsv', () => {
     const csv = toCsv<Row>([{ name: 'plain', count: 42 }], columns);
     expect(csv).toBe('Name,Count\r\nplain,42');
   });
+
+  it('neutralizes spreadsheet formula-injection by prefixing a single quote', () => {
+    const csv = toCsv<Row>(
+      [
+        { name: '=HYPERLINK("http://evil","x")', count: 1 },
+        { name: '+1', count: 2 },
+        { name: '-1', count: 3 },
+        { name: '@x', count: 4 },
+        { name: '\tlead-tab', count: 5 },
+      ],
+      columns
+    );
+    const lines = csv.split('\r\n');
+    // The = field also contains commas/quotes, so it is RFC-4180 quoted on top.
+    expect(lines[1]).toBe('"\'=HYPERLINK(""http://evil"",""x"")",1');
+    expect(lines[2]).toBe("'+1,2");
+    expect(lines[3]).toBe("'-1,3");
+    expect(lines[4]).toBe("'@x,4");
+    // A leading tab triggers both the formula guard and (\t is not in NEEDS_QUOTING) no quoting.
+    expect(lines[5]).toBe("'\tlead-tab,5");
+  });
+
+  it('does not quote negative (or other) numeric values — only strings can be formula payloads', () => {
+    // Regression: a numeric column value like a -0.5 proximity delta must export
+    // as the number -0.5, not the text "'-0.5" (which breaks sum/sort in Excel).
+    const csv = toCsv<Row>([{ name: 'decayed', count: -0.5 as unknown as number }], columns);
+    expect(csv.split('\r\n')[1]).toBe('decayed,-0.5');
+  });
+
+  it('leaves benign values that merely contain +/-/=/@ mid-string unchanged', () => {
+    const csv = toCsv<Row>([{ name: 'a=b', count: 1 }, { name: 'x-y', count: 2 }], columns);
+    const lines = csv.split('\r\n');
+    expect(lines[1]).toBe('a=b,1');
+    expect(lines[2]).toBe('x-y,2');
+  });
 });
 
 describe('downloadCsv', () => {

@@ -276,7 +276,10 @@ export default function CandidatesPage() {
         <div className="space-y-4">
           <Field label={t('candidates.fields.seed')}>
             <Input
-              type="text" value={genForm.seed} autoFocus
+              type="text" value={genForm.seed}
+              // Focus-on-open: first field of the generate dialog; focusing it on open is the expected modal UX.
+              // eslint-disable-next-line jsx-a11y/no-autofocus
+              autoFocus
               onChange={(e) => setGenForm((g) => ({ ...g, seed: e.target.value }))}
               placeholder={t('candidates.fields.seedPlaceholder')}
             />
@@ -373,7 +376,10 @@ export default function CandidatesPage() {
       >
         <Field label={t('candidates.fields.reason')}>
           <Input
-            type="text" value={rejectReason} autoFocus
+            type="text" value={rejectReason}
+            // Focus-on-open: sole field of the reject dialog; focusing it on open is the expected modal UX.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder={t('candidates.fields.reasonPlaceholder')}
           />

@@ -58,8 +58,7 @@ const STATUS_COLOR: Record<RowStatus, string> = {
   error: '#ffd28a',
 };
 
-const OS_OPTIONS = ['', 'windows', 'linux', 'macos'] as const;
-type OsOption = (typeof OS_OPTIONS)[number];
+type OsOption = '' | 'windows' | 'linux' | 'macos';
 
 /* ──────────────────────── CSV export columns ────────────────────────────── */
 const EXPORT_COLUMNS: CsvColumn<CampaignRow>[] = [
@@ -285,7 +284,7 @@ export default function Campaign() {
                         <button
                           type="button"
                           onClick={() => selectScenario(r.scenario_id)}
-                          aria-selected={selectedId === r.scenario_id}
+                          aria-current={selectedId === r.scenario_id}
                           aria-label={t('campaign.detail.open', { name: r.name })}
                           className="text-xs font-mono text-left cursor-pointer hover:underline focus:underline focus:outline-none"
                           style={{

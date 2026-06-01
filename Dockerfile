@@ -19,8 +19,8 @@ RUN pnpm build
 # Augur API/dashboard image — uv-managed, Python 3.14.
 FROM python:3.14-slim AS runtime
 
-# uv binary (pinned via the official distroless image)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# uv binary (pinned to a specific version for reproducible builds)
+COPY --from=ghcr.io/astral-sh/uv:0.11.17 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -43,7 +43,18 @@ RUN uv sync --frozen --extra neo4j
 # 3) Copy the built React SPA from the frontend stage.
 COPY --from=frontend /app/frontend/dist ./frontend/dist
 
+# Run as an unprivileged user. /data is pre-created and owned so that a freshly
+# created named volume mounted there inherits this ownership (Docker copies the
+# image dir's ownership into an empty volume on first mount).
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin augur \
+    && mkdir -p /data \
+    && chown -R augur:augur /app /data
+USER augur
+
 EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/ready').status==200 else 1)"]
 
 # Serve the FastAPI app (bind 0.0.0.0 so it is reachable outside the container).
 CMD ["uv", "run", "--frozen", "--extra", "neo4j", \

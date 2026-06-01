@@ -1,8 +1,10 @@
+import logging
 import os
 import secrets
 from dataclasses import dataclass
 
 _VALID_ENVS = {"dev", "prod", "test"}
+_log = logging.getLogger("augur.auth")
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,12 @@ class AuthConfig:
     rl_max_failures: int = 5
     rl_window_seconds: int = 15 * 60
     rl_lockout_seconds: int = 15 * 60
+    # Per-IP failure cap (across all usernames) defends against password-spray and
+    # avoids a single username lockout being the only control. Higher than the
+    # per-username cap so NAT'd legitimate users aren't locked out prematurely.
+    rl_ip_max_failures: int = 50
+    # Only honor X-Forwarded-For when running behind a trusted reverse proxy.
+    trust_proxy: bool = False
     min_password_len: int = 12
 
 
@@ -35,8 +43,17 @@ def load_config() -> AuthConfig:
     override = os.environ.get("AUGUR_COOKIE_SECURE")
     if override is not None:
         cookie_secure = override.strip().lower() in ("1", "true", "yes", "on")
+    if env == "prod" and not cookie_secure:
+        _log.warning(
+            "AUGUR_COOKIE_SECURE is disabled in prod: session cookies will be sent "
+            "over plaintext HTTP. Only do this behind a TLS-terminating proxy."
+        )
+    trust_proxy = os.environ.get("AUGUR_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes", "on")
+    ip_max = int(os.environ.get("AUGUR_RL_IP_MAX", AuthConfig.rl_ip_max_failures))
     return AuthConfig(
         env=env, secret_key=secret,
         db_path=os.environ.get("AUGUR_DB", "data/augur.db"),
         cookie_secure=cookie_secure,
+        rl_ip_max_failures=ip_max,
+        trust_proxy=trust_proxy,
     )

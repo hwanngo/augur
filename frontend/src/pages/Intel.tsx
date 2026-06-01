@@ -163,7 +163,7 @@ export default function Intel() {
 
   const iocs = useMemo(() => parseIocs(text), [text]);
 
-  const eventIocs = result?.iocs.filter((i) => i.target === 'event') ?? [];
+  const eventIocs = useMemo(() => result?.iocs.filter((i) => i.target === 'event') ?? [], [result]);
   const techniqueIocs = result?.iocs.filter((i) => i.target === 'scenario') ?? [];
 
   const eventHitRows = useMemo<ExportRow[]>(() => {

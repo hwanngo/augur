@@ -18,6 +18,8 @@ class AuthState:
         self.sessions = SessionStore(conn, config.session_idle_seconds, config.session_max_seconds)
         self.events = AuthEvents(conn)
         self.rl = rate_limiter
+        # Per-IP limiter (set by attach_auth); guards against username-rotating spray.
+        self.rl_ip = None
 
 
 def get_state(request: Request) -> AuthState:

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Query, Request
+from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,6 +35,7 @@ from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
 from augur.connectors import get_sink
+from augur.connectors.sinks import SinkDeliveryError
 from augur.alerting.acfg import build_sink_factory
 from pydantic import BaseModel, ConfigDict
 import tempfile
@@ -171,10 +172,30 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
+        # Cheap liveness probe: the process is up and serving.
         return {"status": "ok"}
 
+    @app.get("/api/ready")
+    def ready(response: Response):
+        # Readiness probe: verify the dependencies the app needs to serve traffic.
+        checks = {"database": False, "graph_backend": False}
+        try:
+            app.state.auth.conn.execute("SELECT 1").fetchone()
+            checks["database"] = True
+        except Exception:
+            pass
+        try:
+            _pivot_backend.get_node("__readiness_probe__")  # cheap reachability call
+            checks["graph_backend"] = True
+        except Exception:
+            pass
+        ok = all(checks.values())
+        if not ok:
+            response.status_code = 503
+        return {"status": "ready" if ok else "not_ready", "checks": checks}
+
     @app.get("/api/detections")
-    def detections(min_proximity: float = 0.30,
+    def detections(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                    from_: str | None = Query(None, alias="from"),
                    to: str | None = Query(None, alias="to"),
                    _=Depends(require_role("viewer"))):
@@ -186,7 +207,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return [d for d in dets if d["proximity"] >= min_proximity]
 
     @app.get("/api/host_risk")
-    def host_risk(min_proximity: float = 0.30,
+    def host_risk(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                   from_: str | None = Query(None, alias="from"),
                   to: str | None = Query(None, alias="to"),
                   _=Depends(require_role("viewer"))):
@@ -200,7 +221,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return {"hosts": compute_host_risk(filtered, topology)}
 
     @app.get("/api/momentum")
-    def momentum(min_proximity: float = 0.30,
+    def momentum(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                  steps: int = 6,
                  from_: str | None = Query(None, alias="from"),
                  to: str | None = Query(None, alias="to"),
@@ -226,7 +247,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                 "bounds": [b.isoformat() for b in bounds], "series": series}
 
     @app.get("/api/handover")
-    def handover(min_proximity: float = 0.30,
+    def handover(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                  from_: str | None = Query(None, alias="from"),
                  to: str | None = Query(None, alias="to"),
                  _=Depends(require_role("viewer"))):
@@ -275,7 +296,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
                                      from_iso=frm.isoformat(), to_iso=t.isoformat())
 
     @app.get("/api/attack_paths")
-    def attack_paths(min_proximity: float = 0.30,
+    def attack_paths(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                      from_: str | None = Query(None, alias="from"),
                      to: str | None = Query(None, alias="to"),
                      entry_zone: str | None = Query(None),
@@ -300,7 +321,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def campaign(tactic: str | None = Query(None),
                  scenario_ids: str | None = Query(None),
                  os_family: str | None = Query(None),
-                 min_proximity: float = 1.0,
+                 min_proximity: float = Query(1.0, ge=0.0, le=1.0),
                  _=Depends(require_role("viewer"))):
         ids = tuple(s.strip() for s in scenario_ids.split(",") if s.strip()) if scenario_ids else None
         try:
@@ -460,7 +481,7 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return coverage_gap_matrix(scenarios, topology)
 
     @app.get("/api/navigator_layer")
-    def navigator_layer(type: str = "coverage", min_proximity: float = 0.30,
+    def navigator_layer(type: str = "coverage", min_proximity: float = Query(0.30, ge=0.0, le=1.0),
                         from_: str | None = Query(None, alias="from"),
                         to: str | None = Query(None, alias="to"),
                         _=Depends(require_role("viewer"))):
@@ -531,6 +552,8 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=f"sink not available: {body.sink!r}")
         try:
             sink.emit(detection)
+        except SinkDeliveryError as exc:                  # remote sink failed → 502, not an unhandled 500
+            raise HTTPException(status_code=502, detail=f"sink delivery failed: {exc}")
         finally:
             close = getattr(sink, "close", None)
             if callable(close):
@@ -544,6 +567,28 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         return platform_metrics(app.state.auth)
 
     state = attach_auth(app)  # mounts /api/auth + /api/users, sets app.state.auth
+
+    # Security headers on every response (defense-in-depth behind React's escaping).
+    # CSP allows inline styles (the SPA uses inline style attributes heavily) but no
+    # inline scripts; HSTS only in prod (where TLS is expected).
+    _csp = (
+        "default-src 'self'; script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    )
+    _is_prod = state.config.env == "prod"
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Content-Security-Policy", _csp)
+        if _is_prod:
+            resp.headers.setdefault("Strict-Transport-Security",
+                                    "max-age=63072000; includeSubDomains")
+        return resp
     from augur.generative.router import attach_generative
     attach_generative(app, state)   # mounts /api/generate + /api/candidates over scenarios/
     from augur.alerting.router import attach_alerting
@@ -565,9 +610,13 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             # handles client-side deep-links (/users, /scenarios) on hard refresh.
             @app.get("/{full_path:path}", include_in_schema=False)
             async def spa_fallback(request: Request, full_path: str):
-                # Serve real files that exist (favicon, etc.)
-                candidate = web / full_path
-                if candidate.is_file():
+                # Serve real files that exist (favicon, etc.) — but only if they
+                # resolve *inside* the dist root. Without this containment check a
+                # path like %2e%2e/secret (decoded to ../secret) would escape the
+                # web root and leak arbitrary files (DB, .env, source).
+                web_root = web.resolve()
+                candidate = (web / full_path).resolve()
+                if (candidate == web_root or web_root in candidate.parents) and candidate.is_file():
                     return FileResponse(str(candidate))
                 # Fall back to SPA shell
                 return FileResponse(str(spa_index))

@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from augur.auth.config import load_config
 from augur.auth.deps import (COOKIE_NAME, AuthState, get_current_user, get_state, verify_csrf)
 from augur.auth.hashing import hash_password, needs_rehash, verify_password
-from augur.auth.policy import check_password
+from augur.auth.policy import check_password, MAX_PASSWORD_LEN
 from augur.auth.ratelimit import RateLimiter
 from augur.auth.store import connect
 
@@ -20,17 +20,40 @@ class _ChangePassword(BaseModel):
 _DUMMY_HASH = hash_password("timing-equalizer-not-a-real-account")
 
 
-def _client_ip(request: Request) -> str:
+def _client_ip(request: Request, state: "AuthState | None" = None) -> str:
+    # Only trust X-Forwarded-For when explicitly configured to run behind a proxy;
+    # otherwise XFF is attacker-controlled and would let a client spoof its IP to
+    # evade per-IP throttling. Falls back to the socket peer. Prefer the already
+    # resolved AuthState.config; only load_config() as a fallback (e.g. unit tests
+    # that call this helper without a state) — never per-request in the app path.
+    if state is not None:
+        trust = state.config.trust_proxy
+    else:
+        try:
+            trust = load_config().trust_proxy
+        except Exception:
+            trust = False
+    if trust:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            return xff.split(",")[0].strip()
     return request.client.host if request.client else "?"
 
 
 @auth_router.post("/login")
 def login(request: Request, response: Response, username: str = Form(...),
           password: str = Form(...), state: AuthState = Depends(get_state)):
-    ip = _client_ip(request)
-    if state.rl.is_locked(username):
+    ip = _client_ip(request, state)
+    if state.rl.is_locked(username) or (state.rl_ip and state.rl_ip.is_locked(ip)):
         state.events.log("login_lockout", username=username, ip=ip)
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many attempts; try later")
+    # Reject absurdly long passwords BEFORE the (CPU-bound) argon2 verify — this
+    # is the pre-auth surface, so the cap must apply here, not just on signup.
+    if len(password) > MAX_PASSWORD_LEN:
+        state.rl.record_failure(username)
+        if state.rl_ip:
+            state.rl_ip.record_failure(ip)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
     user = state.users.get_by_username(username)
     if user is None or user.disabled:
         verify_password(_DUMMY_HASH, password)   # equalize timing with a real argon2 verify
@@ -39,11 +62,15 @@ def login(request: Request, response: Response, username: str = Form(...),
         ok = verify_password(user.password_hash, password)
     if not ok:
         state.rl.record_failure(username)
+        if state.rl_ip:
+            state.rl_ip.record_failure(ip)
         state.events.log("login_failed", username=username, ip=ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
     if needs_rehash(user.password_hash):
         state.users.set_password(user.id, hash_password(password))
     state.rl.reset(username)
+    if state.rl_ip:
+        state.rl_ip.reset(ip)
     sess = state.sessions.create_session(user.id)
     state.events.log("login_ok", username=username, ip=ip)
     response.set_cookie(COOKIE_NAME, sess.id, httponly=True, samesite="strict",
@@ -58,7 +85,7 @@ def logout(request: Request, response: Response, _csrf: None = Depends(verify_cs
     if sid:
         state.sessions.delete(sid)
     response.delete_cookie(COOKIE_NAME, path="/")
-    state.events.log("logout", username=user.username, ip=_client_ip(request))
+    state.events.log("logout", username=user.username, ip=_client_ip(request, state))
     return {"ok": True}
 
 
@@ -91,7 +118,7 @@ def change_password(request: Request, body: _ChangePassword,
     for sess in state.sessions.list_for_user(user.id):
         if sess.id != current_sid:
             state.sessions.delete(sess.id)
-    state.events.log("password_changed", username=user.username, ip=_client_ip(request))
+    state.events.log("password_changed", username=user.username, ip=_client_ip(request, state))
     return {"ok": True}
 
 
@@ -121,7 +148,7 @@ def revoke_session(sid: str, request: Request,
     if sess is None or sess.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "session not found")
     state.sessions.delete(sid)
-    state.events.log("session_revoked", username=user.username, ip=_client_ip(request))
+    state.events.log("session_revoked", username=user.username, ip=_client_ip(request, state))
     return {"ok": True}
 
 
@@ -135,6 +162,8 @@ def attach_auth(app: FastAPI, *, rate_limiter: RateLimiter | None = None) -> Aut
     rl = rate_limiter or RateLimiter(config.rl_max_failures, config.rl_window_seconds,
                                      config.rl_lockout_seconds)
     state = AuthState(conn, config, rl)
+    state.rl_ip = RateLimiter(config.rl_ip_max_failures, config.rl_window_seconds,
+                              config.rl_lockout_seconds)
     app.state.auth = state
     app.include_router(auth_router)
     app.include_router(users_router)

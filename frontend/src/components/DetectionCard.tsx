@@ -402,14 +402,19 @@ export default function DetectionCard({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: 'rgba(0,0,0,0.6)' }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('dashboard.playbook.previewTitle')}
+          // Presentational backdrop: click or Escape dismisses. The dialog semantics live on the inner panel.
           onClick={() => setDispatched(null)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setDispatched(null); }}
+          role="presentation"
         >
+          {/* Dialog panel: onClick only stops the backdrop's dismiss; it is not an interactive control. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
           <div
             className="rounded-xl border p-4 space-y-3 max-w-lg w-full max-h-[80vh] overflow-auto"
             style={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('dashboard.playbook.previewTitle')}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">

@@ -47,6 +47,13 @@ export default defineConfig({
   base: '/',
   build: {
     outDir: 'dist',
+    // Lock intent: never ship source maps for production (avoids leaking source).
+    sourcemap: false,
+    // Don't emit the inline module-preload polyfill: the server sends a strict
+    // CSP with `script-src 'self'` (no 'unsafe-inline'), which would otherwise
+    // block the inline bootstrap and blank the SPA. Modern browsers (our target)
+    // support modulepreload natively.
+    modulePreload: { polyfill: false },
   },
   resolve: {
     alias: {

@@ -153,7 +153,7 @@ export default function AttackPaths() {
         setError(err instanceof ApiError ? err.message : tRef.current('attackPaths.failedLoad'));
         setLoading(false);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, []);
 
   const elements = useMemo(() => (data ? toElements(data) : []), [data]);

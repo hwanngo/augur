@@ -226,7 +226,7 @@ export default function HostRisk() {
                     <button
                       type="button"
                       onClick={() => selectHost(h.hostname)}
-                      aria-selected={selectedHost === h.hostname}
+                      aria-current={selectedHost === h.hostname}
                       aria-label={t('hostRisk.detail.open', { name: h.hostname })}
                       className="font-medium font-mono text-xs text-left cursor-pointer hover:underline focus:underline focus:outline-none"
                       style={{

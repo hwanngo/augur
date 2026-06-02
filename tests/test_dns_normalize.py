@@ -80,3 +80,53 @@ def test_windows_emitter_emits_eid22_dns_query_roundtrips():
     ev = win_normalize(raw)
     assert ev.kind == "dns_query" and ev.domain == "ctldl.windowsupdate.com"
     assert ev.process_guid == "HR_User_PC:1001"
+
+
+from augur.simulator.baseline import generate_baseline, DEMO_BAD_DOMAINS, BENIGN_DOMAINS
+from augur.simulator.config import SimConfig
+from augur.simulator.profiles import MachineProfile
+from augur.normalize.registry import normalize_events as _norm_all
+
+
+def _win_lnx_profiles():
+    return [MachineProfile("HR_User_PC", "windows", ["alice"]),
+            MachineProfile("CORP-JENKINS01", "linux", ["jenkins"])]
+
+
+def test_baseline_emits_windows_only_dns_events():
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=12)
+    base = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+    raws = generate_baseline(_win_lnx_profiles(), cfg, base)
+    dns = [r for r in raws if r.get("event_id") == 22]
+    assert dns, "baseline must emit at least one dns_query event"
+    # every DNS event is on a Windows host and carries a query_name
+    assert all(r["source_type"] == "windows_sysmon" for r in dns)
+    assert all(r["host"] == "HR_User_PC" for r in dns)
+    assert all(r.get("query_name") for r in dns)
+    # the Linux host NEVER carries a dns_query
+    assert not any(r["host"] == "CORP-JENKINS01" and r.get("event_id") == 22 for r in raws)
+
+
+def test_baseline_dns_is_deterministic_under_fixed_seed():
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=12)
+    base = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+    a = [r for r in generate_baseline(_win_lnx_profiles(), cfg, base) if r.get("event_id") == 22]
+    b = [r for r in generate_baseline(_win_lnx_profiles(), cfg, base) if r.get("event_id") == 22]
+    assert a == b
+
+
+def test_baseline_dns_includes_a_demo_bad_domain():
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=12)
+    base = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+    raws = generate_baseline(_win_lnx_profiles(), cfg, base)
+    queried = {r["query_name"] for r in raws if r.get("event_id") == 22}
+    assert queried & set(DEMO_BAD_DOMAINS), "a demo-bad domain must be queried so a watchlist can hit"
+    assert queried & set(BENIGN_DOMAINS), "benign domains must also be present"
+
+
+def test_baseline_dns_events_normalize_cleanly():
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=12)
+    base = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+    raws = generate_baseline(_win_lnx_profiles(), cfg, base)
+    evs = _norm_all(raws)  # must not raise on the EID-22 events
+    assert any(e.kind == "dns_query" and e.domain for e in evs)

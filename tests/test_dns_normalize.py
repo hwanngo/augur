@@ -22,3 +22,40 @@ def test_normalized_event_domain_defaults_none():
         kind="process_create", host="HR_User_PC", event_id=1,
     )
     assert ev.domain is None
+
+
+import pytest
+
+from augur.normalize.windows_sysmon import normalize as win_normalize
+from augur.normalize.registry import normalize_events
+
+
+def _dns_raw(ts="2026-01-01T09:00:00+00:00", host="HR_User_PC", query="update.microsoft.com"):
+    return {"source_type": "windows_sysmon", "event_id": 22, "timestamp": ts, "host": host,
+            "process_guid": "HR_User_PC:1001", "query_name": query}
+
+
+def test_eid22_normalizes_to_dns_query_without_raising():
+    ev = win_normalize(_dns_raw())
+    assert ev.kind == "dns_query"
+    assert ev.domain == "update.microsoft.com"
+    assert ev.host == "HR_User_PC"
+    assert ev.process_guid == "HR_User_PC:1001"
+    assert ev.event_id == 22
+
+
+def test_unknown_eid_still_raises():
+    with pytest.raises(ValueError):
+        win_normalize({"event_id": 999, "timestamp": "2026-01-01T09:00:00+00:00", "host": "h"})
+
+
+def test_mixed_corpus_including_eid22_loads():
+    raws = [
+        {"source_type": "windows_sysmon", "event_id": 1, "timestamp": "2026-01-01T09:00:00+00:00",
+         "host": "HR_User_PC", "process_guid": "HR_User_PC:1", "process_name": "chrome.exe",
+         "process_path": "C:\\x\\chrome.exe", "command_line": "chrome.exe"},
+        _dns_raw(ts="2026-01-01T09:00:05+00:00"),
+    ]
+    evs = normalize_events(raws)
+    assert len(evs) == 2
+    assert {e.kind for e in evs} == {"process_create", "dns_query"}

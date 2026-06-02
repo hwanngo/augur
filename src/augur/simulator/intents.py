@@ -22,3 +22,4 @@ class EventIntent:
     behavior: str | None = None
     target: str | None = None
     granted_access: str | None = None
+    hashes: dict | None = None      # optional override; Windows process_create derives one in the emitter

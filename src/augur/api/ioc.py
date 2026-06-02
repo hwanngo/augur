@@ -5,9 +5,10 @@ data can actually carry: process_name (exact), image (substring), command (subst
 (case-insensitive, any algo), and domain (exact, case-insensitive) against the NormalizedEvent fields,
 and technique against the scenario library + cached detections. ip is matched (exact string) against
 NormalizedEvent.dest_ip in the (synthetic) Windows network-connection telemetry (Sysmon EID 3), which uses
-RFC 5737 documentation ranges. ipv6/CIDR stay rejected (v1 is exact v4 match only). Hashes, DNS-query
-domains, and dest IPs exist only on Windows (windows_sysmon) telemetry in this corpus and are
-synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
+RFC 5737 documentation ranges. ipv6/CIDR stay rejected (v1 is exact v4 match only). DNS + dest-IP
+telemetry now exists on all three OSes — native on Windows (Sysmon) and the Linux auditd connect(2)
+syscall, and as an explicit agent/EDR overlay for Linux DNS and macOS DNS/connections (Increment 4).
+All synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
 """
 from augur.api.feed import load_normalized
 
@@ -22,10 +23,12 @@ HONESTY_NOTE = (
     "telemetry. Hash IOCs are matched against file hashes, domain IOCs against queried domains in the "
     "(synthetic) DNS-query telemetry, and IP IOCs against destination IPs in the (synthetic) "
     "network-connection telemetry, which uses RFC 5737 documentation ranges that can never collide with "
-    "real-world addresses — a match validates the hunting pipeline, not real-world prevalence — and "
-    "hashes, DNS, and connection events exist only on Windows telemetry in this corpus. IPv6 dest "
-    "addresses and CIDR ranges are not yet evaluated (v1 is exact v4 match only). Technique IOCs match "
-    "the scenario library + detections, not raw events."
+    "real-world addresses — a match validates the hunting pipeline, not real-world prevalence. DNS and "
+    "connection telemetry exists on Windows, Linux, and macOS: native on Windows (Sysmon) and the Linux "
+    "auditd connect(2) syscall, and as an explicit agent/EDR overlay for Linux DNS and macOS DNS/connections "
+    "(auditd does not resolve DNS and stable ESF has no DNS/socket NOTIFY) — never claimed as more than the "
+    "source genuinely carries. IPv6 dest addresses and CIDR ranges are not yet evaluated (v1 is exact v4 "
+    "match only). Technique IOCs match the scenario library + detections, not raw events."
 )
 
 

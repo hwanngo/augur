@@ -483,8 +483,9 @@ danh sách; không thay đổi trạng thái).
 > và `ip` ĐƯỢC đánh giá**: `hash` đối chiếu file-hash *tổng hợp* suy ra tất định, `domain` (host chính xác,
 > không phân biệt hoa thường) đối chiếu domain được truy vấn trong telemetry DNS-query *tổng hợp* (Sysmon EID
 > 22), và `ip` (chuỗi v4 chính xác) đối chiếu dest IP trong telemetry kết nối mạng *tổng hợp* (Sysmon EID 3),
-> dùng **dải tài liệu RFC 5737** không bao giờ trùng với địa chỉ thực — cả ba chỉ tồn tại trên telemetry
-> Windows (`windows_sysmon`) trong corpus này, và khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức phổ
+> dùng **dải tài liệu RFC 5737** không bao giờ trùng với địa chỉ thực — telemetry DNS + dest-IP tồn tại trên
+> **Windows, Linux và macOS** (native trên Windows Sysmon và syscall `connect(2)` của auditd Linux; lớp phủ
+> agent/EDR rõ ràng cho DNS Linux và DNS/kết nối macOS), và khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức phổ
 > biến thực tế. **IOC `ipv6` và CIDR bị từ chối cứng (`422`)** — luồng tổng hợp chỉ khớp v4 chính xác (hoãn
 > lại). IOC `technique` khớp với **thư viện kịch bản + phát hiện**, không phải sự kiện thô (một mục tiêu khác).
 > Caveat mang trong `summary.honesty_note`.
@@ -519,7 +520,7 @@ analyst xem tập matchable, đẩy vào watchlist rồi chạy match như thư�
 > được phân loại `matchable: true/false` theo telemetry của Augur. **`technique`, `process_name`, `file_path`
 > (→ `image`), `md5`/`sha1`/`sha256` (→ `hash`), `domain` (→ `domain`) và `ip` (IPv4 → `ip`)** là matchable
 > — chính xác là các type mà `POST /api/ioc_match` chấp nhận (hash, domain và dest IP khớp telemetry
-> endpoint/DNS/kết nối Windows tổng hợp dùng dải tài liệu RFC 5737, không phải nguồn reputation). IPv4
+> endpoint/DNS/kết nối đa-OS (Windows/Linux/macOS) tổng hợp dùng dải tài liệu RFC 5737, không phải nguồn reputation). IPv4
 > private/reserved bị lọc bỏ (không bao giờ là IOC CTI).
 > `ipv6` / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
 > verbatim ("IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)", "…no registry

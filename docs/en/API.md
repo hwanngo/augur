@@ -494,9 +494,10 @@ because it carries a list body; it changes no state).
 > and `ip` IOCs ARE evaluated**: `hash` against the *synthetic*, deterministically-derived file hashes,
 > `domain` (exact host, case-insensitive) against queried domains in the *synthetic* DNS-query telemetry
 > (Sysmon EID 22), and `ip` (exact v4 string) against destination IPs in the *synthetic* network-connection
-> telemetry (Sysmon EID 3), which uses **RFC 5737 documentation ranges** that can never collide with
-> real-world addresses — all three exist only on Windows (`windows_sysmon`) telemetry in this corpus, and a
-> match validates the hunting pipeline, NOT real-world prevalence. **`ipv6` and CIDR IOCs are hard-rejected
+> telemetry, which uses **RFC 5737 documentation ranges** that can never collide with
+> real-world addresses — DNS + dest-IP telemetry exists on **Windows, Linux, and macOS** (native on Windows
+> Sysmon and the Linux auditd `connect(2)` syscall; an explicit agent/EDR overlay for Linux DNS and macOS
+> DNS/connections), and a match validates the hunting pipeline, NOT real-world prevalence. **`ipv6` and CIDR IOCs are hard-rejected
 > (`422`)** — the synthetic stream is v4 exact-match only (deferred). `technique` IOCs match the **scenario
 > library + detections**, not raw events (a different target). The caveat is carried in
 > `summary.honesty_note`.
@@ -532,8 +533,8 @@ unchanged match.
 > classified `matchable: true/false` against Augur's telemetry. **`technique`, `process_name`, `file_path`
 > (→ `image`), `md5`/`sha1`/`sha256` (→ `hash`), `domain` (→ `domain`), and `ip` (IPv4 → `ip`)** are
 > matchable — exactly the types `POST /api/ioc_match` accepts (hashes, domains, and dest IPs match the
-> synthetic Windows endpoint/DNS/connection telemetry using RFC 5737 documentation ranges, not a reputation
-> feed). Private/reserved IPv4 is filtered out (never a CTI IOC). `ipv6` / URL / email / CVE / registry
+> synthetic multi-OS (Windows/Linux/macOS) endpoint/DNS/connection telemetry using RFC 5737 documentation
+> ranges, not a reputation feed). Private/reserved IPv4 is filtered out (never a CTI IOC). `ipv6` / URL / email / CVE / registry
 > indicators are returned in a separate `unmatchable` array, each with the verbatim reason ("IPv6 dest
 > addresses are not yet in the corpus (synthetic stream is v4-only)", "…no registry fields", "CVE is context
 > only — not an Augur telemetry field"). The split is structural (two arrays), never a silent flag, and the

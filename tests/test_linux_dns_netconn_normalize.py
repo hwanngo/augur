@@ -43,3 +43,33 @@ def test_connect_and_image_load_disambiguate_in_one_pass():
     evs = [normalize(_connect()), normalize(_image_load())]
     kinds = [e.kind for e in evs]
     assert kinds == ["network_connect", "image_load"]
+
+
+def _dns_overlay(ts="2026-01-01T09:00:03+00:00", host="CORP-JENKINS01",
+                 query="evil-c2.example.com", pid=2003):
+    return {"source_type": "linux_auditd", "type": "EDR", "behavior": "dns_query",
+            "timestamp": ts, "host": host, "pid": pid, "query_name": query}
+
+
+def _behavior_overlay(ts="2026-01-01T09:00:04+00:00", host="CORP-JENKINS01", pid=2004):
+    return {"source_type": "linux_auditd", "type": "EDR", "behavior": "credential_access",
+            "timestamp": ts, "host": host, "pid": pid, "target": "/etc/shadow"}
+
+
+def test_dns_edr_overlay_maps_to_dns_query():
+    ev = normalize(_dns_overlay())
+    assert ev is not None
+    assert ev.kind == "dns_query"
+    assert ev.domain == "evil-c2.example.com"
+    assert ev.host == "CORP-JENKINS01"
+    assert ev.process_guid == "CORP-JENKINS01:2003"
+    assert ev.os_family == "linux"
+
+
+def test_non_dns_edr_overlay_still_maps_to_behavior():
+    ev = normalize(_behavior_overlay())
+    assert ev is not None
+    assert ev.kind == "behavior"
+    assert ev.behavior == "credential_access"
+    assert ev.target == "/etc/shadow"
+    assert ev.domain is None

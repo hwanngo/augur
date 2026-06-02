@@ -78,6 +78,14 @@ def normalize(raw: dict) -> NormalizedEvent | None:
             api_hooking_detected=bool(raw.get("api_hooking_detected", False)),
             hooked_functions=raw.get("hooked_functions", []),
             source_type="linux_auditd", os_family="linux", raw_event_type="SYSCALL")
+    if t == "EDR" and raw.get("behavior") == "dns_query":
+        # Agent/EDR DNS overlay — auditd does NOT resolve DNS; this is an explicit overlay record
+        # (Falco/eBPF/vendor agent). Inert: domain is in no criteria field map (Invariant 6).
+        return NormalizedEvent(
+            timestamp=ts, kind="dns_query", host=host, event_id="EDR",
+            process_guid=_guid(raw.get("pid")),
+            domain=raw.get("query_name"),
+            source_type="linux_auditd", os_family="linux", raw_event_type="EDR")
     if t == "EDR":
         return NormalizedEvent(
             timestamp=ts, kind="behavior", host=host, event_id="EDR",

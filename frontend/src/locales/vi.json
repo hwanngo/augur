@@ -889,6 +889,31 @@
       "inspect": "Kiểm tra thành viên {{id}}"
     }
   },
+  "incidentResponse": {
+    "tab": "Ứng phó",
+    "title": "Kế hoạch ứng phó hợp nhất",
+    "open": "Xem ứng phó",
+    "drawerTitle": "Ứng phó — {{id}}",
+    "derivedFrom": "Chiến thuật chủ đạo",
+    "scopedHosts": "Host trong phạm vi",
+    "fromScenarios": "từ",
+    "loading": "Đang tải kế hoạch ứng phó…",
+    "failed": "Không tải được kế hoạch ứng phó.",
+    "empty": "Không có kế hoạch ứng phó cho sự cố này.",
+    "unresolved": "Kịch bản chưa khớp (đã bỏ qua): {{ids}}",
+    "section": {
+      "contain": "Khống chế",
+      "eradicate": "Loại bỏ",
+      "recover": "Khôi phục",
+      "validate": "Kiểm chứng"
+    },
+    "csv": {
+      "export": "Xuất CSV",
+      "section": "Phần",
+      "action": "Hành động",
+      "fromScenarios": "Từ kịch bản"
+    }
+  },
   "detectionHealth": {
     "title": "Tình trạng phát hiện",
     "subtitle": "Kịch bản nào đang kích hoạt, một phần, im lặng hay chưa từng kích hoạt trên tập dữ liệu này",

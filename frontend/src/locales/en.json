@@ -889,6 +889,31 @@
       "inspect": "Inspect member {{id}}"
     }
   },
+  "incidentResponse": {
+    "tab": "Response",
+    "title": "Consolidated response plan",
+    "open": "View response",
+    "drawerTitle": "Response — {{id}}",
+    "derivedFrom": "Driving tactics",
+    "scopedHosts": "Scoped hosts",
+    "fromScenarios": "from",
+    "loading": "Loading response plan…",
+    "failed": "Failed to load response plan.",
+    "empty": "No response plan for this incident.",
+    "unresolved": "Unresolved scenarios (skipped): {{ids}}",
+    "section": {
+      "contain": "Contain",
+      "eradicate": "Eradicate",
+      "recover": "Recover",
+      "validate": "Validate"
+    },
+    "csv": {
+      "export": "Export CSV",
+      "section": "Section",
+      "action": "Action",
+      "fromScenarios": "From scenarios"
+    }
+  },
   "detectionHealth": {
     "title": "Detection Health",
     "subtitle": "Which scenarios are firing, partial, silent, or never fired over this corpus",

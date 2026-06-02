@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timedelta
 
+from augur.enums import Criticality
 from augur.scenarios.schema import Scenario
 from augur.topology.network import Topology
 
@@ -107,6 +108,55 @@ def relocate_zone(
         e2["host"] = target
         out.append(e2)
     return out, target
+
+
+def relink_host(
+    trace: list[dict], scenario: Scenario, topology: Topology, step_id: int
+) -> tuple[list[dict], str | None]:
+    """Move every event realizing ``step_id``..end onto a SECOND applicable host
+    (``h1``), breaking the ``same_host`` link between step ``step_id-1`` (on ``h0``)
+    and step ``step_id`` (on ``h1``).
+
+    ``step_id`` must be >= 2 (step 1 is the anchor — there is no prior link to break).
+    Returns ``(mutated_trace, h1)`` or ``(copied_trace, None)`` when no distinct
+    second eligible host exists (caller records ``status='no_distinct_host'``).
+
+    Both ``h0`` and ``h1`` are inside ``applicable_zones`` and meet
+    ``critical_assets_only`` (reusing the synth's eligibility filter), so the
+    relocated candidates still clear ``_spatial_ok`` — the ONLY gate that can reject
+    is ``_link_ok``. Pure; deterministic.
+    """
+    _validate_step_id(scenario, step_id)
+    if step_id < 2:
+        raise ValueError("relink_host requires step_id >= 2 (step 1 is the anchor)")
+
+    sc = scenario.spatial_constraints
+    # Eligibility filter copied (import-free) from synth._pick_hosts: applicable
+    # zone ∩ criticality. Topology order (NOT sorted) so h0/h1 match the synth's
+    # own pair (`_pick_hosts` uses `ok[:2]`): the synth emits the base trace on
+    # h0, so relinking step k..end to h1 (the synth's distinct second host) is
+    # GUARANTEED to straddle h0/h1 and break the same_host link. Deterministic.
+    eligible: list[str] = []
+    for a in topology.assets:
+        if (
+            a.zone.value in sc.applicable_zones
+            and (not sc.critical_assets_only or a.criticality == Criticality.CRITICAL)
+            and a.hostname not in eligible
+        ):
+            eligible.append(a.hostname)
+    if len(eligible) < 2:
+        return [copy.deepcopy(e) for e in trace], None
+    h1 = eligible[1]
+
+    relinked_guids = {_step_guid(sid) for sid in range(step_id, scenario.step_count + 1)}
+
+    out: list[dict] = []
+    for e in trace:
+        e2 = copy.deepcopy(e)
+        if e.get("process_guid") in relinked_guids:
+            e2["host"] = h1
+        out.append(e2)
+    return out, h1
 
 
 def _first_ts(trace: list[dict], guid: str) -> datetime | None:

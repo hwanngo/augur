@@ -24,6 +24,7 @@
     "appName": "Augur",
     "pivot": "Đồ thị Xoay trục",
     "stack": "Xếp chồng",
+    "detectionHealth": "Tình trạng phát hiện",
     "section": {
       "operations": "Vận hành",
       "investigate": "Điều tra",
@@ -849,6 +850,46 @@
       "criticality": "Mức nghiêm trọng",
       "hostsTruncated": "Đang hiển thị {{shown}} trong {{total}} máy đầu tiên",
       "samplesTruncated": "Đang hiển thị {{shown}} mẫu đầu tiên"
+    }
+  },
+  "detectionHealth": {
+    "title": "Tình trạng phát hiện",
+    "subtitle": "Kịch bản nào đang kích hoạt, một phần, im lặng hay chưa từng kích hoạt trên tập dữ liệu này",
+    "honesty": "Tình trạng được tính trên CHỈ tập dữ liệu đã nạp này. SILENT/NEVER nghĩa là kịch bản không kích hoạt trong dữ liệu này — KHÔNG phải phát hiện bị hỏng trong môi trường thật. \"Lần cuối kích hoạt\" là mốc thời gian trong tập dữ liệu, không phải thời gian thực. Đây là tín hiệu sống còn, không phải số lượng cảnh báo hay tuyên bố hiệu quả thực tế.",
+    "failed": "Không tải được tình trạng phát hiện.",
+    "empty": "Chưa nạp kịch bản nào.",
+    "loading": "Đang tải tình trạng phát hiện…",
+    "states": {
+      "FIRING": "Đang kích hoạt",
+      "PARTIAL": "Một phần",
+      "SILENT": "Im lặng",
+      "NEVER": "Chưa bao giờ"
+    },
+    "stateAria": {
+      "SILENT": "Vắng mặt trong tập dữ liệu này — không phải tuyên bố hỏng trong môi trường thật",
+      "NEVER": "Vắng mặt trong tập dữ liệu này — không phải tuyên bố hỏng trong môi trường thật"
+    },
+    "summary": "{{total}} kịch bản — {{firing}} kích hoạt, {{partial}} một phần, {{silent}} im lặng, {{never}} chưa bao giờ",
+    "span": "Khoảng dữ liệu: {{from}} → {{to}}",
+    "spanEmpty": "Tập dữ liệu rỗng",
+    "cols": {
+      "scenario": "Kịch bản",
+      "state": "Trạng thái",
+      "proximity": "Độ gần tối đa",
+      "fireCount": "Số lần kích hoạt",
+      "lastFired": "Lần cuối kích hoạt (giờ dữ liệu)",
+      "hosts": "Máy",
+      "severity": "Mức nghiêm trọng",
+      "os": "Hệ điều hành"
+    },
+    "inspectRow": "Xem chi tiết {{id}}",
+    "drawer": {
+      "tactics": "Chiến thuật",
+      "fireCount": "Số lần kích hoạt (cửa sổ)",
+      "lastFired": "Lần cuối kích hoạt (giờ dữ liệu)",
+      "maxProximity": "Độ gần tối đa",
+      "hosts": "Máy bị ảnh hưởng",
+      "never": "Chưa từng kích hoạt trong tập dữ liệu này"
     }
   },
   "pivot": {

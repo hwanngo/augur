@@ -24,6 +24,7 @@
     "appName": "Augur",
     "pivot": "Pivot Graph",
     "stack": "Stacking",
+    "detectionHealth": "Detection Health",
     "section": {
       "operations": "Operations",
       "investigate": "Investigate",
@@ -849,6 +850,46 @@
       "criticality": "Criticality",
       "hostsTruncated": "Showing first {{shown}} of {{total}} hosts",
       "samplesTruncated": "Showing first {{shown}} samples"
+    }
+  },
+  "detectionHealth": {
+    "title": "Detection Health",
+    "subtitle": "Which scenarios are firing, partial, silent, or never fired over this corpus",
+    "honesty": "Health is computed over THIS loaded corpus only. SILENT/NEVER means the scenario did not fire in this data — NOT that the detection is broken in production. \"Last fired\" is a corpus timestamp, not wall-clock. This is a liveness signal, not an alert volume or a production-efficacy claim.",
+    "failed": "Failed to load detection health.",
+    "empty": "No scenarios loaded.",
+    "loading": "Loading detection health…",
+    "states": {
+      "FIRING": "Firing",
+      "PARTIAL": "Partial",
+      "SILENT": "Silent",
+      "NEVER": "Never"
+    },
+    "stateAria": {
+      "SILENT": "Absent from this corpus — not a production-broken claim",
+      "NEVER": "Absent from this corpus — not a production-broken claim"
+    },
+    "summary": "{{total}} scenarios — {{firing}} firing, {{partial}} partial, {{silent}} silent, {{never}} never",
+    "span": "Corpus span: {{from}} → {{to}}",
+    "spanEmpty": "Empty corpus",
+    "cols": {
+      "scenario": "Scenario",
+      "state": "State",
+      "proximity": "Max proximity",
+      "fireCount": "Fire count",
+      "lastFired": "Last fired (corpus time)",
+      "hosts": "Hosts",
+      "severity": "Severity",
+      "os": "OS"
+    },
+    "inspectRow": "Inspect {{id}}",
+    "drawer": {
+      "tactics": "Tactics",
+      "fireCount": "Fire count (windows)",
+      "lastFired": "Last fired (corpus time)",
+      "maxProximity": "Max proximity",
+      "hosts": "Affected hosts",
+      "never": "Never fired in this corpus"
     }
   },
   "pivot": {

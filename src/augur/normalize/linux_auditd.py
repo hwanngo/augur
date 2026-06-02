@@ -60,6 +60,14 @@ def normalize(raw: dict) -> NormalizedEvent | None:
             parent_process_name=_basename(raw.get("ppid_exe")),
             integrity_level=None,
             source_type="linux_auditd", os_family="linux", raw_event_type="EXECVE")
+    if t == "SYSCALL" and raw.get("syscall") == "connect":
+        # Realistic auditd connect(2) capture: decoded destination (daddr/dport). Inert: the engine
+        # never reads dest_ip/dest_port (Invariant 6). Honest-native — the most native of the 4 new paths.
+        return NormalizedEvent(
+            timestamp=ts, kind="network_connect", host=host, event_id="SYSCALL",
+            process_guid=_guid(raw.get("pid")),
+            dest_ip=raw.get("daddr"), dest_port=raw.get("dport"),
+            source_type="linux_auditd", os_family="linux", raw_event_type="SYSCALL")
     if t == "SYSCALL" and raw.get("name"):
         img = raw["name"]
         return NormalizedEvent(

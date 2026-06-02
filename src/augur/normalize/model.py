@@ -39,6 +39,8 @@ class NormalizedEvent:
     target: str | None = None
     granted_access: str | None = None
     reason: str | None = None
+    # network (Increment 2: optional + inert; the matcher never reads this — domain is in no field map)
+    domain: str | None = None
     # provenance (P1: optional + inert; the matcher never reads these)
     source_type: str | None = None
     os_family: str | None = None

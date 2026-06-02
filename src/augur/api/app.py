@@ -36,6 +36,7 @@ from augur.api.ioc_extract import extract_iocs
 from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESULTS
 from augur.api.detection_health import compute_detection_health
 from augur.api.incidents import cluster_incidents
+from augur.api.incident_response import build_all_incident_responses
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -412,6 +413,18 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def incidents(_=Depends(require_role("viewer"))):
         try:
             return _incidents_cached()
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @lru_cache(maxsize=1)   # no params → singleton; static feed; invalidated on restart
+    def _incident_response_cached() -> dict:
+        incidents = _incidents_cached()["incidents"]      # reuse the SAME cached cluster output
+        return build_all_incident_responses(incidents, scenarios, topology)
+
+    @app.get("/api/incident_response")
+    def incident_response(_=Depends(require_role("viewer"))):
+        try:
+            return _incident_response_cached()
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 

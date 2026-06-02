@@ -37,9 +37,15 @@ def test_ioc_viewer_200_shape(client):
     assert body["iocs"][0]["type"] == "process_name"
 
 
-def test_ioc_hash_rejected_422(client):
+def test_ioc_hash_accepted_ip_domain_rejected_422(client):
     _login(client)
-    assert _post(client, {"iocs": [{"type": "hash", "value": "abc"}]}).status_code == 422
+    # hash is now an accepted (matchable) type — clean miss returns 200, not 422.
+    r = _post(client, {"iocs": [{"type": "hash", "value": "a" * 64}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["iocs"][0]["type"] == "hash"
+    # ip/domain stay hard-rejected (no network fields in the corpus).
+    for bad in ("ip", "domain"):
+        assert _post(client, {"iocs": [{"type": bad, "value": "x"}]}).status_code == 422
 
 
 def test_ioc_empty_422(client):

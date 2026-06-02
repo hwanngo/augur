@@ -37,6 +37,7 @@ from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESU
 from augur.api.detection_health import compute_detection_health
 from augur.api.incidents import cluster_incidents
 from augur.api.incident_response import build_all_incident_responses
+from augur.api.incident_report import build_incident_report, report_to_markdown
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -427,6 +428,34 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
             return _incident_response_cached()
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/api/incident_report/{incident_id}")
+    def incident_report(incident_id: str, format: str = "json",
+                        _=Depends(require_role("viewer"))):
+        # Pure fold over the two SAME cached payloads /api/incidents and /api/incident_response
+        # serve — no re-cluster, no re-fold, no engine. Registered before the SPA catch-all.
+        try:
+            incidents = _incidents_cached()["incidents"]
+            responses = _incident_response_cached()["responses"]
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        inc = next((i for i in incidents if i["incident_id"] == incident_id), None)
+        if inc is None:
+            raise HTTPException(status_code=404, detail=f"unknown incident_id: {incident_id!r}")
+        resp = next((r for r in responses if r["incident_id"] == incident_id), None)
+        if resp is None:
+            raise HTTPException(status_code=404, detail=f"unknown incident_id: {incident_id!r}")
+        try:
+            report = build_incident_report(inc, resp)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        md = report_to_markdown(report)
+        if format == "markdown":
+            return PlainTextResponse(
+                md, media_type="text/markdown",
+                headers={"Content-Disposition":
+                         f"attachment; filename=augur-incident-{incident_id}.md"})
+        return {**report, "markdown": md}
 
     class _IocItem(BaseModel):
         model_config = ConfigDict(extra="forbid")

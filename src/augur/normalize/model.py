@@ -41,6 +41,10 @@ class NormalizedEvent:
     reason: str | None = None
     # network (Increment 2: optional + inert; the matcher never reads this — domain is in no field map)
     domain: str | None = None
+    # network-connection (Increment 3: optional + inert; Sysmon EID 3 / DestinationIp + DestinationPort).
+    # dest_ip is the matchable IOC value; dest_port is context-only. NEITHER is in any criteria field map.
+    dest_ip: str | None = None
+    dest_port: int | None = None
     # provenance (P1: optional + inert; the matcher never reads these)
     source_type: str | None = None
     os_family: str | None = None

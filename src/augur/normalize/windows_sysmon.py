@@ -2,7 +2,7 @@ from datetime import datetime
 
 from augur.normalize.model import NormalizedEvent, _ext
 
-_KIND_BY_EVENT = {1: "process_create", 7: "image_load", 22: "dns_query", "edr": "behavior"}
+_KIND_BY_EVENT = {1: "process_create", 7: "image_load", 22: "dns_query", 3: "network_connect", "edr": "behavior"}
 
 
 def normalize(raw: dict) -> NormalizedEvent:
@@ -27,5 +27,6 @@ def normalize(raw: dict) -> NormalizedEvent:
         behavior=raw.get("behavior"), target=raw.get("target"),
         granted_access=raw.get("granted_access"), reason=raw.get("reason"),
         domain=raw.get("query_name"),
+        dest_ip=raw.get("dest_ip"), dest_port=raw.get("dest_port"),  # Sysmon DestinationIp/DestinationPort
         source_type=raw.get("source_type"), os_family="windows", raw_event_type=str(eid),
     )

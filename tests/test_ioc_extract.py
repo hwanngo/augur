@@ -35,9 +35,12 @@ def test_ipv4_private_reserved_dropped():
     assert _vals(r["unmatchable"], "ipv4") == []
 
 
-def test_ipv6_full_form():
+def test_ipv6_full_form_matchable():
     r = extract_iocs("addr 2001:0db8:0000:0000:0000:ff00:0042:8329 seen")
-    assert _vals(r["unmatchable"], "ipv6") == ["2001:0db8:0000:0000:0000:ff00:0042:8329"]
+    assert _vals(r["unmatchable"], "ipv6") == []
+    assert _vals(r["matchable"], "ipv6") == ["2001:0db8:0000:0000:0000:ff00:0042:8329"]
+    ipv6 = [i for i in r["matchable"] if i["type"] == "ipv6"]
+    assert ipv6[0]["matchable"] is True and ipv6[0]["category"] == "network"
 
 
 def test_domain_defanged_allowlist():
@@ -152,7 +155,8 @@ def test_unmatchable_reasons_mirror_iocpy_phrasing():
     by = {i["type"]: i for i in r["unmatchable"]}
     assert "ipv4" not in by and "ip" not in by  # ipv4 -> matchable ip now
     assert any(i["type"] == "ip" for i in r["matchable"])
-    assert by["ipv6"]["reason"] == "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)"
+    assert "ipv6" not in by  # ipv6 -> matchable now
+    assert any(i["type"] == "ipv6" for i in r["matchable"])
     assert "domain" not in by  # domain is matchable
     assert any(i["type"] == "domain" for i in r["matchable"])
 

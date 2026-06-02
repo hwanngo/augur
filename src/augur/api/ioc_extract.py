@@ -6,7 +6,7 @@ bound (MAX_TEXT/MAX_IOCS), and split into the load-bearing matchable/unmatchable
 
 Matchable mapping (lockstep with augur.api.ioc):
   technique -> technique,  process_name -> process_name,  file_path -> image,
-  md5/sha1/sha256 -> hash,  domain -> domain,  ip -> ip.
+  md5/sha1/sha256 -> hash,  domain -> domain,  ip -> ip,  ipv6 -> ipv6.
 Everything else is unmatchable (extracted for the analyst's other tools), carrying the
 verbatim ioc.py-style reason. No engine/scoring import, no now(), no randomness, no LLM.
 """
@@ -28,7 +28,6 @@ HONESTY_NOTE = (
 
 # Unmatchable reasons — reuse ioc.py._UNMATCHABLE phrasing verbatim where shared; the rest extend it.
 _REASON = {
-    "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
     "url": "the URL host was extracted as a matchable domain; the full URL path/query has no backing event field",
     "email": "the corpus carries no identity/email field",
     "cve": "CVE is context only — not an Augur telemetry field",
@@ -53,7 +52,7 @@ _CONFIDENCE = {  # deterministic per-type pattern-class confidence (NOT a reputa
 _MATCHABLE_MAP = {
     "technique": "technique", "process_name": "process_name", "file_path": "image",
     "md5": "hash", "sha1": "hash", "sha256": "hash",
-    "domain": "domain", "ip": "ip",
+    "domain": "domain", "ip": "ip", "ipv6": "ipv6",
 }
 
 # Curated TLD allowlist — avoids matching report.pdf / file.txt as domains (key FP guard).

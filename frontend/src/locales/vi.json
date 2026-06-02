@@ -24,6 +24,7 @@
     "appName": "Augur",
     "pivot": "Đồ thị Xoay trục",
     "stack": "Xếp chồng",
+    "incidents": "Sự cố",
     "detectionHealth": "Tình trạng phát hiện",
     "section": {
       "operations": "Vận hành",
@@ -850,6 +851,42 @@
       "criticality": "Mức nghiêm trọng",
       "hostsTruncated": "Đang hiển thị {{shown}} trong {{total}} máy đầu tiên",
       "samplesTruncated": "Đang hiển thị {{shown}} mẫu đầu tiên"
+    }
+  },
+  "incidents": {
+    "title": "Sự cố",
+    "subtitle": "Các phát hiện được nhóm thành chiến dịch theo host chung, kỹ thuật chung, hoặc liền kề thời gian",
+    "honesty": "Một sự cố là một TƯƠNG QUAN xác định trên kho dữ liệu NÀY — các phát hiện được nhóm vì chúng dùng chung host, dùng chung kỹ thuật MITRE, hoặc liền kề trong thời gian của kho dữ liệu. Đây KHÔNG phải là một chiến dịch đối thủ đã xác nhận, KHÔNG phải quy kết nhân quả, và KHÔNG phải tuyên bố về khả năng tiếp cận mạng hay di chuyển ngang.",
+    "failed": "Không tải được sự cố.",
+    "loading": "Đang tải sự cố…",
+    "empty": "Không có sự cố nào trên kho dữ liệu này.",
+    "rollup": {
+      "incidents": "{{n}} sự cố",
+      "largest": "lớn nhất {{n}}",
+      "singletons": "{{n}} đơn lẻ",
+      "total": "{{n}} phát hiện",
+      "truncated": "đầu vào bị giới hạn — xem ghi chú trung thực"
+    },
+    "card": {
+      "size": "{{n}} thành viên",
+      "score": "điểm {{score}}",
+      "span": "{{from}} → {{to}}",
+      "spanEmpty": "không có khoảng thời gian kho dữ liệu",
+      "membersTruncated": "hiển thị {{shown}} trong {{total}} thành viên"
+    },
+    "relation": {
+      "shared_host": "host chung",
+      "shared_technique": "kỹ thuật chung",
+      "temporal_adjacency": "liền kề thời gian"
+    },
+    "expand": "Mở rộng sự cố {{id}}",
+    "member": {
+      "scenario": "Kịch bản",
+      "severity": "Mức độ",
+      "proximity": "Độ gần",
+      "hosts": "Host bị ảnh hưởng",
+      "latestTs": "Sự kiện gần nhất",
+      "inspect": "Kiểm tra thành viên {{id}}"
     }
   },
   "detectionHealth": {

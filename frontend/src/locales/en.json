@@ -24,6 +24,7 @@
     "appName": "Augur",
     "pivot": "Pivot Graph",
     "stack": "Stacking",
+    "incidents": "Incidents",
     "detectionHealth": "Detection Health",
     "section": {
       "operations": "Operations",
@@ -850,6 +851,42 @@
       "criticality": "Criticality",
       "hostsTruncated": "Showing first {{shown}} of {{total}} hosts",
       "samplesTruncated": "Showing first {{shown}} samples"
+    }
+  },
+  "incidents": {
+    "title": "Incidents",
+    "subtitle": "Detections grouped into campaigns by shared host, shared technique, or temporal adjacency",
+    "honesty": "An incident is a deterministic CORRELATION over THIS corpus — detections grouped because they share a host, share a MITRE technique, or are adjacent in corpus time. It is NOT a confirmed adversary campaign, NOT a causal attribution, and NOT a network-reachability or lateral-movement claim.",
+    "failed": "Failed to load incidents.",
+    "loading": "Loading incidents…",
+    "empty": "No incidents over this corpus.",
+    "rollup": {
+      "incidents": "{{n}} incidents",
+      "largest": "largest {{n}}",
+      "singletons": "{{n}} singletons",
+      "total": "{{n}} detections",
+      "truncated": "input capped — see honesty note"
+    },
+    "card": {
+      "size": "{{n}} members",
+      "score": "score {{score}}",
+      "span": "{{from}} → {{to}}",
+      "spanEmpty": "no corpus-time span",
+      "membersTruncated": "showing {{shown}} of {{total}} members"
+    },
+    "relation": {
+      "shared_host": "shared host",
+      "shared_technique": "shared technique",
+      "temporal_adjacency": "temporal adjacency"
+    },
+    "expand": "Expand incident {{id}}",
+    "member": {
+      "scenario": "Scenario",
+      "severity": "Severity",
+      "proximity": "Proximity",
+      "hosts": "Affected hosts",
+      "latestTs": "Latest event",
+      "inspect": "Inspect member {{id}}"
     }
   },
   "detectionHealth": {

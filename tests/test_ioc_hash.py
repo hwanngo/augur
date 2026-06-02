@@ -2,8 +2,6 @@
 import hashlib
 import json
 
-import pytest
-
 from augur.api.ioc import match_iocs, HONESTY_NOTE, _EVENT_TYPES, _UNMATCHABLE
 from augur.pipeline import default_topology
 
@@ -93,9 +91,9 @@ def test_hash_honesty_note_synthetic_caveat(tmp_path):
     assert "synthetic" in note.lower()
 
 
-def test_ip_still_rejected_domain_accepted(tmp_path):
-    # ip stays hard-rejected (deferred to increment 3); domain is now accepted (clean miss, not reject).
-    with pytest.raises(ValueError):
-        match_iocs([{"type": "ip", "value": "x"}], _write_feed(tmp_path, []), [], _topo(), [])
+def test_ip_accepted_domain_accepted(tmp_path):
+    # ip is now accepted too (Increment 3) — clean miss, not a reject.
+    out = match_iocs([{"type": "ip", "value": "203.0.113.99"}], _write_feed(tmp_path, []), [], _topo(), [])
+    assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == "ip"
     out = match_iocs([{"type": "domain", "value": "x.example.com"}], _write_feed(tmp_path, []), [], _topo(), [])
     assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == "domain"

@@ -92,12 +92,10 @@ def test_hosts_rollup_enriched(tmp_path):
     assert set(h["types"]) == {"process_name", "command"}
 
 
-def test_ip_rejected_domain_and_hash_accepted(tmp_path):
-    # ip stays hard-rejected (deferred); domain + hash are now accepted.
-    with pytest.raises(ValueError):
-        match_iocs([{"type": "ip", "value": "x"}], _write_feed(tmp_path, []), [], _topo(), [])
-    for good in ("hash", "domain"):
-        val = "a" * 64 if good == "hash" else "x.example.com"
+def test_ip_domain_and_hash_accepted(tmp_path):
+    # ip, domain, hash are all now accepted (matchable) types — a clean miss returns a result, not a raise.
+    for good in ("hash", "domain", "ip"):
+        val = "a" * 64 if good == "hash" else ("x.example.com" if good == "domain" else "203.0.113.99")
         out = match_iocs([{"type": good, "value": val}], _write_feed(tmp_path, []), [], _topo(), [])
         assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == good
 

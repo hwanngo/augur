@@ -1,8 +1,6 @@
 """TDD: domain-type IOC matching for windows_sysmon DNS (EID 22) telemetry only (Increment 2)."""
 import json
 
-import pytest
-
 from augur.api.ioc import match_iocs, HONESTY_NOTE, _EVENT_TYPES, _UNMATCHABLE
 from augur.pipeline import default_topology
 
@@ -69,12 +67,11 @@ def test_domain_never_matches_linux_event(tmp_path):
     assert out["iocs"][0]["matched"] is False
 
 
-def test_ip_still_rejected_domain_accepted(tmp_path):
-    # ip stays hard-rejected (deferred to increment 3); domain is now accepted.
-    with pytest.raises(ValueError):
-        match_iocs([{"type": "ip", "value": "1.2.3.4"}], _write_feed(tmp_path, []), [], _topo(), [])
-    out = match_iocs([{"type": "domain", "value": "x.example.com"}], _write_feed(tmp_path, []), [], _topo(), [])
-    assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == "domain"
+def test_ip_accepted_domain_accepted(tmp_path):
+    # ip is now accepted (Increment 3); domain remains accepted (clean miss, not a raise).
+    for good, val in (("ip", "203.0.113.99"), ("domain", "x.example.com")):
+        out = match_iocs([{"type": good, "value": val}], _write_feed(tmp_path, []), [], _topo(), [])
+        assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == good
 
 
 def test_domain_honesty_note(tmp_path):
@@ -83,5 +80,6 @@ def test_domain_honesty_note(tmp_path):
     note = out["summary"]["honesty_note"]
     assert note == HONESTY_NOTE
     assert "synthetic" in note.lower()
-    assert "NOT evaluated" in note  # ip is still NOT evaluated
+    assert "NOT evaluated" not in note  # ip is now evaluated (Increment 3)
+    assert "RFC 5737" in note           # the new connection-telemetry caveat
     assert "Windows" in note

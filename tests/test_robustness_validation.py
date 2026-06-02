@@ -216,7 +216,7 @@ def test_detection_robustness_green_baseline():
                                 and r["status"] not in {"unsynthesizable", "no_offzone_host", "not_applicable"}]
     assert agg["pass_pct"] == 1.0
     assert report["honesty_note"] == HONESTY_NOTE
-    assert set(MUTATION_KINDS) == {"drop_step", "stretch_temporal", "relocate_zone"}
+    assert set(MUTATION_KINDS) == {"drop_step", "stretch_temporal", "relocate_zone", "relink_host"}
 
 
 def test_detection_robustness_no_offzone_host_not_triggered_on_library():
@@ -304,3 +304,28 @@ def test_cli_fail_on_robustness_exits_nonzero_when_failing(tmp_path, monkeypatch
         main(["--out", str(tmp_path / "r.md"), "--duration", "60", "--rate", "5",
               "--fail-on-robustness"])
     assert exc.value.code != 0
+
+
+# ── relink_host wiring ───────────────────────────────────────────────────────
+def test_expected_proximity_relink_truncates_before_k():
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    # LOCKED: relink step k => same_host broken at k-1->k => matched prefix k-1
+    assert expected_proximity(sc, "relink_host", n) == round((n - 1) / n, 4)
+    assert expected_proximity(sc, "relink_host", 2) == round(1 / n, 4)
+
+
+def test_evaluate_mutation_relink_last_step_truncates():
+    topo = default_topology()
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    row = evaluate_mutation(sc, topo, "relink_host", n)
+    assert row["kind"] == "relink_host"
+    assert row["expected"] == round((n - 1) / n, 4)
+    assert row["observed"] == round((n - 1) / n, 4)
+    assert row["pass"] is True
+    assert row["status"] == "detected_correctly"
+
+
+def test_relink_host_in_mutation_kinds():
+    assert MUTATION_KINDS == ("drop_step", "stretch_temporal", "relocate_zone", "relink_host")

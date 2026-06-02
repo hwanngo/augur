@@ -16,13 +16,13 @@ from __future__ import annotations
 from augur.generative.synth import synthesize_trace
 from augur.graph.builder import build_graph
 from augur.graph.networkx_backend import NetworkXBackend
-from augur.metrics.mutations import drop_step, relocate_zone, stretch_temporal
+from augur.metrics.mutations import drop_step, relink_host, relocate_zone, stretch_temporal
 from augur.normalize.registry import normalize_events
 from augur.engine.runner import run_engine
 from augur.scenarios.schema import Scenario
 from augur.topology.network import Topology
 
-MUTATION_KINDS = ("drop_step", "stretch_temporal", "relocate_zone")
+MUTATION_KINDS = ("drop_step", "stretch_temporal", "relocate_zone", "relink_host")
 
 HONESTY_NOTE = (
     "Robustness validation against the deterministic simulator's MUTATED synthetic "
@@ -51,6 +51,10 @@ def expected_proximity(scenario: Scenario, kind: str, step_id: int | None) -> fl
     if kind == "stretch_temporal":
         # step_id >= 2 guaranteed by caller / mutator
         return round((step_id - 1) / n, 4)
+    if kind == "relink_host":
+        # step_id >= 2 guaranteed by caller / mutator; same_host link broken at
+        # k-1 -> k, matched prefix truncates to k-1.
+        return round((step_id - 1) / n, 4)
     raise ValueError(f"unknown mutation kind: {kind!r}")
 
 
@@ -78,7 +82,8 @@ def evaluate_mutation(
 
     Row keys: scenario_id, kind, step_id, expected, observed, pass, status, note.
     status in {detected_correctly, rejected_correctly, unexpected_fire,
-               unexpected_miss, unsynthesizable, no_offzone_host, not_applicable}.
+               unexpected_miss, unsynthesizable, no_offzone_host, no_distinct_host,
+               not_applicable}.
     Never raises mid-batch: bad inputs become a ``not_applicable`` row.
     """
     if step_id is None:
@@ -95,9 +100,9 @@ def evaluate_mutation(
         "note": "",
     }
 
-    # 1-step scenarios can't be stretched (no step >= 2).
-    if kind == "stretch_temporal" and (step_id is None or step_id < 2):
-        row["note"] = "no step >= 2 to stretch (1-step scenario)"
+    # 1-step scenarios can't be stretched/relinked (no step >= 2).
+    if kind in ("stretch_temporal", "relink_host") and (step_id is None or step_id < 2):
+        row["note"] = f"no step >= 2 to {kind} (1-step scenario)"
         return row
 
     trace = synthesize_trace(scenario, topology)
@@ -118,6 +123,13 @@ def evaluate_mutation(
                 row["note"] = "topology has no host outside applicable_zones"
                 return row
             row["note"] = f"relocated to {host}"
+        elif kind == "relink_host":
+            mutated, host = relink_host(trace, scenario, topology, step_id)
+            if host is None:
+                row["status"] = "no_distinct_host"
+                row["note"] = "topology has no distinct second eligible host"
+                return row
+            row["note"] = f"relinked step {step_id}..end to {host}"
         else:
             row["note"] = f"unknown kind {kind!r}"
             return row
@@ -145,7 +157,7 @@ def evaluate_mutation(
     return row
 
 
-_SKIPPED_STATUSES = {"unsynthesizable", "no_offzone_host", "not_applicable"}
+_SKIPPED_STATUSES = {"unsynthesizable", "no_offzone_host", "no_distinct_host", "not_applicable"}
 
 
 def detection_robustness(

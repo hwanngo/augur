@@ -1092,6 +1092,34 @@ Response shape: `{ "responses": [ { "incident_id", "top_severity", "member_count
 "validate": [{"engine", "query", "query_path", "from_scenarios"}] }, "unresolved_scenarios", "note",
 "honesty_note" } ], "honesty_note" }`.
 
+#### `GET /api/incident_report/{incident_id}`
+
+Returns one deterministic **post-incident report** for a clustered incident — a single hand-off
+artifact assembling the incident correlation and its consolidated response. Viewer role, read-only.
+A pure fold over the SAME cached `/api/incidents` and `/api/incident_response` payloads (it never
+re-clusters or re-folds the runbook); LRU is inherited from those two cached singletons. Unknown
+`incident_id` → `404`. Registered before the SPA catch-all.
+
+Two representations from one builder:
+- **JSON** (default) — `{ "incident_id", "header": { "top_severity", "max_proximity", "score",
+  "member_count", "host_count", "technique_count", "first_ts", "last_ts", "relations",
+  "members_truncated" }, "affected_assets": [{"hostname","zone","criticality"}], "techniques": [...],
+  "detection_summary": [{"scenario_id","name","severity","proximity","affected_hosts","latest_ts"}],
+  "response": { …the full /api/incident_response item, embedded verbatim… },
+  "source_notes": {"incident","response"}, "honesty_note", "markdown" }`. Every field is SELECTED from
+  the two upstream payloads — no recomputation, no `now()`.
+- **Markdown** (`?format=markdown`) — `PlainTextResponse` with `Content-Type: text/markdown` and
+  `Content-Disposition: attachment; filename=augur-incident-{incident_id}.md`. Byte-identical to the
+  JSON body's `markdown` field. Stable section order; honest "(N of M members shown)" line when the
+  incident's members were truncated; honesty footer lifts both upstream notes verbatim.
+
+**Honesty contract:** the report is a deterministic ASSEMBLY of an engine correlation and standard
+tactic-derived templates over THIS corpus. It is NOT a confirmed adversary campaign, NOT a causal
+attribution, NOT a bespoke incident-response plan, and NOT a containment guarantee. Every line is
+traceable to a detection, a topology fact, or a standard playbook — no narrative is invented.
+Timestamps are corpus-time (echoed); the report carries no generated-at `now()` stamp (determinism
+over cosmetics — a fixed report for a fixed corpus).
+
 #### `POST /api/dispatch`
 
 Sends the **real** public detection for a scenario through a connector Sink, closing the loop from hunt to

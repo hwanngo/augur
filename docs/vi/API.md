@@ -1083,6 +1083,33 @@ Cấu trúc phản hồi: `{ "responses": [ { "incident_id", "top_severity", "me
 "validate": [{"engine", "query", "query_path", "from_scenarios"}] }, "unresolved_scenarios", "note",
 "honesty_note" } ], "honesty_note" }`.
 
+#### `GET /api/incident_report/{incident_id}`
+
+Trả về một **báo cáo sau sự cố** xác định cho một sự cố đã gom cụm — một tài liệu bàn giao duy nhất
+kết hợp tương quan sự cố và phản ứng hợp nhất của nó. Vai trò viewer, chỉ đọc. Là một phép gấp thuần
+trên CÙNG payload đã cache của `/api/incidents` và `/api/incident_response` (không bao giờ gom cụm lại
+hay gấp lại runbook); LRU thừa hưởng từ hai singleton đã cache đó. `incident_id` không tồn tại → `404`.
+Đăng ký trước SPA catch-all.
+
+Hai biểu diễn từ một builder:
+- **JSON** (mặc định) — `{ "incident_id", "header": { "top_severity", "max_proximity", "score",
+  "member_count", "host_count", "technique_count", "first_ts", "last_ts", "relations",
+  "members_truncated" }, "affected_assets", "techniques", "detection_summary",
+  "response": { …mục /api/incident_response đầy đủ, nhúng nguyên văn… },
+  "source_notes": {"incident","response"}, "honesty_note", "markdown" }`. Mọi trường được CHỌN từ hai
+  payload thượng nguồn — không tính toán lại, không `now()`.
+- **Markdown** (`?format=markdown`) — `PlainTextResponse` với `Content-Type: text/markdown` và
+  `Content-Disposition: attachment; filename=augur-incident-{incident_id}.md`. Giống hệt theo byte với
+  trường `markdown` của thân JSON. Thứ tự mục ổn định; dòng "(N trên M thành viên được hiển thị)" trung
+  thực khi thành viên bị cắt; chân trang trung thực dẫn cả hai ghi chú thượng nguồn nguyên văn.
+
+**Cam kết trung thực:** báo cáo là một phép LẮP GHÉP xác định của một tương quan engine và các mẫu
+tiêu chuẩn dẫn xuất từ chiến thuật trên corpus NÀY. Nó KHÔNG phải là một chiến dịch đối thủ đã xác nhận,
+KHÔNG phải quy kết nhân quả, KHÔNG phải kế hoạch ứng phó sự cố tùy chỉnh, và KHÔNG phải bảo đảm ngăn chặn.
+Mọi dòng đều truy vết được tới một phát hiện, một sự kiện topology, hoặc một playbook tiêu chuẩn — không
+có tường thuật nào được bịa ra. Dấu thời gian là thời gian corpus (lặp lại); báo cáo không mang dấu
+thời điểm tạo `now()`.
+
 #### `POST /api/dispatch`
 
 Gửi phát hiện công khai **thật** của một kịch bản qua một Sink connector, khép kín vòng từ săn lùng đến ứng

@@ -99,3 +99,64 @@ def test_relocate_zone_retargets_all_hosts_off_zone():
     assert zone.value not in applicable
     # original untouched
     assert {e["host"] for e in trace} != {host} or len(trace) == 0
+
+
+from augur.metrics.robustness import (
+    expected_proximity, evaluate_mutation, detection_robustness,
+    MUTATION_KINDS, HONESTY_NOTE,
+)
+
+
+# ── expected_proximity (spec-derived, no engine) ─────────────────────────────
+def test_expected_proximity_drop_step():
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    assert expected_proximity(sc, "drop_step", n) == round((n - 1) / n, 4)
+    assert expected_proximity(sc, "drop_step", 1) is None  # anchor removed
+
+
+def test_expected_proximity_stretch_truncates_before_k():
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    # LOCKED convention: stretch step k => matched prefix k-1 => (k-1)/n
+    assert expected_proximity(sc, "stretch_temporal", n) == round((n - 1) / n, 4)
+
+
+def test_expected_proximity_relocate_is_none():
+    sc = _scenario("SCEN-WIN-001")
+    assert expected_proximity(sc, "relocate_zone", None) is None
+
+
+# ── evaluate_mutation (drives the real read-only pipeline) ───────────────────
+def test_evaluate_mutation_drop_last_step_truncates():
+    topo = default_topology()
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    row = evaluate_mutation(sc, topo, "drop_step", n)
+    assert row["scenario_id"] == "SCEN-WIN-001"
+    assert row["kind"] == "drop_step"
+    assert row["expected"] == round((n - 1) / n, 4)
+    assert row["observed"] == round((n - 1) / n, 4)
+    assert row["pass"] is True
+    assert row["status"] == "detected_correctly"
+
+
+def test_evaluate_mutation_stretch_last_step_truncates():
+    topo = default_topology()
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    row = evaluate_mutation(sc, topo, "stretch_temporal", n)
+    assert row["expected"] == round((n - 1) / n, 4)
+    assert row["observed"] == round((n - 1) / n, 4)
+    assert row["pass"] is True
+    assert row["status"] == "detected_correctly"
+
+
+def test_evaluate_mutation_relocate_vanishes():
+    topo = default_topology()
+    sc = _scenario("SCEN-WIN-001")
+    row = evaluate_mutation(sc, topo, "relocate_zone", None)
+    assert row["expected"] is None
+    assert row["observed"] is None
+    assert row["pass"] is True
+    assert row["status"] == "rejected_correctly"

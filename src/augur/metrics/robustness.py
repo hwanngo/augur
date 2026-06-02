@@ -1,0 +1,183 @@
+"""Detection-robustness / false-negative-boundary validation.
+
+Mutates a scenario's positive synthetic trace along each engine gate axis and
+asserts the engine degrades to the *spec-mandated* proximity. The engine, matcher,
+scoring, graph and topology are imported and called UNCHANGED — this module only
+perturbs the input trace (via ``metrics/mutations.py``) and reads the output
+proximity. Deterministic: fixed scenarios/topology + deterministic synth + pure
+mutators ⇒ byte-identical reports run-to-run (no ``now()``, no ``random``).
+
+Honesty: a PASS proves each gate currently REJECTS on the scenario library — a
+construction-integrity / regression gate — NOT a real-world false-negative-rate
+claim. See ``HONESTY_NOTE``.
+"""
+from __future__ import annotations
+
+from augur.generative.synth import synthesize_trace
+from augur.graph.builder import build_graph
+from augur.graph.networkx_backend import NetworkXBackend
+from augur.metrics.mutations import drop_step, relocate_zone, stretch_temporal
+from augur.normalize.registry import normalize_events
+from augur.engine.runner import run_engine
+from augur.scenarios.schema import Scenario
+from augur.topology.network import Topology
+
+MUTATION_KINDS = ("drop_step", "stretch_temporal", "relocate_zone")
+
+HONESTY_NOTE = (
+    "Robustness validation against the deterministic simulator's MUTATED synthetic "
+    "traces — a construction-integrity and regression gate on the engine's "
+    "temporal/spatial/link gates, NOT a real-world false-negative-rate claim. A PASS "
+    "proves each gate currently rejects on the scenario library; it is not evidence "
+    "against a live adversary."
+)
+
+
+def expected_proximity(scenario: Scenario, kind: str, step_id: int | None) -> float | None:
+    """Spec-derived expectation. ``None`` => expect NO detection.
+
+    LOCKED conventions:
+        drop_step(k):        round((k-1)/n, 4)   (None when k == 1 — anchor removed)
+        stretch_temporal(k): round((k-1)/n, 4)   (matched prefix truncates to k-1)
+        relocate_zone:       None                (anchor fails the spatial gate)
+    """
+    n = scenario.step_count
+    if kind == "relocate_zone":
+        return None
+    if kind == "drop_step":
+        if step_id == 1:
+            return None
+        return round((step_id - 1) / n, 4)
+    if kind == "stretch_temporal":
+        # step_id >= 2 guaranteed by caller / mutator
+        return round((step_id - 1) / n, 4)
+    raise ValueError(f"unknown mutation kind: {kind!r}")
+
+
+def _default_step(scenario: Scenario, kind: str) -> int | None:
+    """Default step choice: the LAST step (k = step_count) for drop/stretch."""
+    if kind == "relocate_zone":
+        return None
+    return scenario.step_count
+
+
+def _run_proximity(scenario: Scenario, topology: Topology, mutated: list[dict]) -> float | None:
+    """Drive the standard read-only pipeline (mirrors metrics/detectability.py)."""
+    events = sorted(normalize_events(mutated), key=lambda e: e.timestamp)
+    backend = NetworkXBackend()
+    build_graph(events, topology, backend)
+    dets = {d.scenario_id: d for d in run_engine(backend, [scenario], min_proximity=0.0)}
+    det = dets.get(scenario.scenario_id)
+    return det.proximity if det is not None else None
+
+
+def evaluate_mutation(
+    scenario: Scenario, topology: Topology, kind: str, step_id: int | None = None
+) -> dict:
+    """Apply one mutation, run the read-only pipeline, compare to expected_proximity.
+
+    Row keys: scenario_id, kind, step_id, expected, observed, pass, status, note.
+    status in {detected_correctly, rejected_correctly, unexpected_fire,
+               unexpected_miss, unsynthesizable, no_offzone_host, not_applicable}.
+    Never raises mid-batch: bad inputs become a ``not_applicable`` row.
+    """
+    if step_id is None:
+        step_id = _default_step(scenario, kind)
+
+    row = {
+        "scenario_id": scenario.scenario_id,
+        "kind": kind,
+        "step_id": step_id,
+        "expected": None,
+        "observed": None,
+        "pass": False,
+        "status": "not_applicable",
+        "note": "",
+    }
+
+    # 1-step scenarios can't be stretched (no step >= 2).
+    if kind == "stretch_temporal" and (step_id is None or step_id < 2):
+        row["note"] = "no step >= 2 to stretch (1-step scenario)"
+        return row
+
+    trace = synthesize_trace(scenario, topology)
+    if trace is None:
+        row["status"] = "unsynthesizable"
+        row["note"] = "synthesize_trace returned None"
+        return row
+
+    try:
+        if kind == "drop_step":
+            mutated = drop_step(trace, scenario, step_id)
+        elif kind == "stretch_temporal":
+            mutated = stretch_temporal(trace, scenario, step_id)
+        elif kind == "relocate_zone":
+            mutated, host = relocate_zone(trace, scenario, topology)
+            if host is None:
+                row["status"] = "no_offzone_host"
+                row["note"] = "topology has no host outside applicable_zones"
+                return row
+            row["note"] = f"relocated to {host}"
+        else:
+            row["note"] = f"unknown kind {kind!r}"
+            return row
+    except ValueError as exc:
+        row["note"] = str(exc)
+        return row
+
+    expected = expected_proximity(scenario, kind, step_id)
+    observed = _run_proximity(scenario, topology, mutated)
+    passed = observed == expected
+
+    row["expected"] = expected
+    row["observed"] = observed
+    row["pass"] = passed
+
+    if passed:
+        row["status"] = "rejected_correctly" if expected is None else "detected_correctly"
+    else:
+        if expected is None and observed is not None:
+            row["status"] = "unexpected_fire"
+        elif expected is not None and observed is None:
+            row["status"] = "unexpected_miss"
+        else:
+            row["status"] = "unexpected_fire" if (observed or 0) > (expected or 0) else "unexpected_miss"
+    return row
+
+
+_SKIPPED_STATUSES = {"unsynthesizable", "no_offzone_host", "not_applicable"}
+
+
+def detection_robustness(
+    scenarios: list[Scenario], topology: Topology, *, kinds=MUTATION_KINDS
+) -> dict:
+    """Run all applicable (scenario x kind) mutations at the default (last) step.
+
+    Returns {rows, aggregate{total, passed, failed, skipped, pass_pct}, honesty_note}.
+    Deterministic order by (scenario_id, kind, step_id). ``pass_pct`` excludes skipped
+    rows from the denominator (mirrors detectability's ``unsynthesizable`` handling).
+    """
+    rows: list[dict] = []
+    for scenario in scenarios:
+        for kind in kinds:
+            rows.append(evaluate_mutation(scenario, topology, kind))
+
+    rows.sort(key=lambda r: (r["scenario_id"], r["kind"], r["step_id"] if r["step_id"] is not None else -1))
+
+    scored = [r for r in rows if r["status"] not in _SKIPPED_STATUSES]
+    passed = sum(1 for r in scored if r["pass"])
+    failed = sum(1 for r in scored if not r["pass"])
+    skipped = len(rows) - len(scored)
+    pass_pct = round(passed / len(scored), 4) if scored else 1.0
+
+    return {
+        "rows": rows,
+        "aggregate": {
+            "total": len(rows),
+            "passed": passed,
+            "failed": failed,
+            "skipped": skipped,
+            "pass_pct": pass_pct,
+        },
+        "honesty_note": HONESTY_NOTE,
+    }

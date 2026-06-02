@@ -914,6 +914,27 @@
       "fromScenarios": "From scenarios"
     }
   },
+  "incidentReport": {
+    "open": "View report",
+    "drawerTitle": "Post-incident report — {{id}}",
+    "header": "Header",
+    "affectedAssets": "Affected assets",
+    "techniques": "MITRE technique coverage",
+    "detectionSummary": "Detection summary",
+    "consolidatedResponse": "Consolidated response",
+    "membersTruncated": "{{shown}} of {{total}} members shown",
+    "download": "Download .md",
+    "failed": "Failed to load report.",
+    "fields": {
+      "topSeverity": "Top severity",
+      "score": "Score",
+      "maxProximity": "Max proximity",
+      "members": "Members",
+      "hosts": "Hosts",
+      "techniques": "Techniques",
+      "span": "Corpus window"
+    }
+  },
   "detectionHealth": {
     "title": "Detection Health",
     "subtitle": "Which scenarios are firing, partial, silent, or never fired over this corpus",

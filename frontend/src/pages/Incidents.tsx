@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import DetailDrawer from '../components/DetailDrawer';
 import { CritChip, toCrit } from '../lib/criticality';
-import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
+import { toCsv, downloadCsv, downloadText, dateStamp, type CsvColumn } from '../lib/csv';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface IncidentHost { hostname: string; zone: string; criticality: string }
@@ -53,6 +53,22 @@ interface IncidentResponse {
 }
 interface ResponsesResult { responses: IncidentResponse[]; honesty_note: string }
 
+interface IncidentReport {
+  incident_id: string;
+  header: {
+    incident_id: string; top_severity: string; max_proximity: number; score: number;
+    member_count: number; host_count: number; technique_count: number;
+    first_ts: string | null; last_ts: string | null; relations: string[]; members_truncated: boolean;
+  };
+  affected_assets: IncidentHost[];
+  techniques: string[];
+  detection_summary: IncidentMember[];
+  response: IncidentResponse;
+  source_notes: { incident: string; response: string };
+  honesty_note: string;
+  markdown: string;
+}
+
 interface FlatRow { section: string; action: string; from_scenarios: string }
 
 const SEV_STYLE: Record<string, { bg: string; fg: string }> = {
@@ -83,6 +99,9 @@ export default function Incidents() {
   const [drawerMember, setDrawerMember] = useState<IncidentMember | null>(null);
   const [responses, setResponses] = useState<Map<string, IncidentResponse>>(new Map());
   const [responseIncidentId, setResponseIncidentId] = useState<string | null>(null);
+  const [reportIncidentId, setReportIncidentId] = useState<string | null>(null);
+  const [report, setReport] = useState<IncidentReport | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   useEffect(() => {
     apiGet<IncidentsResult>('/api/incidents')
@@ -124,6 +143,14 @@ export default function Incidents() {
   );
 
   const selectedResponse = responseIncidentId ? responses.get(responseIncidentId) ?? null : null;
+
+  useEffect(() => {
+    if (!reportIncidentId) { setReport(null); setReportError(null); return; }
+    setReport(null); setReportError(null);
+    apiGet<IncidentReport>(`/api/incident_report/${reportIncidentId}`)
+      .then(setReport)
+      .catch((e: unknown) => setReportError(e instanceof ApiError ? e.message : t('incidentReport.failed')));
+  }, [reportIncidentId, t]);
 
   const exportResponseCsv = (r: IncidentResponse) => {
     const rows: FlatRow[] = [];
@@ -280,6 +307,12 @@ export default function Incidents() {
                                 style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--fg)' }}>
                           {t('incidentResponse.open')}
                         </button>
+                        <button type="button"
+                                onClick={() => setReportIncidentId(inc.incident_id)}
+                                className="mt-1 ml-2 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                                style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--fg)' }}>
+                          {t('incidentReport.open')}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -412,6 +445,103 @@ export default function Incidents() {
                style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
               <AlertTriangle size={12} aria-hidden style={{ flexShrink: 0, marginTop: 1 }} />
               {selectedResponse.honesty_note}
+            </p>
+          </div>
+        )}
+      </DetailDrawer>
+
+      {/* Post-incident report */}
+      <DetailDrawer
+        open={reportIncidentId != null}
+        title={t('incidentReport.drawerTitle', { id: reportIncidentId ?? '' })}
+        onClose={() => setReportIncidentId(null)}>
+        {reportError && (
+          <p className="text-xs" style={{ color: '#ffb4ab' }}>{reportError}</p>
+        )}
+        {report && (
+          <div className="space-y-3 text-xs">
+            {/* header */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentReport.header')}
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums" style={{ color: 'var(--fg)' }}>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.topSeverity')}</span>
+                <span>{report.header.top_severity}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.score')}</span>
+                <span>{report.header.score}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.maxProximity')}</span>
+                <span>{report.header.max_proximity}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.members')}</span>
+                <span>{report.header.member_count}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.hosts')}</span>
+                <span>{report.header.host_count}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.techniques')}</span>
+                <span>{report.header.technique_count}</span>
+                <span style={{ color: 'var(--muted)' }}>{t('incidentReport.fields.span')}</span>
+                <span>{report.header.first_ts ?? '—'} → {report.header.last_ts ?? '—'}</span>
+              </div>
+              {report.header.members_truncated && (
+                <p className="italic mt-1" style={{ color: 'var(--muted)' }}>
+                  {t('incidentReport.membersTruncated',
+                     { shown: report.detection_summary.length, total: report.header.member_count })}
+                </p>
+              )}
+            </div>
+            {/* affected assets */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentReport.affectedAssets')}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {report.affected_assets.map((h) => (
+                  <span key={h.hostname} className="flex items-center gap-1">
+                    <span className="font-mono" style={{ color: 'var(--fg)' }}>{h.hostname}</span>
+                    <CritChip level={toCrit(h.criticality)} />
+                  </span>
+                ))}
+              </div>
+            </div>
+            {/* techniques */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentReport.techniques')}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {report.techniques.map((tech) => (
+                  <span key={tech} className="px-2 py-0.5 rounded-full text-[10px] font-mono"
+                        style={{ background: 'var(--panel)', color: 'var(--fg)' }}>{tech}</span>
+                ))}
+              </div>
+            </div>
+            {/* detection summary */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentReport.detectionSummary')}
+              </div>
+              <ul className="space-y-1">
+                {report.detection_summary.map((m) => (
+                  <li key={m.scenario_id} className="flex items-center gap-2">
+                    <span className="font-mono" style={{ color: 'var(--fg)' }}>{m.scenario_id}</span>
+                    <SevChip sev={m.severity} />
+                    <span className="tabular-nums" style={{ color: 'var(--muted)' }}>{m.proximity}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {/* download */}
+            <button type="button"
+                    onClick={() => downloadText(
+                      `augur-incident-${report.incident_id}.md`, report.markdown, 'text/markdown')}
+                    className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                    style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--fg)' }}>
+              {t('incidentReport.download')}
+            </button>
+            {/* honesty panel — verbatim from the payload */}
+            <p className="rounded-lg border p-2 italic flex items-start gap-2"
+               style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+              <AlertTriangle size={12} aria-hidden style={{ flexShrink: 0, marginTop: 1 }} />
+              {report.honesty_note}
             </p>
           </div>
         )}

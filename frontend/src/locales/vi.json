@@ -914,6 +914,27 @@
       "fromScenarios": "Từ kịch bản"
     }
   },
+  "incidentReport": {
+    "open": "Xem báo cáo",
+    "drawerTitle": "Báo cáo sau sự cố — {{id}}",
+    "header": "Tiêu đề",
+    "affectedAssets": "Tài sản bị ảnh hưởng",
+    "techniques": "Phạm vi kỹ thuật MITRE",
+    "detectionSummary": "Tóm tắt phát hiện",
+    "consolidatedResponse": "Phản ứng hợp nhất",
+    "membersTruncated": "Hiển thị {{shown}} trong {{total}} thành viên",
+    "download": "Tải .md",
+    "failed": "Không tải được báo cáo.",
+    "fields": {
+      "topSeverity": "Mức nghiêm trọng cao nhất",
+      "score": "Điểm",
+      "maxProximity": "Độ gần tối đa",
+      "members": "Thành viên",
+      "hosts": "Máy chủ",
+      "techniques": "Kỹ thuật",
+      "span": "Khoảng thời gian corpus"
+    }
+  },
   "detectionHealth": {
     "title": "Tình trạng phát hiện",
     "subtitle": "Kịch bản nào đang kích hoạt, một phần, im lặng hay chưa từng kích hoạt trên tập dữ liệu này",

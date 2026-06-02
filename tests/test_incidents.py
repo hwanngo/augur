@@ -71,6 +71,9 @@ def test_constants():
     assert SEV_RANK == {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
     assert "CORRELATION" in HONESTY_NOTE
     assert "campaign" in HONESTY_NOTE.lower()
+    # Revision 1: temporal adjacency is label-only context, never a standalone grouping signal.
+    assert "context" in HONESTY_NOTE.lower()
+    assert "on its own" in HONESTY_NOTE.lower()
 
 
 def test_scenario_technique_map():
@@ -132,14 +135,16 @@ def test_edges_shared_technique_only():
     assert e == {frozenset({0, 1}): {"shared_technique"}}
 
 
-def test_edges_temporal_only():
+def test_edges_temporal_only_no_edge():
+    # Revision 1: temporal alone never makes an edge. Diff host + disjoint technique + 30min apart
+    # -> no host/technique relation -> NO edge (temporal is label-only, never standalone).
     tech = {"A": frozenset({"T1"}), "B": frozenset({"T2"})}  # disjoint techniques
     dets = [
         _det("A", hosts=("HOST-A",), ts="2026-01-01T10:00:00+00:00"),
         _det("B", hosts=("HOST-B",), ts="2026-01-01T10:30:00+00:00"),  # diff host, 30min apart
     ]
     e = _edges(dets, tech)
-    assert e == {frozenset({0, 1}): {"temporal_adjacency"}}
+    assert e == {}
 
 
 def test_edges_multiple_relations_combined():
@@ -162,16 +167,20 @@ def test_edges_no_relation_no_edge():
 
 
 def test_temporal_horizon_boundary():
-    tech = {"A": frozenset({"T1"}), "B": frozenset({"T2"})}  # technique disjoint -> only temporal
-    # exactly TEMPORAL_HORIZON_SECONDS apart -> adjacent
+    # Revision 1: temporal is a LABEL on an already-host-linked pair. Both share HOST-A (so there is
+    # always an edge via host); the horizon governs only whether the temporal_adjacency label appears.
+    tech = {"A": frozenset({"T1"}), "B": frozenset({"T2"})}  # technique disjoint -> host is the edge
     at = "2026-01-01T10:00:00+00:00"
-    on_edge = _det("B", hosts=("HOST-B",), ts="2026-01-01T11:00:00+00:00")  # +3600s
+    # exactly TEMPORAL_HORIZON_SECONDS apart -> temporal label present, alongside shared_host
+    on_edge = _det("B", hosts=("HOST-A",), ts="2026-01-01T11:00:00+00:00")  # +3600s
     dets = [_det("A", hosts=("HOST-A",), ts=at), on_edge]
-    assert frozenset({0, 1}) in _edges(dets, tech)
-    # one second beyond -> NOT adjacent
-    beyond = _det("B", hosts=("HOST-B",), ts="2026-01-01T11:00:01+00:00")  # +3601s
+    e = _edges(dets, tech)
+    assert e[frozenset({0, 1})] == {"shared_host", "temporal_adjacency"}
+    # one second beyond -> still an edge via host, but NO temporal_adjacency label
+    beyond = _det("B", hosts=("HOST-A",), ts="2026-01-01T11:00:01+00:00")  # +3601s
     dets2 = [_det("A", hosts=("HOST-A",), ts=at), beyond]
-    assert _edges(dets2, tech) == {}
+    e2 = _edges(dets2, tech)
+    assert e2[frozenset({0, 1})] == {"shared_host"}
 
 
 def test_temporal_empty_window_no_edge():

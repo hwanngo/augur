@@ -856,7 +856,7 @@
   "incidents": {
     "title": "Incidents",
     "subtitle": "Detections grouped into campaigns by shared host, shared technique, or temporal adjacency",
-    "honesty": "An incident is a deterministic CORRELATION over THIS corpus — detections grouped because they share a host, share a MITRE technique, or are adjacent in corpus time. It is NOT a confirmed adversary campaign, NOT a causal attribution, and NOT a network-reachability or lateral-movement claim.",
+    "honesty": "An incident is a deterministic CORRELATION over THIS corpus — detections grouped because they share a host or share a MITRE technique; corpus-time adjacency is shown as context but never groups detections on its own. It is NOT a confirmed adversary campaign, NOT a causal attribution, and NOT a network-reachability or lateral-movement claim.",
     "failed": "Failed to load incidents.",
     "loading": "Loading incidents…",
     "empty": "No incidents over this corpus.",

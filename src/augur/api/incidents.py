@@ -1,11 +1,11 @@
 """Incident / Campaign Clustering — deterministic connected-components correlation over detections.
 
 HONESTY CONTRACT (verbatim in HONESTY_NOTE, the API payload, and the UI panel): an "incident" is a
-deterministic CORRELATION over THIS corpus — detections grouped because they share a host, share a
-MITRE technique, or are adjacent in corpus time. It is NOT a confirmed adversary campaign, NOT a
-causal attribution, and NOT a network-reachability or lateral-movement claim. Edges are same-corpus
-only; temporal adjacency uses corpus time, never wall-clock. Singletons are honest one-member
-incidents, not noise that was discarded.
+deterministic CORRELATION over THIS corpus — detections grouped because they share a host or share a
+MITRE technique; corpus-time adjacency is shown as context but never groups detections on its own. It
+is NOT a confirmed adversary campaign, NOT a causal attribution, and NOT a network-reachability or
+lateral-movement claim. Edges are same-corpus only; temporal adjacency uses corpus time, never
+wall-clock. Singletons are honest one-member incidents, not noise that was discarded.
 
 Pure module. Consumes the already-computed public detection dicts (the `_public` shape from
 windowed_detections), the scenario library (technique join, identical to ioc.py), and a live
@@ -25,10 +25,11 @@ SEV_RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 
 HONESTY_NOTE = (
     "An incident is a deterministic CORRELATION over THIS corpus — detections grouped because they "
-    "share a host, share a MITRE technique, or are adjacent in corpus time. It is NOT a confirmed "
-    "adversary campaign, NOT a causal attribution, and NOT a network-reachability or lateral-movement "
-    "claim. Edges are same-corpus only; temporal adjacency uses corpus time, never wall-clock. "
-    "Singletons are honest one-member incidents, not noise that was discarded."
+    "share a host or share a MITRE technique; corpus-time adjacency is shown as context but never "
+    "groups detections on its own. It is NOT a confirmed adversary campaign, NOT a causal "
+    "attribution, and NOT a network-reachability or lateral-movement claim. Edges are same-corpus "
+    "only; temporal adjacency uses corpus time, never wall-clock. Singletons are honest one-member "
+    "incidents, not noise that was discarded."
 )
 
 
@@ -82,8 +83,11 @@ def _temporal_gap(w_a: tuple[float, float], w_b: tuple[float, float]) -> float |
 
 
 def _edges(detections, tech_map) -> dict[frozenset, set]:
-    """For every unordered pair (i, j) compute which of the three relations hold; return
-    {frozenset({i, j}): {labels}} only for pairs with >=1 relation. O(n^2), bounded, deterministic."""
+    """For every unordered pair (i, j) record the relations that hold. A pair is an EDGE (entry in the
+    returned dict, consumed by union-find) iff it shares a host OR a technique. `temporal_adjacency` is
+    a LABEL-ONLY signal: it is added to a pair's relations when the two corpus-time windows are within
+    TEMPORAL_HORIZON_SECONDS, but it NEVER makes a pair an edge on its own. O(n^2), bounded,
+    deterministic."""
     n = len(detections)
     windows = [_detection_window(d) for d in detections]
     host_sets = [set(d.get("affected_hosts", [])) for d in detections]
@@ -97,10 +101,11 @@ def _edges(detections, tech_map) -> dict[frozenset, set]:
             tj = tech_map.get(detections[j]["scenario_id"], frozenset())
             if ti & tj:
                 labels.add("shared_technique")
-            gap = _temporal_gap(windows[i], windows[j])
-            if gap is not None and gap <= TEMPORAL_HORIZON_SECONDS:
-                labels.add("temporal_adjacency")
-            if labels:
+            # temporal is a LABEL ONLY — never promotes a pair to an edge by itself
+            if labels:                                  # i.e. host or technique already linked them
+                gap = _temporal_gap(windows[i], windows[j])
+                if gap is not None and gap <= TEMPORAL_HORIZON_SECONDS:
+                    labels.add("temporal_adjacency")
                 edges[frozenset({i, j})] = labels
     return edges
 

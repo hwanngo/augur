@@ -281,6 +281,7 @@ REALISTIC_CMDLINES: dict[str, dict[int, str]] = {
         1: 'powershell.exe -nop -c "Set-MpPreference -DisableRealtimeMonitoring $true -DisableIOAVProtection $true"',
     },
     "SCEN-LNX-005": {  # Linux log shredding
+        1: "bash -c './exploit.elf'",
         2: "shred -vfz -n 3 /var/log/syslog /var/log/auth.log",
         3: 'bash -c "history -c && unset HISTFILE && cat /dev/null > ~/.bash_history"',
     },

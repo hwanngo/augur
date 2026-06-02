@@ -17,6 +17,7 @@ attack_sequence_flow:
       matching_criteria:
         Node_Type: "Process"
         ProcessName: { in: ["bash", "sh"] }
+        CommandLine: { regex: ".*exploit.*" }
     - step_id: 2
       name: "Shred_Logs"
       temporal_link: { previous_step: 1, link_scope: same_host, min_time_delta_seconds: 0, max_time_delta_seconds: 300 }

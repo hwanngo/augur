@@ -14,26 +14,22 @@ from augur.metrics.robustness import (
 from augur.pipeline import default_scenarios, default_topology
 
 
-def test_overlap_diagnostic_flags_known_divergences():
+def test_overlap_diagnostic_library_is_clean():
+    """The library is free of cross-step criteria-superset over-match.
+
+    Previously SCEN-LNX-005 (anchor) and SCEN-MAC-001 (intermediate) were the two
+    flagged rows; both criteria were tightened so the diagnostic now flags nothing.
+    """
     scens = default_scenarios()
     topo = default_topology()
     d = criteria_overlap_diagnostic(scens, topo)
 
-    by_id = {(r["scenario_id"], r["step_id"]): r for r in d["rows"]}
+    assert d["flagged"] == 0
 
-    # Anchor drop on SCEN-LNX-005: step 1 (bash/sh) is a superset of step 3 (bash),
-    # so a surviving step-3 event re-anchors a 1-step prefix → 0.3333 (expected None).
-    lnx = by_id[("SCEN-LNX-005", 1)]
-    assert lnx["kind"] == "anchor"
-    assert lnx["naive_expected"] is None
-    assert lnx["observed"] == 0.3333
-
-    # Intermediate drop on SCEN-MAC-001: step 2 ({sh,bash,curl}) is a superset of
-    # step 3's curl, so the full chain still completes → 1.0 (naive oracle 0.3333).
-    mac = by_id[("SCEN-MAC-001", 2)]
-    assert mac["kind"] == "intermediate"
-    assert mac["naive_expected"] == 0.3333
-    assert mac["observed"] == 1.0
+    # The two formerly-overlapping rows must no longer appear.
+    flagged_ids = {(r["scenario_id"], r["step_id"]) for r in d["rows"]}
+    assert ("SCEN-LNX-005", 1) not in flagged_ids
+    assert ("SCEN-MAC-001", 2) not in flagged_ids
 
 
 def test_overlap_diagnostic_is_deterministic():
@@ -62,5 +58,5 @@ def test_report_includes_overlap_only_under_all_steps():
 
     deep = build_report(scens, topo, [], ts, all_steps=True)
     assert "criteria_overlap" in deep
-    assert deep["criteria_overlap"]["flagged"] >= 2
+    assert deep["criteria_overlap"]["flagged"] == 0
     assert "NOT a gate failure" in deep["criteria_overlap"]["note"]

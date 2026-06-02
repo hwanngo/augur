@@ -490,16 +490,20 @@ The **IOC / Threat-Intel Overlay** — match an external watchlist against the l
 SOC enrichment loop). Read-only, deterministic. **Role required:** `viewer` + **CSRF** (it's a POST only
 because it carries a list body; it changes no state).
 
-> **HONESTY:** the overlay only evaluates IOC types this telemetry can actually carry. **`hash`, `ip`, and
-> `domain` IOCs are hard-rejected (`422`)** — the endpoint corpus carries no file-hash or network fields, so
-> silently returning "no match" for them would mislead. `technique` IOCs match the **scenario library +
-> detections**, not raw events (a different target). The caveat is carried in `summary.honesty_note`.
+> **HONESTY:** the overlay only evaluates IOC types this telemetry can actually carry. **`ip` and `domain`
+> IOCs are hard-rejected (`422`)** — the endpoint corpus carries no network fields, so silently returning "no
+> match" for them would mislead. **`hash` IOCs ARE evaluated**, but against the *synthetic*,
+> deterministically-derived file hashes in the Windows (`windows_sysmon`) endpoint telemetry — a match
+> validates the hunting pipeline, NOT real-world prevalence — and hashes exist only on Windows telemetry in
+> this corpus. `technique` IOCs match the **scenario library + detections**, not raw events (a different
+> target). The caveat is carried in `summary.honesty_note`.
 
 **Body** (`extra="forbid"`): `{ "iocs": [ {"type": "...", "value": "..."} ] }`. Matchable `type` ∈
 `{process_name (exact, case-insensitive), image (substring over image_loaded/process_path), command
-(substring over command_line), technique (exact, vs scenario mitre mappings)}`. **Errors (`422`):** empty
-`iocs`; `> 256` IOCs; a `hash`/`ip`/`domain`/unknown type (with the honest reason); empty value; any extra
-body field.
+(substring over command_line), hash (case-insensitive, any algo, vs NormalizedEvent.hashes), technique
+(exact, vs scenario mitre mappings)}`. **Errors (`422`):** empty `iocs`; `> 256` IOCs; an `ip`/`domain`/
+unknown type (with the honest reason); empty value; any extra body field. A `hash` event hit's
+`matched_field` is the algorithm name (`sha256`/`md5`).
 
 **Response `200`:** `{ summary: {iocs_total, iocs_matched, hosts_touched, honesty_note}, iocs: [...], hosts:
 [...] }`. Each `iocs[]` = `{type, value, target: "event"|"scenario", matched, hit_count, hits, truncated}`
@@ -520,12 +524,13 @@ extracted-for-your-other-tools. Read-only, no persistence, no engine. **Role req
 unchanged match.
 
 > **HONESTY:** extraction is broad, matching is narrow. Every indicator type is extracted, but each is
-> classified `matchable: true/false` against Augur's telemetry. Only **`technique`, `process_name`, and
-> `file_path` (→ `image`)** are matchable — exactly the types `POST /api/ioc_match` accepts. Hash / IP /
-> domain / URL / email / CVE / registry indicators are returned in a separate `unmatchable` array, each with
-> the verbatim reason ("the corpus carries no network indicators", "…no file-hash values", "…no registry
-> fields", "CVE is context only — not an Augur telemetry field"). The split is structural (two arrays), never
-> a silent flag, and the non-matchable types are never auto-fed into the matcher. Plain-text paste only.
+> classified `matchable: true/false` against Augur's telemetry. **`technique`, `process_name`, `file_path`
+> (→ `image`), and `md5`/`sha1`/`sha256` (→ `hash`)** are matchable — exactly the types `POST /api/ioc_match`
+> accepts (hashes match the synthetic Windows endpoint telemetry, not a reputation feed). IP / domain / URL /
+> email / CVE / registry indicators are returned in a separate `unmatchable` array, each with the verbatim
+> reason ("the corpus carries no network indicators", "…no registry fields", "CVE is context only — not an
+> Augur telemetry field"). The split is structural (two arrays), never a silent flag, and the non-matchable
+> types are never auto-fed into the matcher. Plain-text paste only.
 
 **Body** (`extra="forbid"`): `{ "text": "<pasted report, plain text>" }`. **Errors (`422`):** empty text;
 text `> 200,000` chars; any extra body field.

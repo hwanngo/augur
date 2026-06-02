@@ -35,6 +35,7 @@ from augur.api.ioc import match_iocs
 from augur.api.ioc_extract import extract_iocs
 from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESULTS
 from augur.api.detection_health import compute_detection_health
+from augur.api.incidents import cluster_incidents
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -398,6 +399,19 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
     def detection_health(_=Depends(require_role("viewer"))):
         try:
             return _detection_health_cached()
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @lru_cache(maxsize=1)   # no params → singleton; static feed; invalidated on restart
+    def _incidents_cached() -> dict:
+        # Reuses the SAME full-corpus public detection list the dashboard/host_risk/ioc use.
+        # Pure over the dicts — no new engine pass.
+        return cluster_incidents(list(all_detections), scenarios, topology)
+
+    @app.get("/api/incidents")
+    def incidents(_=Depends(require_role("viewer"))):
+        try:
+            return _incidents_cached()
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 

@@ -1050,6 +1050,26 @@ Trả về sổ tay ứng phó chuẩn suy ra từ chiến thuật và mức đ�
 - `401` — chưa xác thực.
 - `404` — `scenario_id` không được nạp.
 
+#### `GET /api/incident_response`
+
+Trả về kế hoạch ứng phó **tiêu chuẩn** hợp nhất cho mỗi sự cố đã được nhóm — runbook khống
+chế / loại bỏ / khôi phục / kiểm chứng đã hợp nhất và khử trùng lặp trên các kịch bản thành viên
+của từng sự cố, giới hạn theo các host của sự cố, kèm nguồn gốc theo từng hành động
+(`from_scenarios`) và các chiến thuật chủ đạo. Vai trò viewer. LRU singleton (làm mới khi khởi
+động lại). Chỉ đọc: một phép gập thuần trên kết quả đã cache của `/api/incidents` và
+`response/playbook.py::build_playbook`; không chạy engine.
+
+**Cam kết trung thực:** kế hoạch là HỢP của các runbook mẫu TIÊU CHUẨN dẫn xuất theo chiến thuật —
+đúng bằng playbook tiêu chuẩn theo từng kịch bản, đã hợp nhất và khử trùng lặp. Đây KHÔNG phải kế
+hoạch ứng phó sự cố riêng biệt, KHÔNG phải quy kết nhân quả, và KHÔNG phải bảo đảm khống chế.
+Host/zone/độ trọng yếu lấy từ topology có thẩm quyền trên kho dữ liệu này.
+
+Cấu trúc phản hồi: `{ "responses": [ { "incident_id", "top_severity", "member_count",
+"driving_tactics": [{"tactic", "tactic_name"}], "hosts": [{"hostname", "zone", "criticality"}],
+"sections": { "contain"|"eradicate"|"recover": [{"action", "from_scenarios"}],
+"validate": [{"engine", "query", "query_path", "from_scenarios"}] }, "unresolved_scenarios", "note",
+"honesty_note" } ], "honesty_note" }`.
+
 #### `POST /api/dispatch`
 
 Gửi phát hiện công khai **thật** của một kịch bản qua một Sink connector, khép kín vòng từ săn lùng đến ứng

@@ -1060,6 +1060,25 @@ Returns the standard response playbook derived from a scenario's tactic and seve
 - `401` — unauthenticated.
 - `404` — `scenario_id` is not loaded.
 
+#### `GET /api/incident_response`
+
+Returns the consolidated **standard** response plan for every clustered incident — the merged,
+de-duplicated contain / eradicate / recover / validate runbook across each incident's member
+scenarios, scoped to the incident's hosts, with per-action provenance (`from_scenarios`) and the
+driving tactics. Viewer role. LRU singleton (invalidated on restart). Read-only: a pure fold over
+the cached `/api/incidents` output and `response/playbook.py::build_playbook`; no engine run.
+
+**Honesty contract:** the plan is the UNION of STANDARD, tactic-derived template runbooks — exactly
+the per-scenario standard playbook merged and de-duplicated. It is NOT a bespoke incident-response
+plan, NOT a causal attribution, and NOT a containment guarantee. Hosts/zone/criticality come from
+the authoritative topology over this corpus.
+
+Response shape: `{ "responses": [ { "incident_id", "top_severity", "member_count",
+"driving_tactics": [{"tactic", "tactic_name"}], "hosts": [{"hostname", "zone", "criticality"}],
+"sections": { "contain"|"eradicate"|"recover": [{"action", "from_scenarios"}],
+"validate": [{"engine", "query", "query_path", "from_scenarios"}] }, "unresolved_scenarios", "note",
+"honesty_note" } ], "honesty_note" }`.
+
 #### `POST /api/dispatch`
 
 Sends the **real** public detection for a scenario through a connector Sink, closing the loop from hunt to

@@ -185,3 +185,48 @@ def test_unresolved_member_recorded_and_skipped(scenarios, topology):
 def test_malformed_incident_raises_valueerror(scenarios, topology):
     with pytest.raises(ValueError):
         build_incident_response({"members": []}, scenarios, topology)
+
+
+def test_build_all_preserves_incident_rank_order(scenarios, topology):
+    incs = [_inc("INC-0001", ["SCEN-WIN-001"]),
+            _inc("INC-0002", ["SCEN-LNX-001"]),
+            _inc("INC-0003", ["SCEN-MAC-001"])]
+    out = build_all_incident_responses(incs, scenarios, topology)
+    assert set(out) == {"responses", "honesty_note"}
+    assert out["honesty_note"] == HONESTY_NOTE
+    assert [r["incident_id"] for r in out["responses"]] == ["INC-0001", "INC-0002", "INC-0003"]
+
+
+def test_build_all_empty_input():
+    out = build_all_incident_responses([], default_scenarios(), default_topology())
+    assert out == {"responses": [], "honesty_note": HONESTY_NOTE}
+
+
+def test_determinism_member_order_invariant(scenarios, topology):
+    a, b = "SCEN-WIN-001", "SCEN-LNX-001"
+    inc1 = _inc("INC-0001", [a, b], top_severity="CRITICAL")
+    inc2 = _inc("INC-0001", [b, a], top_severity="CRITICAL")  # reversed member order
+    p1 = build_incident_response(inc1, scenarios, topology)
+    p2 = build_incident_response(inc2, scenarios, topology)
+    assert p1 == p2  # byte-identical: member sort + first-seen-order stable
+
+
+def test_purity_no_engine_graph_networkx_now_random():
+    src = Path("src/augur/api/incident_response.py").read_text()
+    tree = ast.parse(src)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    assert not any(m.startswith("augur.engine") for m in imported), \
+        "incident_response must not import engine internals (scoring/matcher/runner)"
+    assert not any(m.startswith("augur.graph") for m in imported), \
+        "incident_response must not import a graph backend"
+    assert not any(m.startswith("augur.normalize") for m in imported), \
+        "incident_response must not import a normalizer"
+    assert "networkx" not in imported and not any(m.startswith("networkx") for m in imported), \
+        "incident_response must not import networkx"
+    assert "random" not in imported
+    assert ".now(" not in src and "utcnow" not in src

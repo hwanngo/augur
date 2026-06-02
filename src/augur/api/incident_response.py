@@ -124,4 +124,9 @@ def build_incident_response(incident: dict, scenarios, topology) -> dict:
 
 
 def build_all_incident_responses(incidents: list[dict], scenarios, topology) -> dict:
-    raise NotImplementedError  # Task 3
+    """Map build_incident_response over the incident set, preserving the incidents' existing rank
+    order. Returns {responses: [...], honesty_note}."""
+    if not isinstance(incidents, list):
+        raise ValueError("incidents must be a list")
+    responses = [build_incident_response(inc, scenarios, topology) for inc in incidents]
+    return {"responses": responses, "honesty_note": HONESTY_NOTE}

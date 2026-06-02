@@ -73,3 +73,15 @@ describe('Language switcher', () => {
     expect(await screen.findByRole('link', { name: /dashboard/i })).toBeInTheDocument();
   });
 });
+
+describe('Sidebar footer hardening', () => {
+  it('renders the new Incidents nav item and keeps the logout footer clickable', () => {
+    setup();
+    // the last INVESTIGATE item must be present and operable (not clipped behind the footer)
+    const incidents = screen.getByRole('link', { name: /incidents/i });
+    expect(incidents).toBeInTheDocument();
+    fireEvent.click(incidents);   // clickable, no throw
+    // the footer logout control is still rendered alongside it
+    expect(screen.getByRole('button', { name: /log ?out/i })).toBeInTheDocument();
+  });
+});

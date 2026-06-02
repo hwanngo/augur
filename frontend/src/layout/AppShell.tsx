@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ConfirmHost } from '../components/useConfirm';
 import Toaster from '../components/Toaster';
 import ErrorBoundary from '../components/ErrorBoundary';
-import { Activity, Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers } from 'lucide-react';
+import { Activity, Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers, GitMerge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
@@ -77,6 +77,7 @@ export default function AppShell() {
         { to: '/pivot', label: t('nav.pivot'), icon: GitFork, minRole: 'viewer' as const },
         { to: '/intel', label: t('nav.intel'), icon: ScanSearch, minRole: 'viewer' as const },
         { to: '/stack', label: t('nav.stack'), icon: Layers, minRole: 'viewer' as const },
+        { to: '/incidents', label: t('nav.incidents'), icon: GitMerge, minRole: 'viewer' as const },
       ],
     },
     {
@@ -216,8 +217,8 @@ export default function AppShell() {
           })}
         </nav>
 
-        {/* User / logout */}
-        <div className="px-3 py-3 border-t" style={{ borderColor: 'var(--border)' }}>
+        {/* User / logout — flex-shrink-0 so a long nav can never squeeze/clip it. */}
+        <div className="px-3 py-3 border-t flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2 mb-2">
             <div
               className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold uppercase flex-shrink-0"

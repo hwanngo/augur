@@ -6,7 +6,7 @@ bound (MAX_TEXT/MAX_IOCS), and split into the load-bearing matchable/unmatchable
 
 Matchable mapping (lockstep with augur.api.ioc):
   technique -> technique,  process_name -> process_name,  file_path -> image,
-  md5/sha1/sha256 -> hash,  domain -> domain.
+  md5/sha1/sha256 -> hash,  domain -> domain,  ip -> ip.
 Everything else is unmatchable (extracted for the analyst's other tools), carrying the
 verbatim ioc.py-style reason. No engine/scoring import, no now(), no randomness, no LLM.
 """
@@ -17,17 +17,17 @@ MAX_IOCS = 256  # matches augur.api.ioc.MAX_IOCS so a full push never overflows 
 
 HONESTY_NOTE = (
     "Extraction is pure pattern-matching, not AI. Process-name / file-path / technique / file-hash / "
-    "domain indicators are matchable against Augur's endpoint telemetry (hashes and domains against "
-    "synthetic, deterministically-generated Windows corpus telemetry — pipeline validation, not real-world "
-    "prevalence); IP, URL, email, CVE, and registry indicators are extracted for your other tools but the "
-    "corpus carries no network-connection / identity / registry fields yet, so a clean result for those "
-    "would be misleading."
+    "domain / IPv4 indicators are matchable against Augur's endpoint telemetry (hashes, domains, and dest "
+    "IPs against synthetic, deterministically-generated Windows corpus telemetry using RFC 5737 "
+    "documentation ranges — pipeline validation, not real-world prevalence); IPv6, URL, email, CVE, and "
+    "registry indicators are extracted for your other tools but the corpus carries no matching fields yet, "
+    "so a clean result for those would be misleading. Private/reserved IPv4 is filtered out (never a CTI "
+    "IOC)."
 )
 
-# Unmatchable reasons — first three reuse ioc.py._UNMATCHABLE phrasing verbatim; the rest extend it.
+# Unmatchable reasons — reuse ioc.py._UNMATCHABLE phrasing verbatim where shared; the rest extend it.
 _REASON = {
-    "ipv4": "the corpus carries no network indicators",
-    "ipv6": "the corpus carries no network indicators",
+    "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
     "url": "URL -> domain extraction is deferred; the bare domain is matchable",
     "email": "the corpus carries no identity/email field",
     "cve": "CVE is context only — not an Augur telemetry field",
@@ -35,7 +35,7 @@ _REASON = {
 }
 
 _CATEGORY = {
-    "ipv4": "network", "ipv6": "network", "domain": "network", "url": "network",
+    "ip": "network", "ipv6": "network", "domain": "network", "url": "network",
     "email": "identity", "md5": "file", "sha1": "file", "sha256": "file",
     "cve": "vulnerability", "technique": "tactic", "process_name": "host",
     "file_path": "file", "registry_key": "host",
@@ -43,7 +43,7 @@ _CATEGORY = {
 
 _CONFIDENCE = {  # deterministic per-type pattern-class confidence (NOT a reputation score)
     "technique": "high", "cve": "high", "md5": "high", "sha1": "high", "sha256": "high",
-    "ipv4": "high", "url": "high",
+    "ip": "high", "url": "high",
     "domain": "medium", "email": "medium", "ipv6": "medium",
     "process_name": "medium", "file_path": "medium", "registry_key": "medium",
 }
@@ -52,7 +52,7 @@ _CONFIDENCE = {  # deterministic per-type pattern-class confidence (NOT a reputa
 _MATCHABLE_MAP = {
     "technique": "technique", "process_name": "process_name", "file_path": "image",
     "md5": "hash", "sha1": "hash", "sha256": "hash",
-    "domain": "domain",
+    "domain": "domain", "ip": "ip",
 }
 
 # Curated TLD allowlist — avoids matching report.pdf / file.txt as domains (key FP guard).
@@ -205,7 +205,7 @@ def extract_iocs(text: str) -> dict:
     for mo in _RE["ipv4"].finditer(refanged):
         if inside_consumed(mo.start(), mo.end()) or _PRIV4.match(mo.group(0)):
             continue
-        add("ipv4", mo.group(0), mo.start(), mo.end())
+        add("ip", mo.group(0), mo.start(), mo.end())
         consumed.append((mo.start(), mo.end()))
 
     # 6) cve / technique.

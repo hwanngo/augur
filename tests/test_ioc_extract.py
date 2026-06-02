@@ -19,18 +19,19 @@ def _types(res):
 
 
 # ── per-type extraction (fanged AND defanged) ─────────────────────────────────
-def test_ipv4_defanged_refanged():
-    r = extract_iocs("beacon to 192[.]0[.]2[.]1 observed")
-    ip = [i for i in r["unmatchable"] if i["type"] == "ipv4"]
+def test_ipv4_defanged_refanged_matchable_ip():
+    r = extract_iocs("beacon to 203[.]0[.]113[.]10 observed")
+    ip = [i for i in r["matchable"] if i["type"] == "ip"]
     assert len(ip) == 1
-    assert ip[0]["value"] == "192.0.2.1"
-    assert ip[0]["defanged_from"] == "192[.]0[.]2[.]1"
-    assert ip[0]["matchable"] is False
+    assert ip[0]["value"] == "203.0.113.10"
+    assert ip[0]["defanged_from"] == "203[.]0[.]113[.]10"
+    assert ip[0]["matchable"] is True
     assert ip[0]["category"] == "network"
 
 
 def test_ipv4_private_reserved_dropped():
     r = extract_iocs("internal 10.0.0.1 127.0.0.1 192.168.1.1 172.16.5.5 0.0.0.0 255.255.255.255")
+    assert _vals(r["matchable"], "ip") == [] and _vals(r["unmatchable"], "ip") == []
     assert _vals(r["unmatchable"], "ipv4") == []
 
 
@@ -111,7 +112,7 @@ def test_matchable_types_are_exactly_the_mapped_set():
     r = extract_iocs("T1059.001 rundll32.exe and C:\\x\\y.exe and "
                      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 "
                      "and 192.0.2.9 and evil.example.com")
-    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image", "hash", "domain"}
+    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image", "hash", "domain", "ip"}
     assert all(i["matchable"] is True for i in r["matchable"])
     assert all(i["matchable"] is False for i in r["unmatchable"])
 
@@ -128,10 +129,12 @@ def test_lockstep_extractor_matchable_subset_of_iocpy_accepted():
 
 
 def test_unmatchable_reasons_mirror_iocpy_phrasing():
-    r = extract_iocs("192.0.2.5 evil.example.com")
+    r = extract_iocs("203.0.113.10 2001:0db8:0000:0000:0000:ff00:0042:8329 evil.example.com")
     by = {i["type"]: i for i in r["unmatchable"]}
-    assert by["ipv4"]["reason"] == "the corpus carries no network indicators"
-    assert "domain" not in by  # domain is now matchable
+    assert "ipv4" not in by and "ip" not in by  # ipv4 -> matchable ip now
+    assert any(i["type"] == "ip" for i in r["matchable"])
+    assert by["ipv6"]["reason"] == "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)"
+    assert "domain" not in by  # domain is matchable
     assert any(i["type"] == "domain" for i in r["matchable"])
 
 
@@ -169,7 +172,7 @@ def test_confidence_per_type_rank():
     r = extract_iocs("T1059.001 192.0.2.9 evil.example.com rundll32.exe")
     conf = {i["type"]: i["confidence"] for i in _all(r)}
     assert conf["technique"] == "high"
-    assert conf["ipv4"] == "high"
+    assert conf["ip"] == "high"
     assert conf["domain"] == "medium"
     assert conf["process_name"] == "medium"
 
@@ -194,7 +197,7 @@ def test_no_over_extraction_on_benign_prose():
     assert not any(i["type"] == "domain" for i in everything), [i for i in everything if i["type"] == "domain"]
     assert not any(i["type"] == "file_path" or i["type"] == "image" for i in everything)
     assert not any(i["type"] == "process_name" for i in everything)
-    assert not any(i["type"] == "ipv4" for i in everything)
+    assert not any(i["type"] == "ip" for i in everything)
 
 
 def _dict(res):
@@ -217,8 +220,8 @@ def test_realistic_mixed_report_partition():
     assert ("process_name", "rundll32.exe") in m
     assert ("image", "C:\\Users\\Public\\evil.exe") in m
     u = {(i["type"], i["value"]) for i in r["unmatchable"]}
-    assert ("ipv4", "192.0.2.10") in u
-    assert ("domain", "evil.example.com") in m  # domain is now matchable (Increment 2)
+    assert ("ip", "192.0.2.10") in m  # public doc-range IP is now matchable (Increment 3)
+    assert ("domain", "evil.example.com") in m  # domain is matchable (Increment 2)
     assert ("url", "https://evil.example.com/x") in u
     assert ("cve", "CVE-2021-44228") in u
     assert ("hash", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") in m

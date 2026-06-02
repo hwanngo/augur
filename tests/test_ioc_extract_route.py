@@ -35,7 +35,7 @@ def test_extract_viewer_200_shape(client):
     assert set(body) == {"summary", "matchable", "unmatchable"}
     assert body["summary"]["matchable_count"] >= 1
     assert any(i["type"] == "technique" for i in body["matchable"])
-    assert any(i["type"] == "ipv4" and i["matchable"] is False for i in body["unmatchable"])
+    assert any(i["type"] == "ip" and i["matchable"] is True for i in body["matchable"])
     assert "not AI" in body["summary"]["honesty_note"]
 
 

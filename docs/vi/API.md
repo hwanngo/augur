@@ -479,22 +479,24 @@ Frontend tới đây qua deep-link "Xem hồ sơ" của Dashboard.
 giàu CTI → SOC). Chỉ đọc, tất định. **Vai trò yêu cầu:** `viewer` + **CSRF** (là POST chỉ vì mang body
 danh sách; không thay đổi trạng thái).
 
-> **TRUNG THỰC:** lớp phủ chỉ đánh giá các loại IOC mà telemetry này thực sự mang. **IOC `ip` bị từ chối cứng
-> (`422`)** — sự kiện kết nối mạng có dest IP chưa có trong corpus (hoãn lại), nên trả về "không khớp" cho
-> chúng sẽ gây hiểu lầm. **IOC `hash` và `domain` ĐƯỢC đánh giá**: `hash` đối chiếu file-hash *tổng hợp* suy
-> ra tất định, và `domain` (host chính xác, không phân biệt hoa thường) đối chiếu domain được truy vấn trong
-> telemetry DNS-query *tổng hợp* (Sysmon EID 22), cả hai trong telemetry endpoint Windows (`windows_sysmon`)
-> — khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức phổ biến thực tế — và cả hash lẫn DNS chỉ tồn tại
-> trên telemetry Windows trong corpus này. IOC `technique` khớp với **thư viện kịch bản + phát hiện**, không
-> phải sự kiện thô (một mục tiêu khác). Caveat mang trong `summary.honesty_note`.
+> **TRUNG THỰC:** lớp phủ chỉ đánh giá các loại IOC mà telemetry này thực sự mang. **IOC `hash`, `domain`
+> và `ip` ĐƯỢC đánh giá**: `hash` đối chiếu file-hash *tổng hợp* suy ra tất định, `domain` (host chính xác,
+> không phân biệt hoa thường) đối chiếu domain được truy vấn trong telemetry DNS-query *tổng hợp* (Sysmon EID
+> 22), và `ip` (chuỗi v4 chính xác) đối chiếu dest IP trong telemetry kết nối mạng *tổng hợp* (Sysmon EID 3),
+> dùng **dải tài liệu RFC 5737** không bao giờ trùng với địa chỉ thực — cả ba chỉ tồn tại trên telemetry
+> Windows (`windows_sysmon`) trong corpus này, và khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức phổ
+> biến thực tế. **IOC `ipv6` và CIDR bị từ chối cứng (`422`)** — luồng tổng hợp chỉ khớp v4 chính xác (hoãn
+> lại). IOC `technique` khớp với **thư viện kịch bản + phát hiện**, không phải sự kiện thô (một mục tiêu khác).
+> Caveat mang trong `summary.honesty_note`.
 
 **Body** (`extra="forbid"`): `{ "iocs": [ {"type": "...", "value": "..."} ] }`. `type` khớp được ∈
 `{process_name (chính xác, không phân biệt hoa thường), image (chuỗi con trên image_loaded/process_path),
 command (chuỗi con trên command_line), hash (không phân biệt hoa thường, mọi thuật toán, vs
 NormalizedEvent.hashes), domain (chính xác, không phân biệt hoa thường, vs NormalizedEvent.domain), technique
-(chính xác, vs mitre của kịch bản)}`. **Lỗi (`422`):** `iocs` rỗng; `> 256` IOC; loại `ip`/lạ (kèm lý do
-trung thực); value rỗng; trường body thừa. `matched_field` của một hash hit là tên thuật toán
-(`sha256`/`md5`); của một domain hit là `domain`.
+(chính xác, vs mitre của kịch bản), ip (chuỗi v4 chính xác, vs NormalizedEvent.dest_ip)}`. **Lỗi (`422`):**
+`iocs` rỗng; `> 256` IOC; loại `ipv6`/`cidr`/lạ (kèm lý do trung thực); value rỗng; trường body thừa.
+`matched_field` của một hash hit là tên thuật toán (`sha256`/`md5`); của một domain hit là `domain`; của một
+ip hit là `dest_ip`.
 
 **Phản hồi `200`:** `{ summary: {iocs_total, iocs_matched, hosts_touched, honesty_note}, iocs: [...], hosts:
 [...] }`. Mỗi `iocs[]` = `{type, value, target: "event"|"scenario", matched, hit_count, hits, truncated}`
@@ -515,13 +517,15 @@ analyst xem tập matchable, đẩy vào watchlist rồi chạy match như thư�
 
 > **TRUNG THỰC:** trích xuất rộng, đối sánh hẹp. Mọi loại chỉ báo đều được trích xuất, nhưng mỗi chỉ báo
 > được phân loại `matchable: true/false` theo telemetry của Augur. **`technique`, `process_name`, `file_path`
-> (→ `image`), `md5`/`sha1`/`sha256` (→ `hash`) và `domain` (→ `domain`)** là matchable — chính xác là các
-> type mà `POST /api/ioc_match` chấp nhận (hash và domain khớp telemetry endpoint/DNS Windows tổng hợp, không
-> phải nguồn reputation).
-> IP / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
-> verbatim ("the corpus carries no network indicators", "…no registry fields", "CVE is context only — not an
-> Augur telemetry field"). Sự phân tách là cấu trúc (hai mảng), không bao giờ là cờ im lặng, và các type không
-> matchable không bao giờ được tự động đưa vào matcher. Chỉ hỗ trợ dán văn bản thuần.
+> (→ `image`), `md5`/`sha1`/`sha256` (→ `hash`), `domain` (→ `domain`) và `ip` (IPv4 → `ip`)** là matchable
+> — chính xác là các type mà `POST /api/ioc_match` chấp nhận (hash, domain và dest IP khớp telemetry
+> endpoint/DNS/kết nối Windows tổng hợp dùng dải tài liệu RFC 5737, không phải nguồn reputation). IPv4
+> private/reserved bị lọc bỏ (không bao giờ là IOC CTI).
+> `ipv6` / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
+> verbatim ("IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)", "…no registry
+> fields", "CVE is context only — not an Augur telemetry field"). Sự phân tách là cấu trúc (hai mảng), không
+> bao giờ là cờ im lặng, và các type không matchable không bao giờ được tự động đưa vào matcher. Chỉ hỗ trợ
+> dán văn bản thuần.
 
 **Body** (`extra="forbid"`): `{ "text": "<báo cáo dán vào, văn bản thuần>" }`. **Lỗi (`422`):** text rỗng;
 text `> 200.000` ký tự; trường body thừa.
@@ -531,7 +535,7 @@ text `> 200.000` ký tự; trường body thừa.
 true khi tổng dedup vượt giới hạn **256** IOC). Mỗi chỉ báo = `{type, value (luôn là dạng đã refang/live),
 category, confidence ("high"|"medium" — nhãn tin cậy theo loại pattern, không phải điểm danh tiếng), matchable}`
 với `defanged_from` tùy chọn (provenance khi refang thay đổi giá trị) và, trên các mục `unmatchable`, trường
-`reason`. Các type được trích xuất: `ipv4` (nhận dạng defanged; bỏ private/reserved), `ipv6`, `domain`
+`reason`. Các type được trích xuất: `ipv4` (nhận dạng defanged; bỏ private/reserved; ánh xạ thành matchable `ip`), `ipv6`, `domain`
 (danh sách TLD cho phép), `url` (`hxxp`→`http`), `email`, `md5`/`sha1`/`sha256` (loại FP ký tự đồng nhất),
 `cve`, `technique` (`T####[.###]`/`TA####`), `process_name` (danh sách extension cho phép), `file_path`
 (thư mục gốc Win/Unix có neo; ánh xạ thành `image`), `registry_key`. Dedup `(type, value.casefold())`; đầu

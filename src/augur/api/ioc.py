@@ -10,11 +10,13 @@ telemetry now exists on all three OSes — native on Windows (Sysmon) and the Li
 syscall, and as an explicit agent/EDR overlay for Linux DNS and macOS DNS/connections (Increment 4).
 All synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
 """
+import ipaddress
+
 from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
-_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain", "ip")
+_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain", "ip", "cidr")
 _UNMATCHABLE = {
     "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
 }
@@ -63,7 +65,7 @@ def _validate(iocs: list) -> list:
     return out
 
 
-def _event_hit(ev, typ: str, val_cf: str):
+def _event_hit(ev, typ: str, val_cf: str, net=None):
     if typ == "process_name":
         name = ev.process_name or ""
         return ("process_name", name) if name.casefold() == val_cf else None
@@ -86,6 +88,16 @@ def _event_hit(ev, typ: str, val_cf: str):
     if typ == "ip":
         d = ev.dest_ip or ""
         return ("dest_ip", d) if d.casefold() == val_cf else None
+    if typ == "cidr":
+        if not ev.dest_ip:
+            return None
+        try:
+            addr = ipaddress.ip_address(ev.dest_ip)
+        except ValueError:
+            return None
+        if addr.version != net.version:
+            return None
+        return ("dest_ip", ev.dest_ip) if addr in net else None
     return None
 
 
@@ -100,12 +112,14 @@ def match_iocs(iocs: list, log_paths, scenarios, topology, detections) -> dict:
 
     if event_iocs:
         cf = {(i["type"], i["value"]): i["value"].casefold() for i in event_iocs}
+        nets = {(i["type"], i["value"]): ipaddress.ip_network(i["value"], strict=False)
+                for i in event_iocs if i["type"] == "cidr"}
         for ev in load_normalized(log_paths):
             ts = ev.timestamp.isoformat()
             lab = _label(ev)
             for i in event_iocs:
                 k = (i["type"], i["value"])
-                got = _event_hit(ev, i["type"], cf[k])
+                got = _event_hit(ev, i["type"], cf[k], nets.get(k))
                 if got is None:
                     continue
                 mf, snip = got

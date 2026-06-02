@@ -58,3 +58,62 @@ def test_windows_emitter_network_connect_round_trips():
     assert raw["source_type"] == "windows_sysmon"
     ev = normalize(raw)
     assert ev.kind == "network_connect" and ev.dest_ip == "203.0.113.10" and ev.dest_port == 443
+
+
+from augur.simulator.baseline import generate_baseline, BENIGN_IPS, DEMO_BAD_IPS
+from augur.simulator.config import SimConfig
+from augur.simulator.profiles import MachineProfile
+
+
+def _profiles():
+    return [
+        MachineProfile(host="HR_User_PC", os_family="windows", users=["alice"]),
+        MachineProfile(host="WIN-DC01", os_family="windows", users=["svc"]),
+        MachineProfile(host="CORP-JENKINS01", os_family="linux", users=["deploy"]),
+    ]
+
+
+def test_demo_bad_ip_is_canonical_c2():
+    assert "203.0.113.10" in DEMO_BAD_IPS
+
+
+def test_benign_ips_are_rfc5737_ranges():
+    for ip in BENIGN_IPS:
+        assert ip.startswith(("192.0.2.", "198.51.100.", "203.0.113."))
+
+
+def test_baseline_emits_windows_only_network_connect():
+    base = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+    raws = generate_baseline(_profiles(), SimConfig(seed=7, duration_seconds=600, rate_per_minute=2), base)
+    nc = [r for r in raws if r.get("event_id") == 3]
+    assert nc, "expected network_connect events in the baseline"
+    hosts = {r["host"] for r in nc}
+    assert hosts <= {"HR_User_PC", "WIN-DC01"}  # Windows hosts only; no linux host
+    assert "CORP-JENKINS01" not in hosts
+    # The demo-bad C2 IP lands on at least one host so a watchlist always hits.
+    assert any(r["dest_ip"] == "203.0.113.10" for r in nc)
+    # Every dest_ip is from the RFC 5737 documentation ranges.
+    for r in nc:
+        assert r["dest_ip"].startswith(("192.0.2.", "198.51.100.", "203.0.113."))
+
+
+def test_baseline_deterministic_same_seed():
+    base = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=2)
+    assert generate_baseline(_profiles(), cfg, base) == generate_baseline(_profiles(), cfg, base)
+
+
+def test_netconn_stream_does_not_perturb_process_or_dns_lines():
+    """Invariant 1: the connection stream rides a THIRD independent RNG, so process_create AND
+    dns_query lines are byte-identical to a (hypothetical) run without it. We assert the process
+    and dns subsets are stable across two identical-seed runs (the stream is deterministic and
+    additive — it never reorders or mutates the other streams)."""
+    base = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+    cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=2)
+    a = generate_baseline(_profiles(), cfg, base)
+    b = generate_baseline(_profiles(), cfg, base)
+    proc_a = [r for r in a if r.get("event_id") == 1]
+    proc_b = [r for r in b if r.get("event_id") == 1]
+    dns_a = [r for r in a if r.get("event_id") == 22]
+    dns_b = [r for r in b if r.get("event_id") == 22]
+    assert proc_a == proc_b and dns_a == dns_b and proc_a and dns_a

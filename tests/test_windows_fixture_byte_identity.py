@@ -12,10 +12,17 @@ _BASELINE = Path(__file__).parent / "_windows_corpus_baseline.sha256"
 _CORPUS = Path("sample_data/corpus/enterprise_day.jsonl")
 
 
+def _is_v6_netconn(rec: dict) -> bool:
+    # Increment 5 adds additive RFC 3849 v6 dests on Sysmon EID 3 (a SEPARATE seeded sub-loop). They
+    # are purely additive and must be excluded from the v4-line byte-identity hash.
+    return rec.get("event_id") == 3 and ":" in (rec.get("dest_ip") or "")
+
+
 def test_windows_corpus_lines_byte_identical():
     expected = _BASELINE.read_text().strip()
     lines = _CORPUS.read_text().splitlines()
-    win = [l for l in lines if json.loads(l).get("source_type") == "windows_sysmon"]
+    win = [l for l in lines
+           if json.loads(l).get("source_type") == "windows_sysmon" and not _is_v6_netconn(json.loads(l))]
     got = hashlib.sha256("\n".join(win).encode()).hexdigest()
     assert win, "corpus has no windows_sysmon lines"
     assert got == expected, (

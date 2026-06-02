@@ -30,6 +30,17 @@ DEMO_BAD_IPS = (
     "203.0.113.10",
 )
 
+# Obviously-benign v6 dest IPs for the synthetic network-connection stream (Increment 5).
+# RFC 3849 2001:db8::/32 — IANA-reserved for documentation, the v6 analogue of RFC 5737, can NEVER
+# route to a real host, so a synthetic v6 "match" can never masquerade as real-world intel.
+BENIGN_IPS6 = (
+    "2001:db8::1", "2001:db8::2", "2001:db8::a", "2001:db8:1::10", "2001:db8:2::20",
+)
+# Fixed "known-bad-for-demo" v6 dest (v6 analogue of 203.0.113.10). Synthetic, NOT a reputation claim.
+DEMO_BAD_IPS6 = (
+    "2001:db8::dead:10",
+)
+
 
 def _windows_hosts(profiles: list[MachineProfile]) -> list[str]:
     return sorted(p.host for p in profiles if p.os_family == "windows")
@@ -94,6 +105,25 @@ def _netconn_stream(profiles: list[MachineProfile], config, base_time: datetime)
                 ts = base_time + timedelta(seconds=offset)
                 pid += 1
                 intent = EventIntent(kind="network_connect", host=host, timestamp=ts, pid=pid,
+                                     dest_ip=dest_ip, dest_port=dest_port)
+                out.append((ts, emit(os_family, intent)))
+    # ── v6 sub-loop (Increment 5) ────────────────────────────────────────────
+    # SEPARATE RNG (config.seed ^ 0x4E455436, 'NET6'): the v4 loop above draws with the 'NET' RNG and
+    # is NOT touched, so every pre-existing v4 fixture stays byte-identical. v6 dests are RFC 3849.
+    rng6 = random.Random(config.seed ^ 0x4E455436)  # 'NET6' salt — independent, reproducible
+    catalog6 = list(BENIGN_IPS6) + list(DEMO_BAD_IPS6)
+    pid6 = 9800
+    for os_family in ("windows", "linux", "macos"):
+        hosts = _hosts_for(profiles, os_family)
+        for host in hosts:
+            forced6 = [DEMO_BAD_IPS6[0]] if host == hosts[0] else []
+            for i in range(per_host):
+                dest_ip = forced6[i] if i < len(forced6) else rng6.choice(catalog6)
+                dest_port = rng6.choice(ports)
+                offset = rng6.randint(0, max(1, config.duration_seconds - 1))
+                ts = base_time + timedelta(seconds=offset)
+                pid6 += 1
+                intent = EventIntent(kind="network_connect", host=host, timestamp=ts, pid=pid6,
                                      dest_ip=dest_ip, dest_port=dest_port)
                 out.append((ts, emit(os_family, intent)))
     return out

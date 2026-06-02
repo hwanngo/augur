@@ -85,17 +85,23 @@ def test_benign_ips_are_rfc5737_ranges():
 def test_baseline_emits_multi_os_network_connect():
     base = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
     raws = generate_baseline(_profiles(), SimConfig(seed=7, duration_seconds=600, rate_per_minute=2), base)
-    # Windows: native Sysmon EID 3
+    # Windows: native Sysmon EID 3. The v6 sub-loop (Increment 5) adds additive RFC 3849 v6 dests on
+    # the same EID 3 — scope the v4-range assertion to the v4 rows; v6 rows are checked separately.
     win_nc = [r for r in raws if r.get("event_id") == 3]
     assert win_nc and {r["host"] for r in win_nc} <= {"HR_User_PC", "WIN-DC01"}
-    assert any(r["dest_ip"] == "203.0.113.10" for r in win_nc)
-    for r in win_nc:
+    win_nc_v4 = [r for r in win_nc if ":" not in r["dest_ip"]]
+    assert any(r["dest_ip"] == "203.0.113.10" for r in win_nc_v4)
+    for r in win_nc_v4:
         assert r["dest_ip"].startswith(("192.0.2.", "198.51.100.", "203.0.113."))
-    # Linux: connect SYSCALL with daddr
+    win_nc_v6 = [r for r in win_nc if ":" in r["dest_ip"]]
+    assert win_nc_v6 and all(r["dest_ip"].startswith("2001:db8:") for r in win_nc_v6)
+    # Linux: connect SYSCALL with daddr. v6 sub-loop adds additive RFC 3849 v6 daddrs — scope v4 assert.
     lnx_nc = [r for r in raws if r.get("type") == "SYSCALL" and r.get("syscall") == "connect"]
     assert lnx_nc and all(r["host"] == "CORP-JENKINS01" for r in lnx_nc)
-    for r in lnx_nc:
+    lnx_nc_v4 = [r for r in lnx_nc if ":" not in r["daddr"]]
+    for r in lnx_nc_v4:
         assert r["daddr"].startswith(("192.0.2.", "198.51.100.", "203.0.113."))
+    assert all(r["daddr"].startswith("2001:db8:") for r in lnx_nc if ":" in r["daddr"])
 
 
 def test_baseline_deterministic_same_seed():

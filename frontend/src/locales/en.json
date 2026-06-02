@@ -747,7 +747,7 @@
     "inputLabel": "IOCs — one per line, type:value",
     "placeholder": "command:Invoke-kerberoast\nprocess_name:rundll32.exe\nip:203.0.113.10\ntechnique:T1003.001",
     "validTypes": "Valid types: process_name, image, command, hash, domain, ip, technique.",
-    "unsupportedNote": "ipv6 and CIDR are not evaluated (v1 is exact v4 match); hash/domain/ip match Windows endpoint/DNS/connection telemetry only (RFC 5737 ranges).",
+    "unsupportedNote": "ipv6 and CIDR are not evaluated (v1 is exact v4 match); hash/domain/ip match synthetic endpoint/DNS/connection telemetry across Windows, Linux, and macOS (DNS/connection on Linux/macOS via agent/EDR overlay; IPs use RFC 5737 ranges).",
     "run": "Check feed",
     "running": "Checking…",
     "failed": "IOC match failed.",
@@ -795,7 +795,7 @@
       "matchableSection": "Matchable here ({{count}})",
       "unmatchableSection": "Extracted for your other tools ({{count}})",
       "push": "Add matchable to watchlist",
-      "honesty": "These {{matchable}} indicators are matchable against Augur's endpoint telemetry (hashes and domains against synthetic Windows corpus telemetry). These {{unmatchable}} (IP / URL / email / CVE / registry) are extracted for your other tools — Augur's corpus carries no network-connection, identity, or registry fields yet, so it cannot hunt them here.",
+      "honesty": "These {{matchable}} indicators are matchable against Augur's synthetic Windows, Linux, and macOS endpoint, DNS, and network-connection telemetry (hashes, domains, and IPs included). These {{unmatchable}} (URL / email / CVE / registry / IPv6) are extracted for your other tools — Augur's corpus carries no backing fields for them, so it cannot hunt them here.",
       "truncated": "Showing first {{count}} of the extracted indicators.",
       "cols": {
         "type": "Type",

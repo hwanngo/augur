@@ -747,7 +747,7 @@
     "inputLabel": "IOC — mỗi dòng một IOC, dạng type:value",
     "placeholder": "command:Invoke-kerberoast\nprocess_name:rundll32.exe\nip:203.0.113.10\ntechnique:T1003.001",
     "validTypes": "Loại hợp lệ: process_name, image, command, hash, domain, ip, technique.",
-    "unsupportedNote": "ipv6 và CIDR không được đánh giá (v1 chỉ khớp v4 chính xác); hash/domain/ip chỉ khớp telemetry endpoint/DNS/kết nối Windows (dải RFC 5737).",
+    "unsupportedNote": "ipv6 và CIDR không được đánh giá (v1 chỉ khớp v4 chính xác); hash/domain/ip khớp telemetry endpoint/DNS/kết nối tổng hợp trên Windows, Linux và macOS (DNS/kết nối trên Linux/macOS qua lớp phủ agent/EDR; IP dùng dải RFC 5737).",
     "run": "Kiểm tra nguồn",
     "running": "Đang kiểm tra…",
     "failed": "Đối chiếu IOC thất bại.",
@@ -795,7 +795,7 @@
       "matchableSection": "Đối sánh được ở đây ({{count}})",
       "unmatchableSection": "Trích xuất cho công cụ khác của bạn ({{count}})",
       "push": "Thêm IOC đối sánh được vào danh sách",
-      "honesty": "{{matchable}} chỉ báo này có thể đối sánh với telemetry điểm cuối của Augur (hash và domain đối sánh với telemetry Windows tổng hợp). {{unmatchable}} chỉ báo (IP / URL / email / CVE / registry) được trích xuất cho công cụ khác — kho dữ liệu Augur chưa có trường kết nối mạng, định danh hay registry, nên không thể truy tìm ở đây.",
+      "honesty": "{{matchable}} chỉ báo này có thể đối sánh với telemetry endpoint, DNS và kết nối mạng tổng hợp của Augur trên Windows, Linux và macOS (bao gồm hash, domain và IP). {{unmatchable}} chỉ báo (URL / email / CVE / registry / IPv6) được trích xuất cho công cụ khác — kho dữ liệu Augur không có trường hỗ trợ cho chúng, nên không thể truy tìm ở đây.",
       "truncated": "Hiển thị {{count}} chỉ báo đầu tiên đã trích xuất.",
       "cols": {
         "type": "Loại",

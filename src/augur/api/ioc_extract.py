@@ -18,12 +18,13 @@ MAX_IOCS = 256  # matches augur.api.ioc.MAX_IOCS so a full push never overflows 
 
 HONESTY_NOTE = (
     "Extraction is pure pattern-matching, not AI. Process-name / file-path / technique / file-hash / "
-    "domain / IPv4 indicators are matchable against Augur's endpoint telemetry (hashes, domains, and dest "
-    "IPs against synthetic, deterministically-generated Windows corpus telemetry using RFC 5737 "
-    "documentation ranges — pipeline validation, not real-world prevalence); IPv6, URL, email, CVE, and "
-    "registry indicators are extracted for your other tools but the corpus carries no matching fields yet, "
-    "so a clean result for those would be misleading. Private/reserved IPv4 is filtered out (never a CTI "
-    "IOC)."
+    "domain / IPv4 / IPv6 indicators are matchable against Augur's endpoint telemetry (hashes, domains, and "
+    "dest IPs against synthetic, deterministically-generated corpus telemetry — IPv4 uses RFC 5737 and IPv6 "
+    "uses the RFC 3849 2001:db8::/32 documentation ranges: pipeline validation, not real-world prevalence). "
+    "A URL's host is extracted as a matchable domain; the full URL string itself stays unmatchable (its "
+    "path/query has no backing event field). Email, CVE, and registry indicators are extracted for your "
+    "other tools but the corpus carries no matching fields, so a clean result for those would be misleading. "
+    "Private/reserved IPv4 is filtered out (never a CTI IOC)."
 )
 
 # Unmatchable reasons — reuse ioc.py._UNMATCHABLE phrasing verbatim where shared; the rest extend it.

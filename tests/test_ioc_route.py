@@ -37,16 +37,17 @@ def test_ioc_viewer_200_shape(client):
     assert body["iocs"][0]["type"] == "process_name"
 
 
-def test_ioc_hash_domain_ip_accepted_unknown_rejected_422(client):
+def test_ioc_hash_domain_ip_cidr_ipv6_accepted_unknown_rejected_422(client):
     _login(client)
-    # hash + domain + ip are accepted (matchable) types — a clean miss returns 200, not 422.
-    for good, val in (("hash", "a" * 64), ("domain", "x.example.com"), ("ip", "203.0.113.99")):
+    # hash + domain + ip + cidr + ipv6 are accepted (matchable) types — a clean miss returns 200, not 422.
+    for good, val in (("hash", "a" * 64), ("domain", "x.example.com"), ("ip", "203.0.113.99"),
+                      ("cidr", "203.0.113.0/24"), ("ipv6", "2001:db8::1")):
         r = _post(client, {"iocs": [{"type": good, "value": val}]})
         assert r.status_code == 200, r.text
         assert r.json()["iocs"][0]["type"] == good
-    # ipv6 / unknown types stay hard-rejected.
-    assert _post(client, {"iocs": [{"type": "ipv6", "value": "2001:db8::1"}]}).status_code == 422
+    # truly-unknown types stay hard-rejected; a malformed CIDR is an honest 422 too.
     assert _post(client, {"iocs": [{"type": "weird", "value": "x"}]}).status_code == 422
+    assert _post(client, {"iocs": [{"type": "cidr", "value": "203.0.113.0/99"}]}).status_code == 422
 
 
 def test_ioc_empty_422(client):

@@ -73,16 +73,18 @@ def test_ip_never_matches_linux_or_macos_event(tmp_path):
     assert out["iocs"][0]["matched"] is False
 
 
-def test_ipv6_still_unmatchable(tmp_path):
-    # ipv6 is NOT an accepted type (synthetic stream is v4-only in v1) -> rejected.
-    with pytest.raises(ValueError):
-        match_iocs([{"type": "ipv6", "value": "2001:db8::1"}], _write_feed(tmp_path, []), [], _topo(), [])
+def test_ipv6_now_matchable(tmp_path):
+    # ipv6 is now an accepted type — canonical compare against synthetic v6 dests.
+    feed = _write_feed(tmp_path, [_netconn("2026-01-01T09:00:00+00:00", dest_ip="2001:db8::dead:10")])
+    out = match_iocs([{"type": "ipv6", "value": "2001:db8::dead:10"}], feed, [], _topo(), [])
+    assert out["iocs"][0]["matched"] is True and out["iocs"][0]["hit_count"] == 1
 
 
-def test_cidr_rejected(tmp_path):
-    # v1 is exact-match only -> a CIDR is not an accepted type.
-    with pytest.raises(ValueError):
-        match_iocs([{"type": "cidr", "value": "203.0.113.0/24"}], _write_feed(tmp_path, []), [], _topo(), [])
+def test_cidr_matches(tmp_path):
+    # CIDR is now an accepted type — 203.0.113.0/24 contains the canonical synthetic C2 dest.
+    feed = _write_feed(tmp_path, [_netconn("2026-01-01T09:00:00+00:00", dest_ip="203.0.113.10")])
+    out = match_iocs([{"type": "cidr", "value": "203.0.113.0/24"}], feed, [], _topo(), [])
+    assert out["iocs"][0]["matched"] is True and out["iocs"][0]["hit_count"] == 1
 
 
 def test_ip_honesty_note(tmp_path):

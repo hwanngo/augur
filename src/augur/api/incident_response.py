@@ -46,8 +46,81 @@ def _validate(incident) -> dict:
     return incident
 
 
+_SECTIONS = ("contain", "eradicate", "recover")  # string-line sections; validate handled separately
+
+
 def build_incident_response(incident: dict, scenarios, topology) -> dict:
-    raise NotImplementedError  # Task 2
+    """Fold one public incident dict into a consolidated STANDARD response plan.
+
+    Deterministic: members are processed in scenario_id-sorted order; within a section the
+    first-seen order of an action is its emission order; every from_scenarios list is
+    scenario_id-sorted + de-duped. Raises ValueError on a malformed incident (-> 422)."""
+    _validate(incident)
+    by_id = {s.scenario_id: s for s in scenarios}
+
+    # deterministic member iteration: scenario_id-sorted
+    member_ids = sorted(m["scenario_id"] for m in incident["members"])
+
+    unresolved: list[str] = []
+    # string sections: action -> sorted-unique list of contributing scenario_ids, first-seen order
+    line_provenance: dict[str, dict[str, set[str]]] = {s: {} for s in _SECTIONS}
+    line_order: dict[str, list[str]] = {s: [] for s in _SECTIONS}
+    # validate: (engine, query, query_path) -> provenance set; first-seen order preserved
+    validate_provenance: dict[tuple[str, str, str], set[str]] = {}
+    validate_order: list[tuple[str, str, str]] = []
+    # driving tactics: tactic -> tactic_name
+    tactics: dict[str, str] = {}
+
+    for sid in member_ids:
+        scen = by_id.get(sid)
+        if scen is None:
+            unresolved.append(sid)
+            continue
+        pb = build_playbook(scen)
+        df = pb["derived_from"]
+        tactics[df["tactic"]] = df["tactic_name"]
+        secs = pb["sections"]
+        for sec in _SECTIONS:
+            for line in secs[sec]:
+                if line not in line_provenance[sec]:
+                    line_provenance[sec][line] = set()
+                    line_order[sec].append(line)
+                line_provenance[sec][line].add(sid)
+        for v in secs["validate"]:
+            key = (v["engine"], v["query"], v["query_path"])
+            if key not in validate_provenance:
+                validate_provenance[key] = set()
+                validate_order.append(key)
+            validate_provenance[key].add(sid)
+
+    sections = {
+        sec: [{"action": line, "from_scenarios": sorted(line_provenance[sec][line])}
+              for line in line_order[sec]]
+        for sec in _SECTIONS
+    }
+    sections["validate"] = [
+        {"engine": eng, "query": q, "query_path": qp,
+         "from_scenarios": sorted(validate_provenance[(eng, q, qp)])}
+        for (eng, q, qp) in validate_order
+    ]
+
+    driving_tactics = [{"tactic": ta, "tactic_name": tactics[ta]} for ta in sorted(tactics)]
+
+    note = ""
+    if not any(sections[sec] for sec in ("contain", "eradicate", "recover", "validate")):
+        note = "No member scenario resolved to a standard playbook; the plan is empty."
+
+    return {
+        "incident_id": incident["incident_id"],
+        "top_severity": incident.get("top_severity"),
+        "member_count": len(incident["members"]),
+        "driving_tactics": driving_tactics,
+        "hosts": list(incident.get("hosts", [])),
+        "sections": sections,
+        "unresolved_scenarios": sorted(set(unresolved)),
+        "note": note,
+        "honesty_note": HONESTY_NOTE,
+    }
 
 
 def build_all_incident_responses(incidents: list[dict], scenarios, topology) -> dict:

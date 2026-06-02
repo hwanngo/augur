@@ -61,6 +61,12 @@ def _linux(intent: EventIntent) -> dict:
     if intent.kind == "image_load":
         return {**base, "type": "SYSCALL", "syscall": "openat", "pid": intent.pid,
                 "name": intent.image_loaded, "signed": intent.signed, "is_injected": intent.is_injected}
+    if intent.kind == "network_connect":
+        return {**base, "type": "SYSCALL", "syscall": "connect", "pid": intent.pid,
+                "daddr": intent.dest_ip, "dport": intent.dest_port}
+    if intent.kind == "dns_query":
+        return {**base, "type": "EDR", "behavior": "dns_query", "pid": intent.pid,
+                "query_name": intent.domain}
     return {**base, "type": "EDR", "pid": intent.pid, "behavior": intent.behavior,
             "target": intent.target, "granted_access": intent.granted_access}
 
@@ -86,6 +92,14 @@ def _macos(intent: EventIntent) -> dict:
                 "process": {"executable": {"path": intent.process_path}, "audit_token": token},
                 "event": {"mmap": {"source": {"path": intent.image_loaded},
                                    "is_platform_binary": bool(intent.signed)}}}
+    if intent.kind == "network_connect":
+        return {**base, "event_type": "ES_AGENT_NOTIFY_NETWORK_CONNECT",
+                "process": {"audit_token": token},
+                "dest_ip": intent.dest_ip, "dest_port": intent.dest_port}
+    if intent.kind == "dns_query":
+        return {**base, "event_type": "ES_AGENT_NOTIFY_DNS_QUERY",
+                "process": {"audit_token": token},
+                "query_name": intent.domain}
     # macOS behavior overlay (rare in v1; emit a generic NOTIFY with EDR-style fields)
     return {**base, "event_type": "ES_EVENT_TYPE_NOTIFY_EXEC",
             "process": {"executable": {"path": intent.process_path}, "audit_token": token},

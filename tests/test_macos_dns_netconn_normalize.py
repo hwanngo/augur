@@ -50,3 +50,31 @@ def test_macos_exec_and_mmap_still_normalize():
                 "event": {"exec": {"args": ["curl"]}}}
     ev = normalize(exec_raw)
     assert ev.kind == "process_create" and ev.process_name == "curl"
+
+
+from datetime import datetime, timezone
+
+from augur.simulator.emitters import emit
+from augur.simulator.intents import EventIntent
+
+
+def test_macos_emitter_network_connect_round_trips():
+    intent = EventIntent(kind="network_connect", host="DESIGN-MBP-07",
+                         timestamp=datetime(2026, 1, 1, 9, 0, 1, tzinfo=timezone.utc),
+                         pid=3001, dest_ip="203.0.113.10", dest_port=443)
+    raw = emit("macos", intent)
+    assert raw["event_type"] == "ES_AGENT_NOTIFY_NETWORK_CONNECT"
+    assert raw["dest_ip"] == "203.0.113.10" and raw["dest_port"] == 443
+    ev = normalize(raw)
+    assert ev.kind == "network_connect" and ev.dest_ip == "203.0.113.10" and ev.dest_port == 443
+
+
+def test_macos_emitter_dns_query_round_trips():
+    intent = EventIntent(kind="dns_query", host="DESIGN-MBP-07",
+                         timestamp=datetime(2026, 1, 1, 9, 0, 2, tzinfo=timezone.utc),
+                         pid=3002, domain="evil-c2.example.com")
+    raw = emit("macos", intent)
+    assert raw["event_type"] == "ES_AGENT_NOTIFY_DNS_QUERY"
+    assert raw["query_name"] == "evil-c2.example.com"
+    ev = normalize(raw)
+    assert ev.kind == "dns_query" and ev.domain == "evil-c2.example.com"

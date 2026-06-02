@@ -73,3 +73,32 @@ def test_non_dns_edr_overlay_still_maps_to_behavior():
     assert ev.behavior == "credential_access"
     assert ev.target == "/etc/shadow"
     assert ev.domain is None
+
+
+from datetime import datetime, timezone
+
+from augur.simulator.emitters import emit
+from augur.simulator.intents import EventIntent
+
+
+def test_linux_emitter_network_connect_round_trips():
+    intent = EventIntent(kind="network_connect", host="CORP-JENKINS01",
+                         timestamp=datetime(2026, 1, 1, 9, 0, 1, tzinfo=timezone.utc),
+                         pid=2001, dest_ip="203.0.113.10", dest_port=443)
+    raw = emit("linux", intent)
+    assert raw["type"] == "SYSCALL" and raw["syscall"] == "connect"
+    assert raw["daddr"] == "203.0.113.10" and raw["dport"] == 443
+    assert raw["source_type"] == "linux_auditd"
+    ev = normalize(raw)
+    assert ev.kind == "network_connect" and ev.dest_ip == "203.0.113.10" and ev.dest_port == 443
+
+
+def test_linux_emitter_dns_query_round_trips():
+    intent = EventIntent(kind="dns_query", host="CORP-JENKINS01",
+                         timestamp=datetime(2026, 1, 1, 9, 0, 3, tzinfo=timezone.utc),
+                         pid=2003, domain="evil-c2.example.com")
+    raw = emit("linux", intent)
+    assert raw["type"] == "EDR" and raw["behavior"] == "dns_query"
+    assert raw["query_name"] == "evil-c2.example.com"
+    ev = normalize(raw)
+    assert ev.kind == "dns_query" and ev.domain == "evil-c2.example.com"

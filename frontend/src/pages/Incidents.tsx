@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiGet, ApiError } from '../lib/api';
 import DetailDrawer from '../components/DetailDrawer';
 import { CritChip, toCrit } from '../lib/criticality';
+import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 /* ──────────────────────────── Types ─────────────────────────────────────── */
 interface IncidentHost { hostname: string; zone: string; criticality: string }
@@ -34,6 +35,26 @@ interface Rollup {
 }
 interface IncidentsResult { incidents: Incident[]; rollup: Rollup }
 
+interface RespAction { action: string; from_scenarios: string[] }
+interface RespValidate { engine: string; query: string; query_path: string | null; from_scenarios: string[] }
+interface DrivingTactic { tactic: string; tactic_name: string }
+interface IncidentResponse {
+  incident_id: string;
+  top_severity: string;
+  member_count: number;
+  driving_tactics: DrivingTactic[];
+  hosts: IncidentHost[];
+  sections: {
+    contain: RespAction[]; eradicate: RespAction[]; recover: RespAction[]; validate: RespValidate[];
+  };
+  unresolved_scenarios: string[];
+  note: string;
+  honesty_note: string;
+}
+interface ResponsesResult { responses: IncidentResponse[]; honesty_note: string }
+
+interface FlatRow { section: string; action: string; from_scenarios: string }
+
 const SEV_STYLE: Record<string, { bg: string; fg: string }> = {
   CRITICAL: { bg: '#71221c', fg: '#ffb4ab' },
   HIGH:     { bg: '#7a4a00', fg: '#ffd28a' },
@@ -60,6 +81,8 @@ export default function Incidents() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [drawerMember, setDrawerMember] = useState<IncidentMember | null>(null);
+  const [responses, setResponses] = useState<Map<string, IncidentResponse>>(new Map());
+  const [responseIncidentId, setResponseIncidentId] = useState<string | null>(null);
 
   useEffect(() => {
     apiGet<IncidentsResult>('/api/incidents')
@@ -69,6 +92,12 @@ export default function Incidents() {
         setLoading(false);
       });
   }, [t]);
+
+  useEffect(() => {
+    apiGet<ResponsesResult>('/api/incident_response')
+      .then((d) => setResponses(new Map(d.responses.map((r) => [r.incident_id, r]))))
+      .catch(() => { /* response plan is best-effort; the page still works without it */ });
+  }, []);
 
   // Pre-expand the deep-linked incident once data arrives.
   useEffect(() => {
@@ -93,6 +122,25 @@ export default function Incidents() {
     () => data?.rollup.honesty_note ?? t('incidents.honesty'),
     [data, t],
   );
+
+  const selectedResponse = responseIncidentId ? responses.get(responseIncidentId) ?? null : null;
+
+  const exportResponseCsv = (r: IncidentResponse) => {
+    const rows: FlatRow[] = [];
+    (['contain', 'eradicate', 'recover'] as const).forEach((sec) => {
+      r.sections[sec].forEach((a) =>
+        rows.push({ section: sec, action: a.action, from_scenarios: a.from_scenarios.join(' ') }));
+    });
+    r.sections.validate.forEach((v) =>
+      rows.push({ section: 'validate', action: `${v.engine}: ${v.query} (${v.query_path})`,
+                  from_scenarios: v.from_scenarios.join(' ') }));
+    const columns: CsvColumn<FlatRow>[] = [
+      { header: t('incidentResponse.csv.section'), value: (x) => x.section },
+      { header: t('incidentResponse.csv.action'), value: (x) => x.action },
+      { header: t('incidentResponse.csv.fromScenarios'), value: (x) => x.from_scenarios },
+    ];
+    downloadCsv(`incident-response-${r.incident_id}-${dateStamp()}.csv`, toCsv(rows, columns));
+  };
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
@@ -226,6 +274,12 @@ export default function Incidents() {
                             {t('incidents.card.membersTruncated', { shown: inc.members.length, total: inc.size })}
                           </p>
                         )}
+                        <button type="button"
+                                onClick={() => setResponseIncidentId(inc.incident_id)}
+                                className="mt-1 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                                style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--fg)' }}>
+                          {t('incidentResponse.open')}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -260,6 +314,105 @@ export default function Incidents() {
               <div className="uppercase tracking-wide" style={{ color: 'var(--muted)' }}>{t('incidents.member.latestTs')}</div>
               <div className="mt-0.5 tabular-nums" style={{ color: 'var(--fg)' }}>{drawerMember.latest_ts ?? '—'}</div>
             </div>
+          </div>
+        )}
+      </DetailDrawer>
+
+      {/* Consolidated response plan */}
+      <DetailDrawer
+        open={selectedResponse != null}
+        title={t('incidentResponse.drawerTitle', { id: responseIncidentId ?? '' })}
+        onClose={() => setResponseIncidentId(null)}>
+        {selectedResponse && (
+          <div className="space-y-3 text-xs">
+            {/* driving tactics */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentResponse.derivedFrom')}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {selectedResponse.driving_tactics.map((d) => (
+                  <span key={d.tactic} className="px-2 py-0.5 rounded-full text-[10px] font-medium"
+                        style={{ background: 'var(--panel)', color: 'var(--fg)' }}>
+                    {d.tactic} · {d.tactic_name}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {/* scoped hosts */}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentResponse.scopedHosts')}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {selectedResponse.hosts.map((h) => (
+                  <span key={h.hostname} className="flex items-center gap-1">
+                    <span className="font-mono" style={{ color: 'var(--fg)' }}>{h.hostname}</span>
+                    <CritChip level={toCrit(h.criticality)} />
+                  </span>
+                ))}
+              </div>
+            </div>
+            {/* four sections */}
+            {(['contain', 'eradicate', 'recover'] as const).map((sec) => (
+              <div key={sec}>
+                <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                  {t(`incidentResponse.section.${sec}`)}
+                </div>
+                <ul className="space-y-1">
+                  {selectedResponse.sections[sec].map((a) => (
+                    <li key={a.action} className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--fg)' }}>{a.action}</span>
+                      <span className="flex flex-wrap items-center gap-1">
+                        <span style={{ color: 'var(--muted)' }}>{t('incidentResponse.fromScenarios')}</span>
+                        {a.from_scenarios.map((s) => (
+                          <span key={s} className="px-1.5 py-0.5 rounded-full text-[10px] font-mono"
+                                style={{ background: 'var(--panel)', color: 'var(--fg)' }}>{s}</span>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <div>
+              <div className="uppercase tracking-wide mb-1" style={{ color: 'var(--muted)' }}>
+                {t('incidentResponse.section.validate')}
+              </div>
+              <ul className="space-y-1">
+                {selectedResponse.sections.validate.map((v) => (
+                  <li key={`${v.engine}|${v.query}|${v.query_path}`} className="flex flex-col gap-0.5">
+                    <span className="font-mono" style={{ color: 'var(--fg)' }}>
+                      {v.engine}: {v.query} ({v.query_path})
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1">
+                      <span style={{ color: 'var(--muted)' }}>{t('incidentResponse.fromScenarios')}</span>
+                      {v.from_scenarios.map((s) => (
+                        <span key={s} className="px-1.5 py-0.5 rounded-full text-[10px] font-mono"
+                              style={{ background: 'var(--panel)', color: 'var(--fg)' }}>{s}</span>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {selectedResponse.unresolved_scenarios.length > 0 && (
+              <p className="italic" style={{ color: 'var(--muted)' }}>
+                {t('incidentResponse.unresolved', { ids: selectedResponse.unresolved_scenarios.join(', ') })}
+              </p>
+            )}
+            <button type="button"
+                    onClick={() => exportResponseCsv(selectedResponse)}
+                    className="px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+                    style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--fg)' }}>
+              {t('incidentResponse.csv.export')}
+            </button>
+            {/* persistent honesty panel — verbatim from the payload */}
+            <p className="rounded-lg border p-2 italic flex items-start gap-2"
+               style={{ background: 'var(--panel)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+              <AlertTriangle size={12} aria-hidden style={{ flexShrink: 0, marginTop: 1 }} />
+              {selectedResponse.honesty_note}
+            </p>
           </div>
         )}
       </DetailDrawer>

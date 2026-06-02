@@ -160,3 +160,90 @@ def test_evaluate_mutation_relocate_vanishes():
     assert row["observed"] is None
     assert row["pass"] is True
     assert row["status"] == "rejected_correctly"
+
+
+import augur.engine.matcher as matcher_mod
+
+
+# ── Integration: three canonical anchors degrade correctly ───────────────────
+@pytest.mark.parametrize("scenario_id", ["SCEN-WIN-001", "SCEN-LNX-001", "SCEN-MAC-001"])
+def test_canonical_scenarios_degrade_correctly(scenario_id):
+    topo = default_topology()
+    sc = _scenario(scenario_id)
+    n = sc.step_count
+
+    drop_row = evaluate_mutation(sc, topo, "drop_step", n)
+    assert drop_row["observed"] == round((n - 1) / n, 4)
+    assert drop_row["pass"] is True
+
+    if n >= 2:
+        stretch_row = evaluate_mutation(sc, topo, "stretch_temporal", n)
+        assert stretch_row["observed"] == round((n - 1) / n, 4)
+        assert stretch_row["pass"] is True
+
+    reloc_row = evaluate_mutation(sc, topo, "relocate_zone", None)
+    assert reloc_row["observed"] is None  # detection vanished
+    assert reloc_row["pass"] is True
+
+
+# ── Regression tripwire: prove the temporal gate has teeth ───────────────────
+def test_tripwire_loosened_temporal_gate_would_wrongly_fire(monkeypatch):
+    """If ``_temporal_ok`` were monkeypatched to always-True, the stretched trace
+    would (WRONGLY) fire at 1.0 instead of truncating. This proves the stretch
+    mutation actually exercises the temporal gate — the check has teeth. The shipped
+    engine is NOT altered (monkeypatch is scoped to this test)."""
+    topo = default_topology()
+    sc = _scenario("SCEN-WIN-001")
+    n = sc.step_count
+    assert n >= 2
+
+    # Sanity: with the real gate, stretch truncates.
+    real_row = evaluate_mutation(sc, topo, "stretch_temporal", n)
+    assert real_row["observed"] == round((n - 1) / n, 4)
+
+    # Loosen the gate to always-True; the stretched trace now wrongly fires 1.0.
+    monkeypatch.setattr(matcher_mod, "_temporal_ok", lambda prev_ts, ts, step: True)
+    loosened_row = evaluate_mutation(sc, topo, "stretch_temporal", n)
+    assert loosened_row["observed"] == 1.0
+    assert loosened_row["pass"] is False  # the validator catches the regression
+
+
+# ── Green baseline: the whole library passes today ───────────────────────────
+def test_detection_robustness_green_baseline():
+    report = detection_robustness(default_scenarios(), default_topology())
+    agg = report["aggregate"]
+    assert agg["failed"] == 0, [r for r in report["rows"] if not r["pass"]
+                                and r["status"] not in {"unsynthesizable", "no_offzone_host", "not_applicable"}]
+    assert agg["pass_pct"] == 1.0
+    assert report["honesty_note"] == HONESTY_NOTE
+    assert set(MUTATION_KINDS) == {"drop_step", "stretch_temporal", "relocate_zone"}
+
+
+def test_detection_robustness_no_offzone_host_not_triggered_on_library():
+    # The real 5-zone topology always has an off-zone host, so relocate is never skipped.
+    report = detection_robustness(default_scenarios(), default_topology())
+    reloc = [r for r in report["rows"] if r["kind"] == "relocate_zone"]
+    assert reloc and all(r["status"] == "rejected_correctly" for r in reloc)
+
+
+# ── Determinism: two runs are byte-identical ─────────────────────────────────
+def test_detection_robustness_is_deterministic():
+    a = detection_robustness(default_scenarios(), default_topology())
+    b = detection_robustness(default_scenarios(), default_topology())
+    assert a == b
+
+
+# ── Purity: mutations.py must not import the engine, now(), or random ────────
+def test_mutations_purity_no_engine_now_random():
+    src = Path("src/augur/metrics/mutations.py").read_text()
+    tree = ast.parse(src)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    assert not any(m.startswith("augur.engine") for m in imported), "mutations must not import the engine"
+    assert not any(m.startswith("augur.graph") for m in imported), "mutations must not import the graph"
+    assert "random" not in imported
+    assert ".now(" not in src and "utcnow" not in src

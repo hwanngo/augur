@@ -479,20 +479,22 @@ Frontend tới đây qua deep-link "Xem hồ sơ" của Dashboard.
 giàu CTI → SOC). Chỉ đọc, tất định. **Vai trò yêu cầu:** `viewer` + **CSRF** (là POST chỉ vì mang body
 danh sách; không thay đổi trạng thái).
 
-> **TRUNG THỰC:** lớp phủ chỉ đánh giá các loại IOC mà telemetry này thực sự mang. **IOC `ip` và `domain` bị
-> từ chối cứng (`422`)** — corpus endpoint không mang trường mạng, nên trả về "không khớp" cho chúng sẽ gây
-> hiểu lầm. **IOC `hash` ĐƯỢC đánh giá**, nhưng đối chiếu với file-hash *tổng hợp*, suy ra tất định trong
-> telemetry endpoint Windows (`windows_sysmon`) — khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức
-> phổ biến thực tế — và hash chỉ tồn tại trên telemetry Windows trong corpus này. IOC `technique` khớp với
-> **thư viện kịch bản + phát hiện**, không phải sự kiện thô (một mục tiêu khác). Caveat mang trong
-> `summary.honesty_note`.
+> **TRUNG THỰC:** lớp phủ chỉ đánh giá các loại IOC mà telemetry này thực sự mang. **IOC `ip` bị từ chối cứng
+> (`422`)** — sự kiện kết nối mạng có dest IP chưa có trong corpus (hoãn lại), nên trả về "không khớp" cho
+> chúng sẽ gây hiểu lầm. **IOC `hash` và `domain` ĐƯỢC đánh giá**: `hash` đối chiếu file-hash *tổng hợp* suy
+> ra tất định, và `domain` (host chính xác, không phân biệt hoa thường) đối chiếu domain được truy vấn trong
+> telemetry DNS-query *tổng hợp* (Sysmon EID 22), cả hai trong telemetry endpoint Windows (`windows_sysmon`)
+> — khớp nghĩa là xác thực pipeline săn lùng, KHÔNG phải mức phổ biến thực tế — và cả hash lẫn DNS chỉ tồn tại
+> trên telemetry Windows trong corpus này. IOC `technique` khớp với **thư viện kịch bản + phát hiện**, không
+> phải sự kiện thô (một mục tiêu khác). Caveat mang trong `summary.honesty_note`.
 
 **Body** (`extra="forbid"`): `{ "iocs": [ {"type": "...", "value": "..."} ] }`. `type` khớp được ∈
 `{process_name (chính xác, không phân biệt hoa thường), image (chuỗi con trên image_loaded/process_path),
 command (chuỗi con trên command_line), hash (không phân biệt hoa thường, mọi thuật toán, vs
-NormalizedEvent.hashes), technique (chính xác, vs mitre của kịch bản)}`. **Lỗi (`422`):** `iocs` rỗng;
-`> 256` IOC; loại `ip`/`domain`/lạ (kèm lý do trung thực); value rỗng; trường body thừa. `matched_field` của
-một hash hit là tên thuật toán (`sha256`/`md5`).
+NormalizedEvent.hashes), domain (chính xác, không phân biệt hoa thường, vs NormalizedEvent.domain), technique
+(chính xác, vs mitre của kịch bản)}`. **Lỗi (`422`):** `iocs` rỗng; `> 256` IOC; loại `ip`/lạ (kèm lý do
+trung thực); value rỗng; trường body thừa. `matched_field` của một hash hit là tên thuật toán
+(`sha256`/`md5`); của một domain hit là `domain`.
 
 **Phản hồi `200`:** `{ summary: {iocs_total, iocs_matched, hosts_touched, honesty_note}, iocs: [...], hosts:
 [...] }`. Mỗi `iocs[]` = `{type, value, target: "event"|"scenario", matched, hit_count, hits, truncated}`
@@ -513,9 +515,10 @@ analyst xem tập matchable, đẩy vào watchlist rồi chạy match như thư�
 
 > **TRUNG THỰC:** trích xuất rộng, đối sánh hẹp. Mọi loại chỉ báo đều được trích xuất, nhưng mỗi chỉ báo
 > được phân loại `matchable: true/false` theo telemetry của Augur. **`technique`, `process_name`, `file_path`
-> (→ `image`) và `md5`/`sha1`/`sha256` (→ `hash`)** là matchable — chính xác là các type mà
-> `POST /api/ioc_match` chấp nhận (hash khớp telemetry endpoint Windows tổng hợp, không phải nguồn reputation).
-> IP / domain / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
+> (→ `image`), `md5`/`sha1`/`sha256` (→ `hash`) và `domain` (→ `domain`)** là matchable — chính xác là các
+> type mà `POST /api/ioc_match` chấp nhận (hash và domain khớp telemetry endpoint/DNS Windows tổng hợp, không
+> phải nguồn reputation).
+> IP / URL / email / CVE / registry được trả về trong mảng `unmatchable` riêng, mỗi mục kèm lý do
 > verbatim ("the corpus carries no network indicators", "…no registry fields", "CVE is context only — not an
 > Augur telemetry field"). Sự phân tách là cấu trúc (hai mảng), không bao giờ là cờ im lặng, và các type không
 > matchable không bao giờ được tự động đưa vào matcher. Chỉ hỗ trợ dán văn bản thuần.

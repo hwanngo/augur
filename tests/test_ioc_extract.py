@@ -41,9 +41,10 @@ def test_ipv6_full_form():
 
 def test_domain_defanged_allowlist():
     r = extract_iocs("c2 at evil[.]example[.]com hosts payload")
-    dom = [i for i in r["unmatchable"] if i["type"] == "domain"]
+    dom = [i for i in r["matchable"] if i["type"] == "domain"]
     assert dom and dom[0]["value"] == "evil.example.com"
     assert dom[0]["defanged_from"] == "evil[.]example[.]com"
+    assert dom[0]["matchable"] is True and dom[0]["category"] == "network"
 
 
 def test_url_hxxp_refanged():
@@ -110,7 +111,7 @@ def test_matchable_types_are_exactly_the_mapped_set():
     r = extract_iocs("T1059.001 rundll32.exe and C:\\x\\y.exe and "
                      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 "
                      "and 192.0.2.9 and evil.example.com")
-    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image", "hash"}
+    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image", "hash", "domain"}
     assert all(i["matchable"] is True for i in r["matchable"])
     assert all(i["matchable"] is False for i in r["unmatchable"])
 
@@ -130,7 +131,8 @@ def test_unmatchable_reasons_mirror_iocpy_phrasing():
     r = extract_iocs("192.0.2.5 evil.example.com")
     by = {i["type"]: i for i in r["unmatchable"]}
     assert by["ipv4"]["reason"] == "the corpus carries no network indicators"
-    assert by["domain"]["reason"] == "the corpus carries no network indicators"
+    assert "domain" not in by  # domain is now matchable
+    assert any(i["type"] == "domain" for i in r["matchable"])
 
 
 # ── dedup / ordering / bounds / categorize / confidence ───────────────────────
@@ -216,7 +218,7 @@ def test_realistic_mixed_report_partition():
     assert ("image", "C:\\Users\\Public\\evil.exe") in m
     u = {(i["type"], i["value"]) for i in r["unmatchable"]}
     assert ("ipv4", "192.0.2.10") in u
-    assert ("domain", "evil.example.com") in u
+    assert ("domain", "evil.example.com") in m  # domain is now matchable (Increment 2)
     assert ("url", "https://evil.example.com/x") in u
     assert ("cve", "CVE-2021-44228") in u
     assert ("hash", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") in m
@@ -263,7 +265,7 @@ def test_win_path_multi_segment_still_extracted():
 def test_defang_paren_dot_form_provenance():
     """evil(dot)com style indicators must carry a non-None defanged_from (Fix 3)."""
     r = extract_iocs("c2 at evil(dot)example(dot)com hosting payload")
-    dom = [i for i in r["unmatchable"] if i["type"] == "domain"]
+    dom = [i for i in r["matchable"] if i["type"] == "domain"]
     assert dom, "domain should be extracted after refanging (dot) -> ."
     assert dom[0]["value"] == "evil.example.com"
     assert dom[0].get("defanged_from") is not None, (
@@ -277,7 +279,7 @@ def test_defang_paren_dot_form_provenance():
 def test_defang_bracket_dot_form_provenance():
     """evil[dot]com style indicators must carry a non-None defanged_from (Fix 3)."""
     r = extract_iocs("loader from bad[dot]example[dot]org observed")
-    dom = [i for i in r["unmatchable"] if i["type"] == "domain"]
+    dom = [i for i in r["matchable"] if i["type"] == "domain"]
     assert dom, "domain should be extracted after refanging [dot] -> ."
     assert dom[0]["value"] == "bad.example.org"
     assert dom[0].get("defanged_from") is not None, (

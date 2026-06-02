@@ -5,7 +5,8 @@ over-extraction on benign prose), dedup (type, value.casefold()), sort determini
 bound (MAX_TEXT/MAX_IOCS), and split into the load-bearing matchable/unmatchable arrays.
 
 Matchable mapping (lockstep with augur.api.ioc):
-  technique -> technique,  process_name -> process_name,  file_path -> image.
+  technique -> technique,  process_name -> process_name,  file_path -> image,
+  md5/sha1/sha256 -> hash,  domain -> domain.
 Everything else is unmatchable (extracted for the analyst's other tools), carrying the
 verbatim ioc.py-style reason. No engine/scoring import, no now(), no randomness, no LLM.
 """
@@ -15,19 +16,19 @@ MAX_TEXT = 200_000
 MAX_IOCS = 256  # matches augur.api.ioc.MAX_IOCS so a full push never overflows the matcher
 
 HONESTY_NOTE = (
-    "Extraction is pure pattern-matching, not AI. Process-name / file-path / technique / file-hash "
-    "indicators are matchable against Augur's endpoint telemetry (hashes against synthetic, "
-    "deterministically-derived Windows corpus telemetry — pipeline validation, not real-world prevalence); "
-    "IP, domain, URL, email, CVE, and registry indicators are extracted for your other tools but the corpus "
-    "carries no network or registry fields, so a clean result for those would be misleading."
+    "Extraction is pure pattern-matching, not AI. Process-name / file-path / technique / file-hash / "
+    "domain indicators are matchable against Augur's endpoint telemetry (hashes and domains against "
+    "synthetic, deterministically-generated Windows corpus telemetry — pipeline validation, not real-world "
+    "prevalence); IP, URL, email, CVE, and registry indicators are extracted for your other tools but the "
+    "corpus carries no network-connection / identity / registry fields yet, so a clean result for those "
+    "would be misleading."
 )
 
 # Unmatchable reasons — first three reuse ioc.py._UNMATCHABLE phrasing verbatim; the rest extend it.
 _REASON = {
     "ipv4": "the corpus carries no network indicators",
     "ipv6": "the corpus carries no network indicators",
-    "domain": "the corpus carries no network indicators",
-    "url": "the corpus carries no network indicators",
+    "url": "URL -> domain extraction is deferred; the bare domain is matchable",
     "email": "the corpus carries no identity/email field",
     "cve": "CVE is context only — not an Augur telemetry field",
     "registry_key": "the corpus carries no registry fields",
@@ -51,6 +52,7 @@ _CONFIDENCE = {  # deterministic per-type pattern-class confidence (NOT a reputa
 _MATCHABLE_MAP = {
     "technique": "technique", "process_name": "process_name", "file_path": "image",
     "md5": "hash", "sha1": "hash", "sha256": "hash",
+    "domain": "domain",
 }
 
 # Curated TLD allowlist — avoids matching report.pdf / file.txt as domains (key FP guard).

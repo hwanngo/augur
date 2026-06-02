@@ -195,3 +195,25 @@ def test_markdown_golden_snapshot():
     md = report_to_markdown(build_incident_report(_inc(), _resp()))
     expected = (Path(__file__).parent / "golden" / "incident_report_INC-0001.md").read_text()
     assert md == expected
+
+
+def test_purity_no_engine_graph_networkx_now_random():
+    src = Path("src/augur/api/incident_report.py").read_text()
+    tree = ast.parse(src)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    assert not any(m.startswith("augur.engine") for m in imported), \
+        "incident_report must not import engine internals (scoring/matcher/runner)"
+    assert not any(m.startswith("augur.graph") for m in imported), \
+        "incident_report must not import a graph backend"
+    assert not any(m.startswith("augur.normalize") for m in imported), \
+        "incident_report must not import a normalizer"
+    assert "networkx" not in imported and not any(m.startswith("networkx") for m in imported), \
+        "incident_report must not import networkx"
+    assert "random" not in imported
+    assert ".now(" not in src and "utcnow" not in src
+    assert "run_engine" not in src and "build_graph" not in src

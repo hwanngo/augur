@@ -41,6 +41,10 @@ def main(argv: list[str] | None = None) -> None:
         "--seed", type=int, default=1234,
         help="Benign corpus RNG seed (default: 1234)",
     )
+    p.add_argument(
+        "--fail-on-robustness", action="store_true",
+        help="Exit non-zero if any detection-robustness mutation row failed (CI gate)",
+    )
     args = p.parse_args(argv)
 
     # Wall-clock stamp lives only in the CLI layer
@@ -75,13 +79,22 @@ def main(argv: list[str] | None = None) -> None:
     cov = report["coverage"]
     fp = report["false_positive"]
     det = report["detectability"]
+    rob = report["robustness"]["aggregate"]
     print(
         f"[metrics] {cov['scenario_count']} scenarios | "
         f"MITRE {len(cov['tactics_covered'])}/14 tactics | "
         f"FP rate {fp['fp_rate']:.4f} | "
-        f"detectability {det['detectability_rate']:.1%}",
+        f"detectability {det['detectability_rate']:.1%} | "
+        f"robustness {rob['pass_pct']:.1%} ({rob['passed']}/{rob['passed'] + rob['failed']})",
         file=sys.stderr,
     )
+
+    if args.fail_on_robustness and rob["failed"] > 0:
+        print(
+            f"[metrics] FAIL: {rob['failed']} robustness mutation(s) did not reject as required",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

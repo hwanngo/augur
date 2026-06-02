@@ -266,3 +266,41 @@ def test_report_includes_robustness_section():
     md = render_markdown(report)
     assert "Detection Robustness" in md
     assert "construction-integrity" in md  # honesty banner present
+
+
+import pytest as _pytest
+
+from augur.metrics.__main__ import main
+
+
+def test_cli_fail_on_robustness_exits_zero_on_green(tmp_path):
+    """On the green library, --fail-on-robustness exits cleanly (no SystemExit)."""
+    out = tmp_path / "r.md"
+    # short benign corpus keeps the run fast; robustness runs over the full library
+    main(["--out", str(out), "--duration", "60", "--rate", "5", "--fail-on-robustness"])
+    assert "Detection Robustness" in out.read_text()
+
+
+def test_cli_fail_on_robustness_exits_nonzero_when_failing(tmp_path, monkeypatch):
+    """If a robustness row fails, --fail-on-robustness must exit non-zero (CI gate)."""
+    import augur.metrics.report as report_mod
+
+    real = report_mod.detection_robustness
+
+    def _inject_failure(scenarios, topology, **kw):
+        rep = real(scenarios, topology, **kw)
+        # Flip the first scored row to a failure so the gate must trip.
+        for r in rep["rows"]:
+            if r["status"] in ("detected_correctly", "rejected_correctly"):
+                r["pass"] = False
+                r["status"] = "unexpected_fire"
+                break
+        rep["aggregate"]["failed"] = 1
+        return rep
+
+    monkeypatch.setattr(report_mod, "detection_robustness", _inject_failure)
+
+    with _pytest.raises(SystemExit) as exc:
+        main(["--out", str(tmp_path / "r.md"), "--duration", "60", "--rate", "5",
+              "--fail-on-robustness"])
+    assert exc.value.code != 0

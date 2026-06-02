@@ -77,5 +77,107 @@ def build_incident_report(incident: dict, response: dict) -> dict:
     }
 
 
-def report_to_markdown(report: dict) -> str:  # noqa: D401 — placeholder, implemented in Task 2
-    raise NotImplementedError
+def _md_table(headers: list[str], rows: list[list[str]]) -> list[str]:
+    """A GitHub-flavoured markdown table as a list of lines. Empty rows -> a single italic line."""
+    if not rows:
+        return ["_none_"]
+    out = ["| " + " | ".join(headers) + " |",
+           "| " + " | ".join("---" for _ in headers) + " |"]
+    for r in rows:
+        out.append("| " + " | ".join(str(c) for c in r) + " |")
+    return out
+
+
+def report_to_markdown(report: dict) -> str:
+    """Deterministic, total markdown render. Stable section order; tables in the payload's
+    already-deterministic order; honest truncation line preserved; honesty footer lifts both upstream
+    notes verbatim. No template engine, no now(), no randomness."""
+    h = report["header"]
+    lines: list[str] = []
+
+    lines.append(f"# Post-Incident Report — {report['incident_id']}")
+    lines.append("")
+
+    # Header
+    lines.append("## Header")
+    lines.append("")
+    lines += _md_table(
+        ["Field", "Value"],
+        [
+            ["Top severity", h["top_severity"]],
+            ["Max proximity", h["max_proximity"]],
+            ["Score", h["score"]],
+            ["Members", h["member_count"]],
+            ["Hosts", h["host_count"]],
+            ["Techniques", h["technique_count"]],
+            ["First seen (corpus)", h["first_ts"] or "—"],
+            ["Last seen (corpus)", h["last_ts"] or "—"],
+            ["Correlation relations", ", ".join(h["relations"]) or "—"],
+        ],
+    )
+    if h["members_truncated"]:
+        shown = len(report["detection_summary"])
+        lines.append("")
+        lines.append(f"> Truncated: {shown} of {h['member_count']} members shown.")
+    lines.append("")
+
+    # Affected Assets
+    lines.append("## Affected Assets")
+    lines.append("")
+    lines += _md_table(
+        ["Host", "Zone", "Criticality"],
+        [[a["hostname"], a["zone"], a["criticality"]] for a in report["affected_assets"]],
+    )
+    lines.append("")
+
+    # MITRE Technique Coverage
+    lines.append("## MITRE Technique Coverage")
+    lines.append("")
+    lines.append(", ".join(report["techniques"]) if report["techniques"] else "_none_")
+    lines.append("")
+
+    # Detection Summary
+    lines.append("## Detection Summary")
+    lines.append("")
+    lines += _md_table(
+        ["Scenario", "Name", "Severity", "Proximity", "Latest (corpus)"],
+        [[m["scenario_id"], m.get("name", ""), m["severity"], m["proximity"],
+          m.get("latest_ts") or "—"] for m in report["detection_summary"]],
+    )
+    lines.append("")
+
+    # Consolidated Response
+    resp = report["response"]
+    lines.append("## Consolidated Response")
+    lines.append("")
+    tactics = ", ".join(f"{d['tactic']} ({d['tactic_name']})" for d in resp["driving_tactics"])
+    lines.append(f"**Driving tactics:** {tactics or '—'}")
+    lines.append("")
+    for sec in ("contain", "eradicate", "recover"):
+        lines.append(f"### {sec.capitalize()}")
+        lines.append("")
+        rows = [[a["action"], ", ".join(a["from_scenarios"])] for a in resp["sections"][sec]]
+        lines += _md_table(["Action", "From scenarios"], rows)
+        lines.append("")
+    lines.append("### Validate")
+    lines.append("")
+    vrows = [[v["engine"], v["query"], v.get("query_path") or "—", ", ".join(v["from_scenarios"])]
+             for v in resp["sections"]["validate"]]
+    lines += _md_table(["Engine", "Query", "Query path", "From scenarios"], vrows)
+    lines.append("")
+    if resp.get("unresolved_scenarios"):
+        lines.append(f"_Unresolved scenarios (skipped): {', '.join(resp['unresolved_scenarios'])}_")
+        lines.append("")
+    if resp.get("note"):
+        lines.append(f"_{resp['note']}_")
+        lines.append("")
+
+    # Honesty — combined note, then BOTH upstream notes lifted verbatim from source_notes
+    lines.append("## Honesty")
+    lines.append("")
+    lines.append(report["honesty_note"])
+    lines.append("")
+    lines.append(f"- _Correlation (incident) note:_ {report['source_notes']['incident']}")
+    lines.append(f"- _Standard-template (response) note:_ {report['source_notes']['response']}")
+
+    return "\n".join(lines) + "\n"

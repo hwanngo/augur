@@ -147,3 +147,51 @@ def test_build_is_a_pure_fold_no_mutation_of_inputs():
     build_incident_report(inc, resp)
     assert inc == inc_before
     assert resp == resp_before
+
+
+def test_markdown_is_deterministic_and_total():
+    rep = build_incident_report(_inc(), _resp())
+    md1 = report_to_markdown(rep)
+    md2 = report_to_markdown(rep)
+    assert md1 == md2                       # deterministic
+    assert isinstance(md1, str) and md1     # total, non-empty
+
+
+def test_markdown_contains_all_six_sections_and_key_fields():
+    md = report_to_markdown(build_incident_report(_inc(), _resp()))
+    assert "# Post-Incident Report — INC-0001" in md
+    assert "## Header" in md
+    assert "## Affected Assets" in md
+    assert "## MITRE Technique Coverage" in md
+    assert "## Detection Summary" in md
+    assert "## Consolidated Response" in md
+    assert "## Honesty" in md
+    # selected fields appear
+    assert "CRITICAL" in md
+    assert "HOST-A" in md
+    assert "T1059" in md
+    assert "SCEN-WIN-001" in md
+    assert "Escalate: page on-call IR" in md
+    # honesty footer lifts BOTH upstream notes verbatim + the combined note
+    assert "INCIDENT NOTE about correlation not campaign." in md
+    assert "RESPONSE NOTE about standard template not bespoke." in md
+    assert HONESTY_NOTE in md
+
+
+def test_markdown_truncation_line_present_when_members_truncated():
+    inc = _inc()
+    inc["members_truncated"] = True
+    inc["size"] = 99          # TRUE count larger than the 2 shown members
+    md = report_to_markdown(build_incident_report(inc, _resp()))
+    assert "2 of 99 members shown" in md
+
+
+def test_markdown_no_truncation_line_when_not_truncated():
+    md = report_to_markdown(build_incident_report(_inc(), _resp()))
+    assert "members shown" not in md
+
+
+def test_markdown_golden_snapshot():
+    md = report_to_markdown(build_incident_report(_inc(), _resp()))
+    expected = (Path(__file__).parent / "golden" / "incident_report_INC-0001.md").read_text()
+    assert md == expected

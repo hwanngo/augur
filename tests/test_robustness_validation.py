@@ -247,3 +247,22 @@ def test_mutations_purity_no_engine_now_random():
     assert not any(m.startswith("augur.graph") for m in imported), "mutations must not import the graph"
     assert "random" not in imported
     assert ".now(" not in src and "utcnow" not in src
+
+
+from datetime import datetime, timezone
+
+from augur.metrics.report import build_report, render_markdown
+
+
+def test_report_includes_robustness_section():
+    scenarios = default_scenarios()[:3]
+    topo = default_topology()
+    report = build_report(scenarios, topo, [], datetime(2026, 1, 1, tzinfo=timezone.utc))
+    assert "robustness" in report
+    rob = report["robustness"]
+    assert set(rob["aggregate"].keys()) == {"total", "passed", "failed", "skipped", "pass_pct"}
+    assert rob["honesty_note"] == HONESTY_NOTE
+
+    md = render_markdown(report)
+    assert "Detection Robustness" in md
+    assert "construction-integrity" in md  # honesty banner present

@@ -6,6 +6,7 @@ from datetime import datetime
 from augur.metrics.coverage import TACTIC_NAMES, mitre_coverage
 from augur.metrics.detectability import detectability
 from augur.metrics.falsepos import false_positive_rate
+from augur.metrics.robustness import detection_robustness
 from augur.scenarios.schema import Scenario
 from augur.topology.network import Topology
 
@@ -29,12 +30,14 @@ def build_report(
     cov = mitre_coverage(scenarios)
     fp = false_positive_rate(scenarios, benign_raws, topology)
     det = detectability(scenarios, topology)
+    rob = detection_robustness(scenarios, topology)
 
     return {
         "generated_at": generated_at.isoformat(),
         "coverage": cov,
         "false_positive": fp,
         "detectability": det,
+        "robustness": rob,
     }
 
 
@@ -120,5 +123,33 @@ def render_markdown(report: dict) -> str:
         for sid in det["partial"]:
             lines.append(f"- {sid}")
         lines.append("")
+
+    # ── Detection Robustness (false-negative boundary) ────────────────────
+    rob = report.get("robustness")
+    if rob is not None:
+        agg = rob["aggregate"]
+        lines.append("## Detection Robustness")
+        lines.append("")
+        lines.append(f"> {rob['honesty_note']}")
+        lines.append("")
+        lines.append(f"**Mutations run:** {agg['total']}  ")
+        lines.append(f"**Passed:** {agg['passed']}  ")
+        lines.append(f"**Failed:** {agg['failed']}  ")
+        lines.append(f"**Skipped (unsynthesizable / no off-zone host / n/a):** {agg['skipped']}  ")
+        lines.append(f"**Pass rate:** {agg['pass_pct']:.1%}")
+        lines.append("")
+        failing = [r for r in rob["rows"] if not r["pass"]
+                   and r["status"] not in ("unsynthesizable", "no_offzone_host", "not_applicable")]
+        if failing:
+            lines.append("**Failing rows (gate did NOT reject as required):**")
+            for r in failing:
+                lines.append(
+                    f"- {r['scenario_id']} / {r['kind']} (step {r['step_id']}): "
+                    f"expected {r['expected']}, observed {r['observed']} — {r['status']}"
+                )
+            lines.append("")
+        else:
+            lines.append("_All gates rejected correctly._")
+            lines.append("")
 
     return "\n".join(lines) + "\n"

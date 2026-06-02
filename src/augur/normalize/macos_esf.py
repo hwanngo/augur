@@ -43,7 +43,8 @@ def _command_line(args) -> str | None:
 def normalize(raw: dict) -> NormalizedEvent | None:
     et = raw.get("event_type")
     host = raw["host"]
-    if et not in ("ES_EVENT_TYPE_NOTIFY_EXEC", "ES_EVENT_TYPE_NOTIFY_MMAP"):
+    if et not in ("ES_EVENT_TYPE_NOTIFY_EXEC", "ES_EVENT_TYPE_NOTIFY_MMAP",
+                  "ES_AGENT_NOTIFY_NETWORK_CONNECT", "ES_AGENT_NOTIFY_DNS_QUERY"):
         return None
     ts = datetime.fromisoformat(raw["timestamp"])  # only parsed when event_type is known
     proc = raw.get("process", {}) or {}
@@ -73,5 +74,17 @@ def normalize(raw: dict) -> NormalizedEvent | None:
             timestamp=ts, kind="image_load", host=host, event_id=et, process_guid=token,
             image_loaded=img, extension=_ext(img),
             signed=mmap.get("is_platform_binary", None) if "is_platform_binary" in mmap else None,
+            source_type="macos_esf", os_family="macos", raw_event_type=et)
+    if et == "ES_AGENT_NOTIFY_NETWORK_CONNECT":
+        # Agent/Network-Extension overlay — stable ESF has no socket-connect NOTIFY. Inert (Invariant 6).
+        return NormalizedEvent(
+            timestamp=ts, kind="network_connect", host=host, event_id=et, process_guid=token,
+            dest_ip=raw.get("dest_ip"), dest_port=raw.get("dest_port"),
+            source_type="macos_esf", os_family="macos", raw_event_type=et)
+    if et == "ES_AGENT_NOTIFY_DNS_QUERY":
+        # Agent/NEDNSProxyProvider overlay — DNS is NOT in raw ESF. Inert (Invariant 6).
+        return NormalizedEvent(
+            timestamp=ts, kind="dns_query", host=host, event_id=et, process_guid=token,
+            domain=raw.get("query_name"),
             source_type="macos_esf", os_family="macos", raw_event_type=et)
     return None                                      # unhandled ESF event -> drop

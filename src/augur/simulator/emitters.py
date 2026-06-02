@@ -1,3 +1,5 @@
+import hashlib
+
 from augur.simulator.intents import EventIntent
 
 
@@ -9,6 +11,20 @@ def _iso(intent: EventIntent) -> str:
     return intent.timestamp.isoformat()
 
 
+def _derive_hashes(intent: EventIntent) -> dict:
+    """Deterministic synthetic file hashes for a Windows process_create.
+
+    Derived purely from the binary's stable identity (process_path|process_name) so the SAME
+    binary always gets the SAME digest across the whole corpus — no wall-clock, no randomness
+    (Invariant 1). This lives in simulator/emitter land ONLY; the engine never reads `hashes`.
+    """
+    if intent.hashes is not None:
+        return intent.hashes
+    seed = f"{intent.process_path}|{intent.process_name}".encode()
+    return {"sha256": hashlib.sha256(seed).hexdigest(),
+            "md5": hashlib.md5(seed).hexdigest()}
+
+
 def _windows(intent: EventIntent) -> dict:
     base = {"source_type": "windows_sysmon", "timestamp": _iso(intent), "host": intent.host}
     if intent.kind == "process_create":
@@ -16,7 +32,7 @@ def _windows(intent: EventIntent) -> dict:
                 "process_name": intent.process_name, "process_path": intent.process_path,
                 "command_line": intent.command_line, "parent_process_guid": _guid(intent.host, intent.ppid),
                 "parent_process_name": intent.parent_process_name,
-                "integrity_level": intent.integrity_level}
+                "integrity_level": intent.integrity_level, "hashes": _derive_hashes(intent)}
     if intent.kind == "image_load":
         return {**base, "event_id": 7, "process_guid": _guid(intent.host, intent.pid),
                 "image_loaded": intent.image_loaded, "signed": intent.signed,

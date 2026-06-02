@@ -34,6 +34,7 @@ from augur.api.drill import run_drill
 from augur.api.ioc import match_iocs
 from augur.api.ioc_extract import extract_iocs
 from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESULTS
+from augur.api.detection_health import compute_detection_health
 from augur.response.playbook import build_playbook
 from augur.api.sigma import scenario_to_sigma, pack_to_yaml, HONESTY_NOTE as _SIGMA_NOTE
 from augur.engine.scoring import Detection
@@ -388,6 +389,17 @@ def create_app(log_paths: list[str] | None = None) -> FastAPI:
         max_count = max(1, min(MAX_COUNT_CAP, max_count))   # clamp, never 422
         limit = max(1, min(MAX_RESULTS, limit))             # clamp, never 422
         return _rarity_cached(dimension, max_count, limit)
+
+    @lru_cache(maxsize=1)   # no params in v1 → singleton; invalidated on restart (static feed)
+    def _detection_health_cached() -> dict:
+        return compute_detection_health(log_paths, topology, scenarios)
+
+    @app.get("/api/detection_health")
+    def detection_health(_=Depends(require_role("viewer"))):
+        try:
+            return _detection_health_cached()
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     class _IocItem(BaseModel):
         model_config = ConfigDict(extra="forbid")

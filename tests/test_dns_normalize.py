@@ -93,18 +93,18 @@ def _win_lnx_profiles():
             MachineProfile("CORP-JENKINS01", "linux", ["jenkins"])]
 
 
-def test_baseline_emits_windows_only_dns_events():
+def test_baseline_emits_multi_os_dns_events():
     cfg = SimConfig(seed=7, duration_seconds=600, rate_per_minute=12)
     base = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
     raws = generate_baseline(_win_lnx_profiles(), cfg, base)
-    dns = [r for r in raws if r.get("event_id") == 22]
-    assert dns, "baseline must emit at least one dns_query event"
-    # every DNS event is on a Windows host and carries a query_name
-    assert all(r["source_type"] == "windows_sysmon" for r in dns)
-    assert all(r["host"] == "HR_User_PC" for r in dns)
-    assert all(r.get("query_name") for r in dns)
-    # the Linux host NEVER carries a dns_query
-    assert not any(r["host"] == "CORP-JENKINS01" and r.get("event_id") == 22 for r in raws)
+    # Windows DNS: native Sysmon EID 22
+    win_dns = [r for r in raws if r.get("event_id") == 22]
+    assert win_dns and all(r["host"] == "HR_User_PC" for r in win_dns)
+    assert all(r.get("query_name") for r in win_dns)
+    # Linux DNS: EDR overlay record (auditd does not resolve DNS)
+    lnx_dns = [r for r in raws if r.get("type") == "EDR" and r.get("behavior") == "dns_query"]
+    assert lnx_dns and all(r["host"] == "CORP-JENKINS01" for r in lnx_dns)
+    assert all(r.get("query_name") for r in lnx_dns)
 
 
 def test_baseline_dns_is_deterministic_under_fixed_seed():

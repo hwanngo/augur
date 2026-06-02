@@ -82,19 +82,20 @@ def test_benign_ips_are_rfc5737_ranges():
         assert ip.startswith(("192.0.2.", "198.51.100.", "203.0.113."))
 
 
-def test_baseline_emits_windows_only_network_connect():
+def test_baseline_emits_multi_os_network_connect():
     base = datetime(2026, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
     raws = generate_baseline(_profiles(), SimConfig(seed=7, duration_seconds=600, rate_per_minute=2), base)
-    nc = [r for r in raws if r.get("event_id") == 3]
-    assert nc, "expected network_connect events in the baseline"
-    hosts = {r["host"] for r in nc}
-    assert hosts <= {"HR_User_PC", "WIN-DC01"}  # Windows hosts only; no linux host
-    assert "CORP-JENKINS01" not in hosts
-    # The demo-bad C2 IP lands on at least one host so a watchlist always hits.
-    assert any(r["dest_ip"] == "203.0.113.10" for r in nc)
-    # Every dest_ip is from the RFC 5737 documentation ranges.
-    for r in nc:
+    # Windows: native Sysmon EID 3
+    win_nc = [r for r in raws if r.get("event_id") == 3]
+    assert win_nc and {r["host"] for r in win_nc} <= {"HR_User_PC", "WIN-DC01"}
+    assert any(r["dest_ip"] == "203.0.113.10" for r in win_nc)
+    for r in win_nc:
         assert r["dest_ip"].startswith(("192.0.2.", "198.51.100.", "203.0.113."))
+    # Linux: connect SYSCALL with daddr
+    lnx_nc = [r for r in raws if r.get("type") == "SYSCALL" and r.get("syscall") == "connect"]
+    assert lnx_nc and all(r["host"] == "CORP-JENKINS01" for r in lnx_nc)
+    for r in lnx_nc:
+        assert r["daddr"].startswith(("192.0.2.", "198.51.100.", "203.0.113."))
 
 
 def test_baseline_deterministic_same_seed():

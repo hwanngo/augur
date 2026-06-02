@@ -35,65 +35,67 @@ def _windows_hosts(profiles: list[MachineProfile]) -> list[str]:
     return sorted(p.host for p in profiles if p.os_family == "windows")
 
 
-def _dns_stream(profiles: list[MachineProfile], config, base_time: datetime) -> list[tuple[datetime, dict]]:
-    """Deterministic benign + demo-bad DNS-query stream on Windows hosts only.
+def _hosts_for(profiles: list[MachineProfile], os_family: str) -> list[str]:
+    return sorted(p.host for p in profiles if p.os_family == os_family)
 
-    Uses a SECOND seeded RNG (derived from config.seed) so the DNS stream is independent of the
-    process-create stream and does not perturb existing fixtures' process events (Invariant 1 — no
-    wall-clock, no unseeded randomness). Linux/macOS hosts never carry DNS (deferred — honest absence).
+
+def _dns_stream(profiles: list[MachineProfile], config, base_time: datetime) -> list[tuple[datetime, dict]]:
+    """Deterministic benign + demo-bad DNS-query stream across ALL OS families (Increment 4).
+
+    Uses a SECOND seeded RNG (config.seed ^ 0x444E53, 'DNS') so the DNS stream is independent of the
+    process-create stream (Invariant 1 — no wall-clock/unseeded randomness). Windows hosts are iterated
+    FIRST in the exact same draw order as before (Windows fixtures stay byte-identical); Linux/macOS hosts
+    are appended after. Linux DNS rides an EDR agent overlay, macOS DNS an agent overlay — auditd/ESF do
+    NOT natively resolve DNS (honest provenance). The demo-bad force is pinned per-OS to that OS's first host.
     """
-    win_hosts = _windows_hosts(profiles)
-    if not win_hosts:
-        return []
     rng = random.Random(config.seed ^ 0x444E53)  # 'DNS' salt — independent, reproducible
     catalog = list(BENIGN_DOMAINS) + list(DEMO_BAD_DOMAINS)
-    # ~one DNS query per minute per Windows host (deterministic count).
     per_host = max(1, config.duration_seconds // 60)
     out: list[tuple[datetime, dict]] = []
     pid = 9000
-    for host in win_hosts:
-        # Guarantee at least one demo-bad hit on the first Windows host so a watchlist always lands.
-        forced = [DEMO_BAD_DOMAINS[0]] if host == win_hosts[0] else []
-        for i in range(per_host):
-            domain = forced[i] if i < len(forced) else rng.choice(catalog)
-            offset = rng.randint(0, max(1, config.duration_seconds - 1))
-            ts = base_time + timedelta(seconds=offset)
-            pid += 1
-            intent = EventIntent(kind="dns_query", host=host, timestamp=ts, pid=pid, domain=domain)
-            out.append((ts, emit("windows", intent)))
+    # Windows FIRST (identical draw order to pre-Increment-4 -> byte-identical fixtures), then Linux, macOS.
+    for os_family in ("windows", "linux", "macos"):
+        hosts = _hosts_for(profiles, os_family)
+        for host in hosts:
+            forced = [DEMO_BAD_DOMAINS[0]] if host == hosts[0] else []
+            for i in range(per_host):
+                domain = forced[i] if i < len(forced) else rng.choice(catalog)
+                offset = rng.randint(0, max(1, config.duration_seconds - 1))
+                ts = base_time + timedelta(seconds=offset)
+                pid += 1
+                intent = EventIntent(kind="dns_query", host=host, timestamp=ts, pid=pid, domain=domain)
+                out.append((ts, emit(os_family, intent)))
     return out
 
 
 def _netconn_stream(profiles: list[MachineProfile], config, base_time: datetime) -> list[tuple[datetime, dict]]:
-    """Deterministic benign + demo-bad network-connection stream on Windows hosts only (Increment 3).
+    """Deterministic benign + demo-bad network-connection stream across ALL OS families (Increment 4).
 
-    Uses a THIRD seeded RNG (config.seed ^ 0x4E4554, 'NET') so the connection stream is independent of
-    BOTH the process-create and DNS streams and does not perturb their fixtures (Invariant 1 — no
-    wall-clock, no unseeded randomness). Linux/macOS hosts never carry connection events (deferred —
-    honest absence). dest_ip uses RFC 5737 documentation ranges; dest_port is context-only (not matchable).
+    Uses a THIRD seeded RNG (config.seed ^ 0x4E4554, 'NET'), independent of the process AND DNS streams
+    (Invariant 1). Windows hosts iterate FIRST in the exact same draw order as before (byte-identical
+    fixtures); Linux/macOS appended after. Linux connections ride the realistic auditd connect SYSCALL;
+    macOS connections ride an agent/Network-Extension overlay. dest_ip uses RFC 5737 ranges; dest_port is
+    context-only (not matchable). Demo-bad force pinned per-OS to that OS's first host.
     """
-    win_hosts = _windows_hosts(profiles)
-    if not win_hosts:
-        return []
     rng = random.Random(config.seed ^ 0x4E4554)  # 'NET' salt — independent, reproducible
     catalog = list(BENIGN_IPS) + list(DEMO_BAD_IPS)
     ports = (80, 443, 8080, 53)
-    # ~one connection per minute per Windows host (deterministic count).
     per_host = max(1, config.duration_seconds // 60)
     out: list[tuple[datetime, dict]] = []
     pid = 9500
-    for host in win_hosts:
-        # Guarantee at least one demo-bad hit on the first Windows host so a watchlist always lands.
-        forced = [DEMO_BAD_IPS[0]] if host == win_hosts[0] else []
-        for i in range(per_host):
-            dest_ip = forced[i] if i < len(forced) else rng.choice(catalog)
-            dest_port = rng.choice(ports)
-            offset = rng.randint(0, max(1, config.duration_seconds - 1))
-            ts = base_time + timedelta(seconds=offset)
-            pid += 1
-            intent = EventIntent(kind="network_connect", host=host, timestamp=ts, pid=pid,
-                                 dest_ip=dest_ip, dest_port=dest_port)
-            out.append((ts, emit("windows", intent)))
+    for os_family in ("windows", "linux", "macos"):
+        hosts = _hosts_for(profiles, os_family)
+        for host in hosts:
+            forced = [DEMO_BAD_IPS[0]] if host == hosts[0] else []
+            for i in range(per_host):
+                dest_ip = forced[i] if i < len(forced) else rng.choice(catalog)
+                dest_port = rng.choice(ports)
+                offset = rng.randint(0, max(1, config.duration_seconds - 1))
+                ts = base_time + timedelta(seconds=offset)
+                pid += 1
+                intent = EventIntent(kind="network_connect", host=host, timestamp=ts, pid=pid,
+                                     dest_ip=dest_ip, dest_port=dest_port)
+                out.append((ts, emit(os_family, intent)))
     return out
 
 

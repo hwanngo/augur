@@ -247,3 +247,28 @@ def test_purity_no_engine_now_random():
         "detection_health must not import a normalizer"
     assert "random" not in imported
     assert ".now(" not in src and "utcnow" not in src
+
+
+def test_integration_real_corpus():
+    """End-to-end against the bundled corpus + real scenario library + topology."""
+    from augur.pipeline import default_topology, default_scenarios
+    logs = ["sample_data/corpus/enterprise_day.jsonl"]
+    out = compute_detection_health(logs, default_topology(), default_scenarios())
+    s = out["summary"]
+    assert s["scenarios_total"] == len(default_scenarios())
+    assert sum(s["by_state"].values()) == s["scenarios_total"]
+    assert set(s["by_state"]) == set(HEALTH_STATES)
+    assert s["corpus_span"]["from"] is not None and s["corpus_span"]["to"] is not None
+    assert s["honesty_note"] == HONESTY_NOTE
+    # at least some scenarios should be firing over the enterprise-day corpus
+    assert s["by_state"]["FIRING"] >= 1
+    # row shape
+    for r in out["scenarios"]:
+        assert set(r) == {"scenario_id", "name", "severity", "os_family", "tactics",
+                          "state", "max_proximity", "fire_count", "last_fired",
+                          "affected_host_count"}
+        assert r["state"] in HEALTH_STATES
+    # sort: NEVER/SILENT/PARTIAL before FIRING
+    order = {"NEVER": 0, "SILENT": 1, "PARTIAL": 2, "FIRING": 3}
+    keys = [(order[r["state"]], r["scenario_id"]) for r in out["scenarios"]]
+    assert keys == sorted(keys)

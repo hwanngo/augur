@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { ConfirmHost } from '../components/useConfirm';
 import Toaster from '../components/Toaster';
 import ErrorBoundary from '../components/ErrorBoundary';
-import { Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers } from 'lucide-react';
+import { Activity, Shield, LayoutDashboard, Users, BookOpen, LogOut, Languages, Network, ShieldAlert, Grid3x3, History, KeyRound, MonitorSmartphone, ScrollText, Sparkles, Bell, Crosshair, Telescope, Menu, X, Route as RouteIcon, ClipboardCheck, ScanSearch, GitFork, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import useAuthStore, { setNavigate } from '../store/auth';
@@ -87,6 +87,7 @@ export default function AppShell() {
         { to: '/coverage-gaps', label: t('nav.coverageGaps'), icon: Grid3x3, minRole: 'viewer' as const },
         { to: '/topology', label: t('nav.topology'), icon: Network, minRole: 'viewer' as const },
         { to: '/scenarios', label: t('nav.scenarios'), icon: BookOpen, minRole: 'viewer' as const },
+        { to: '/health', label: t('nav.detectionHealth'), icon: Activity, minRole: 'viewer' as const },
       ],
     },
     {

@@ -30,6 +30,7 @@ const Candidates = lazy(() => import('./pages/Candidates'));
 const Alerts = lazy(() => import('./pages/Alerts'));
 const Hunts = lazy(() => import('./pages/Hunts'));
 const Stack = lazy(() => import('./pages/Stack'));
+const DetectionHealth = lazy(() => import('./pages/DetectionHealth'));
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -84,6 +85,7 @@ export default function App() {
             <Route path="/drill" element={<RequireRole role="analyst"><Drill /></RequireRole>} />
             <Route path="/hunts" element={<Hunts />} />
             <Route path="/stack" element={<Stack />} />
+            <Route path="/health" element={<DetectionHealth />} />
             <Route
               path="/users"
               element={

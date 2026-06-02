@@ -31,6 +31,7 @@ const Alerts = lazy(() => import('./pages/Alerts'));
 const Hunts = lazy(() => import('./pages/Hunts'));
 const Stack = lazy(() => import('./pages/Stack'));
 const DetectionHealth = lazy(() => import('./pages/DetectionHealth'));
+const Incidents = lazy(() => import('./pages/Incidents'));
 
 function AuthBootstrap({ children }: { children: React.ReactNode }) {
   const bootstrap = useAuthStore((s) => s.bootstrap);
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="/hunts" element={<Hunts />} />
             <Route path="/stack" element={<Stack />} />
             <Route path="/health" element={<DetectionHealth />} />
+            <Route path="/incidents" element={<Incidents />} />
             <Route
               path="/users"
               element={

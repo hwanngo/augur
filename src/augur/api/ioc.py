@@ -16,10 +16,8 @@ from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
-_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain", "ip", "cidr")
-_UNMATCHABLE = {
-    "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
-}
+_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain", "ip", "cidr", "ipv6")
+_UNMATCHABLE: dict[str, str] = {}
 HONESTY_NOTE = (
     "Only process/image/command/hash/domain/ip/technique indicators are evaluated against this endpoint "
     "telemetry. Hash IOCs are matched against file hashes, domain IOCs against queried domains in the "
@@ -98,6 +96,14 @@ def _event_hit(ev, typ: str, val_cf: str, net=None):
         if addr.version != net.version:
             return None
         return ("dest_ip", ev.dest_ip) if addr in net else None
+    if typ == "ipv6":
+        if not ev.dest_ip:
+            return None
+        try:
+            ev_canon = ipaddress.ip_address(ev.dest_ip).compressed
+        except ValueError:
+            return None
+        return ("dest_ip", ev.dest_ip) if ev_canon == val_cf else None
     return None
 
 
@@ -111,7 +117,9 @@ def match_iocs(iocs: list, log_paths, scenarios, topology, detections) -> dict:
     host_iocs: dict[str, set] = {}
 
     if event_iocs:
-        cf = {(i["type"], i["value"]): i["value"].casefold() for i in event_iocs}
+        cf = {(i["type"], i["value"]): (ipaddress.ip_address(i["value"]).compressed
+                                        if i["type"] == "ipv6" else i["value"].casefold())
+              for i in event_iocs}
         nets = {(i["type"], i["value"]): ipaddress.ip_network(i["value"], strict=False)
                 for i in event_iocs if i["type"] == "cidr"}
         for ev in load_normalized(log_paths):

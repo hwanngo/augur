@@ -1,26 +1,28 @@
 """IOC / Threat-Intel Overlay — match an external watchlist against the loaded telemetry.
 
-Read-only, deterministic. Reuses read_jsonl -> normalize_events (like timeline). Only matches IOC types the
-data can actually carry: process_name (exact), image (substring), command (substring) against the
-NormalizedEvent fields, and technique against the scenario library + cached detections. hash/ip/domain are
-REJECTED (ValueError) — this endpoint telemetry carries no file-hash or network indicators, so silently
-zero-matching them would be dishonest. No engine import, no persistence.
+Read-only, deterministic. Reuses read_jsonl -> normalize_events (like timeline). Matches IOC types the
+data can actually carry: process_name (exact), image (substring), command (substring), and hash
+(case-insensitive, any algo) against the NormalizedEvent fields, and technique against the scenario
+library + cached detections. ip/domain are REJECTED (ValueError) — this endpoint telemetry carries no
+network indicators, so silently zero-matching them would be dishonest. Hashes exist only on Windows
+(windows_sysmon) telemetry in this corpus and are synthetic/deterministic, not a real-world reputation
+claim. No engine import, no persistence.
 """
 from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
-_EVENT_TYPES = ("process_name", "image", "command")
+_EVENT_TYPES = ("process_name", "image", "command", "hash")
 _UNMATCHABLE = {
-    "hash": "the corpus carries no file-hash values",
     "ip": "the corpus carries no network indicators",
     "domain": "the corpus carries no network indicators",
 }
 HONESTY_NOTE = (
-    "Only process/image/command/technique indicators are evaluated against this endpoint telemetry. Hash, "
-    "IP, and domain IOCs are NOT evaluated — the corpus carries no file-hash or network fields — so a clean "
-    "result for those would be misleading. Technique IOCs match the scenario library + detections, not raw "
-    "events."
+    "Only process/image/command/hash/technique indicators are evaluated against this endpoint telemetry. "
+    "Hash IOCs are matched against file hashes in the (synthetic) endpoint telemetry — a match validates "
+    "the hunting pipeline, not real-world prevalence — and hashes exist only on Windows telemetry in this "
+    "corpus. IP and domain IOCs are NOT evaluated (the corpus carries no network fields), so a clean result "
+    "for those would be misleading. Technique IOCs match the scenario library + detections, not raw events."
 )
 
 
@@ -67,6 +69,11 @@ def _event_hit(ev, typ: str, val_cf: str):
     if typ == "command":
         c = ev.command_line or ""
         return ("command_line", c) if val_cf in c.casefold() else None
+    if typ == "hash":
+        for algo, digest in (ev.hashes or {}).items():
+            if digest and digest.casefold() == val_cf:
+                return (algo, digest)
+        return None
     return None
 
 

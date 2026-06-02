@@ -92,10 +92,14 @@ def test_hosts_rollup_enriched(tmp_path):
     assert set(h["types"]) == {"process_name", "command"}
 
 
-def test_unmatchable_types_rejected(tmp_path):
-    for bad in ("hash", "ip", "domain"):
+def test_ip_domain_still_rejected_hash_accepted(tmp_path):
+    # ip/domain stay hard-rejected (no network fields in the corpus).
+    for bad in ("ip", "domain"):
         with pytest.raises(ValueError):
             match_iocs([{"type": bad, "value": "x"}], _write_feed(tmp_path, []), [], _topo(), [])
+    # hash is now accepted (no ValueError) — empty feed -> clean miss, not a reject.
+    out = match_iocs([{"type": "hash", "value": "a" * 64}], _write_feed(tmp_path, []), [], _topo(), [])
+    assert out["iocs"][0]["matched"] is False and out["iocs"][0]["type"] == "hash"
 
 
 def test_empty_and_unknown_type_rejected(tmp_path):

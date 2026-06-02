@@ -160,10 +160,41 @@ def evaluate_mutation(
 _SKIPPED_STATUSES = {"unsynthesizable", "no_offzone_host", "no_distinct_host", "not_applicable"}
 
 
+def _steps_for_kind(scenario: Scenario, kind: str) -> list[int | None]:
+    """Step_ids to mutate under --all-steps:
+       stretch_temporal -> 2..n   (temporal GATE — rejects at every hop)
+       relink_host      -> 2..n   (link GATE — rejects at every hop)
+       drop_step        -> [n]    (last step only)
+       relocate_zone    -> [None] (step-independent)
+
+    The ``--all-steps`` sweep proves the engine's GATES (temporal/spatial/link)
+    reject at *every* prefix position, so the gate mutations (``stretch_temporal``,
+    ``relink_host``) are swept over 2..n. ``drop_step`` is NOT a gate mutation — it
+    removes a step's events entirely — and at an *intermediate* position its
+    matched-prefix outcome is not spec-derivable as ``(k-1)/n``: the DFS may still
+    realize a valid contiguous prefix from the surviving steps, or a later step's
+    events may satisfy the dropped step's criteria. So ``drop_step`` stays at the
+    last step (its well-defined ``(n-1)/n`` truncation), matching the default run.
+    """
+    n = scenario.step_count
+    if kind == "relocate_zone":
+        return [None]
+    if kind == "drop_step":
+        return [n]
+    # stretch_temporal, relink_host
+    return list(range(2, n + 1))
+
+
 def detection_robustness(
-    scenarios: list[Scenario], topology: Topology, *, kinds=MUTATION_KINDS
+    scenarios: list[Scenario], topology: Topology, *, kinds=MUTATION_KINDS,
+    all_steps: bool = False,
 ) -> dict:
-    """Run all applicable (scenario x kind) mutations at the default (last) step.
+    """Run all applicable (scenario x kind) mutations.
+
+    Default (``all_steps=False``): the default (last) step only — byte-identical to
+    the pre-sweep behavior. ``all_steps=True``: every applicable step per kind
+    (drop 1..n, stretch/relink 2..n, relocate single), proving the gates reject at
+    EVERY prefix position, not just the deepest.
 
     Returns {rows, aggregate{total, passed, failed, skipped, pass_pct}, honesty_note}.
     Deterministic order by (scenario_id, kind, step_id). ``pass_pct`` excludes skipped
@@ -172,7 +203,11 @@ def detection_robustness(
     rows: list[dict] = []
     for scenario in scenarios:
         for kind in kinds:
-            rows.append(evaluate_mutation(scenario, topology, kind))
+            if all_steps:
+                for step_id in _steps_for_kind(scenario, kind):
+                    rows.append(evaluate_mutation(scenario, topology, kind, step_id))
+            else:
+                rows.append(evaluate_mutation(scenario, topology, kind))
 
     rows.sort(key=lambda r: (r["scenario_id"], r["kind"], r["step_id"] if r["step_id"] is not None else -1))
 

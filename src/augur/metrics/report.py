@@ -6,7 +6,7 @@ from datetime import datetime
 from augur.metrics.coverage import TACTIC_NAMES, mitre_coverage
 from augur.metrics.detectability import detectability
 from augur.metrics.falsepos import false_positive_rate
-from augur.metrics.robustness import detection_robustness
+from augur.metrics.robustness import criteria_overlap_diagnostic, detection_robustness
 from augur.scenarios.schema import Scenario
 from augur.topology.network import Topology
 
@@ -33,14 +33,20 @@ def build_report(
     fp = false_positive_rate(scenarios, benign_raws, topology)
     det = detectability(scenarios, topology)
     rob = detection_robustness(scenarios, topology, all_steps=all_steps)
+    # Informational, NON-GATING precision diagnostic. Only computed in the deeper
+    # --all-steps pass (it's a depth tool, not part of the default last-step gate).
+    overlap = criteria_overlap_diagnostic(scenarios, topology) if all_steps else None
 
-    return {
+    report = {
         "generated_at": generated_at.isoformat(),
         "coverage": cov,
         "false_positive": fp,
         "detectability": det,
         "robustness": rob,
     }
+    if overlap is not None:
+        report["criteria_overlap"] = overlap
+    return report
 
 
 def render_markdown(report: dict) -> str:
@@ -152,6 +158,28 @@ def render_markdown(report: dict) -> str:
             lines.append("")
         else:
             lines.append("_All gates rejected correctly._")
+            lines.append("")
+
+    # ── Criteria cross-step overlap (informational, NON-GATING) ───────────
+    ovl = report.get("criteria_overlap")
+    if ovl is not None:
+        lines.append("## Criteria Cross-Step Overlap (informational — NOT a gate failure)")
+        lines.append("")
+        lines.append(f"> {ovl['note']}")
+        lines.append("")
+        if ovl["rows"]:
+            lines.append(
+                f"**Flagged:** {ovl['flagged']} scenario-step(s) where dropping a "
+                "non-last step left the chain matching above the naive (k-1)/n oracle:"
+            )
+            for r in ovl["rows"]:
+                lines.append(
+                    f"- {r['scenario_id']} / drop step {r['step_id']} ({r['kind']}): "
+                    f"naive {r['naive_expected']}, observed {r['observed']}"
+                )
+            lines.append("")
+        else:
+            lines.append("_No cross-step criteria overlap detected._")
             lines.append("")
 
     return "\n".join(lines) + "\n"

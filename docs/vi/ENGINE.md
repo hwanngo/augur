@@ -486,9 +486,22 @@ khỏi mẫu số tỷ lệ pass (giống `no_offzone_host`).
 
 Lần chạy mặc định kiểm tra bước **cuối cùng** (cổng sâu nhất) của mỗi kịch bản. Dùng `--all-steps` để
 quét **mọi** bước áp dụng được cho từng cổng (`stretch_temporal` & `relink_host` 2..n; `drop_step` và
-`relocate_zone` giữ ở bước cuối/đơn — `drop_step` ở bước giữa không phải kiểm thử cổng và tiền tố khớp
-không suy ra được từ schema thành `(k-1)/n`), chứng minh các cổng từ chối tại *mọi* vị trí tiền tố —
-không chỉ vị trí sâu nhất. Kỳ vọng được **suy ra từ schema, không phải chụp lại** — một kiểm thử "chấp
+`relocate_zone` giữ ở bước cuối/đơn), chứng minh các cổng từ chối tại *mọi* vị trí tiền tố — không chỉ
+vị trí sâu nhất. `drop_step` chỉ chạy ở bước cuối **theo thiết kế**: nó không phải đột biến cổng (nó loại
+bỏ sự kiện của một bước, không kích hoạt từ chối thời gian/không gian/liên kết), và ở bước *giữa* tiền tố
+khớp **không** suy ra được từ schema thành `(k-1)/n` — DFS có thể tạo một tiền tố liên tục hợp lệ từ các
+bước còn lại, hoặc `matching_criteria` của một bước sau có thể được thỏa bởi các sự kiện còn lại của bước
+bị loại (vị từ tiến trình chồng lấn).
+
+Bản thân tính chất đó là một **tín hiệu độ chính xác thật về thư viện kịch bản**, nên `--all-steps` còn
+phát ra một chẩn đoán riêng **chồng lấn tiêu chí xuyên bước** (`criteria_overlap_diagnostic`). Nó loại
+từng bước *không-cuối* (k trong 1..n-1) và gắn cờ các kịch bản mà chuỗi vẫn khớp **cao hơn** mốc cắt ngây
+thơ `(k-1)/n`. Trong thư viện hiện tại hai kịch bản bị gắn cờ: `SCEN-LNX-005` (mỏ neo `bash`/`sh` là tập
+cha của `bash` ở bước 3, nên một sự kiện bước-3 còn lại tái-neo tiền tố 1 bước → 0.3333) và `SCEN-MAC-001`
+(`{sh,bash,curl}` ở bước 2 là tập cha của `curl` ở bước 3, nên chuỗi đầy đủ hoàn tất mà không cần sự kiện
+riêng của bước 2 → 1.0). Đây là **thông tin tham khảo, KHÔNG phải lỗi cổng** — ba cổng từ chối đúng — và
+nó **bị loại khỏi tổng pass/fail của robustness** (nó gắn cờ khả năng khớp-thừa dưới bằng chứng một phần,
+một tính chất lành tính đã biết của tiêu chí thân thiện-tổng-hợp, được phơi bày trung thực thay vì giấu đi). Kỳ vọng được **suy ra từ schema, không phải chụp lại** — một kiểm thử "chấp
 nhận những gì engine làm" sẽ là vòng lặp luẩn quẩn. Một **kiểm thử lính canh chống-vòng-lặp** vá
 `_link_ok` thành luôn-True và khẳng định dòng relink lật sang `unexpected_fire`, chứng minh khẳng định
 gắn với cổng chứ không phải với synth.

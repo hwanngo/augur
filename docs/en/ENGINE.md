@@ -527,9 +527,22 @@ and excluded from the pass denominator (mirrors `no_offzone_host`).
 
 The default run exercises the **last** step (the deepest gate) of every scenario. Pass `--all-steps` to
 sweep **every** applicable step per gate (`stretch_temporal` & `relink_host` 2..n; `drop_step` and
-`relocate_zone` stay last/single — `drop_step` at an intermediate step is not a gate test and its
-matched-prefix is not spec-derivable as `(k-1)/n`), proving the gates reject at *every* prefix position —
-not just the deepest. Expectations are **derived from the schema, not snapshotted** — a test that blessed
+`relocate_zone` stay last/single), proving the gates reject at *every* prefix position — not just the
+deepest. `drop_step` stays last-step-only **by design**: it is not a gate mutation (it removes a step's
+events rather than exercising a temporal/spatial/link rejection), and at an *intermediate* step its
+matched-prefix is **not** spec-derivable as `(k-1)/n` — the DFS can realize a valid contiguous prefix from
+the surviving steps, or a later step's `matching_criteria` can be satisfied by the dropped step's surviving
+events (overlapping process predicates).
+
+That last property is itself a real **precision signal about the scenario library**, so `--all-steps` also
+emits a separate **criteria cross-step overlap** diagnostic (`criteria_overlap_diagnostic`). It drops each
+*non-last* step (k in 1..n-1) and flags scenarios whose chain still matches **above** the naive `(k-1)/n`
+truncation. In the current library two scenarios flag: `SCEN-LNX-005` (anchor `bash`/`sh` is a superset of
+step 3's `bash`, so a surviving step-3 event re-anchors a 1-step prefix → 0.3333) and `SCEN-MAC-001` (step
+2's `{sh,bash,curl}` is a superset of step 3's `curl`, so the full chain completes without step 2's own
+events → 1.0). This is **informational, NOT a gate failure** — the three gates reject correctly — and it is
+**excluded from the robustness pass/fail aggregate** (it flags potential over-match under partial evidence,
+a known benign property of synth-friendly criteria, surfaced honestly rather than scoped away). Expectations are **derived from the schema, not snapshotted** — a test that blessed
 "whatever the engine did" would be circular. An **anti-circular sentinel test** monkeypatches `_link_ok`
 to always-True and asserts the relink row flips to `unexpected_fire`, proving the assertion binds to the
 gate, not the synth.

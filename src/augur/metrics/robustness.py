@@ -185,6 +185,70 @@ def _steps_for_kind(scenario: Scenario, kind: str) -> list[int | None]:
     return list(range(2, n + 1))
 
 
+OVERLAP_NOTE = (
+    "Criteria cross-step overlap (informational, NOT a gate failure). For these "
+    "scenarios, dropping an intermediate or anchor step's events leaves the chain "
+    "still (partially) matching above the naive (k-1)/n truncation — because a "
+    "later step's matching_criteria is satisfied by the dropped step's surviving "
+    "events, or vice versa (overlapping process predicates). This is a PRECISION "
+    "signal about the scenario library (potential over-match under partial "
+    "evidence), not a temporal/spatial/link gate rejection failure. It is excluded "
+    "from the robustness pass/fail gate by construction (drop_step is only a "
+    "well-defined prefix-truncation oracle at the LAST step)."
+)
+
+
+def criteria_overlap_diagnostic(
+    scenarios: list[Scenario], topology: Topology
+) -> dict:
+    """Informational (NON-GATING) drop_step sweep over k in 1..n-1.
+
+    For each multi-step scenario and each NON-last step k, drop step k's events and
+    compare the observed proximity to the naive prefix-truncation oracle
+    ``round((k-1)/n, 4)`` (``None`` for the anchor, k == 1). A row is flagged
+    ``overlap`` when ``observed`` exceeds that oracle (or is non-None for the anchor)
+    — i.e. the chain still matched more than dropping step k should permit, because
+    step matching_criteria overlap across steps.
+
+    This is NOT a gate test and is NEVER part of the robustness pass/fail aggregate.
+    It surfaces a real precision property of the scenario library honestly instead of
+    silently scoping it away. Deterministic; reuses the read-only pipeline.
+
+    Returns {rows, flagged, note}. ``rows`` are only the flagged ones (tight);
+    ``flagged`` is their count. Deterministic order by (scenario_id, step_id).
+    """
+    rows: list[dict] = []
+    for scenario in scenarios:
+        n = scenario.step_count
+        if n < 2:
+            continue
+        for k in range(1, n):  # intermediate + anchor; last step is the gate oracle
+            trace = synthesize_trace(scenario, topology)
+            if trace is None:
+                continue
+            try:
+                mutated = drop_step(trace, scenario, k)
+            except ValueError:
+                continue
+            naive = None if k == 1 else round((k - 1) / n, 4)
+            observed = _run_proximity(scenario, topology, mutated)
+            # Flag when the chain survived beyond the naive truncation oracle.
+            if k == 1:
+                overlap = observed is not None
+            else:
+                overlap = observed is not None and observed > naive
+            if overlap:
+                rows.append({
+                    "scenario_id": scenario.scenario_id,
+                    "step_id": k,
+                    "naive_expected": naive,
+                    "observed": observed,
+                    "kind": "anchor" if k == 1 else "intermediate",
+                })
+    rows.sort(key=lambda r: (r["scenario_id"], r["step_id"]))
+    return {"rows": rows, "flagged": len(rows), "note": OVERLAP_NOTE}
+
+
 def detection_robustness(
     scenarios: list[Scenario], topology: Topology, *, kinds=MUTATION_KINDS,
     all_steps: bool = False,

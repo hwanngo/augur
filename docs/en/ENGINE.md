@@ -499,3 +499,37 @@ The engine behaviour is pinned by the acceptance tests in `tests/test_acceptance
 
 The test suite runs 634 tests (3 skipped for Neo4j / AI extras). See [CONTRIBUTING.md](CONTRIBUTING.md)
 for how to add a new scenario and its acceptance fixture.
+
+## Robustness validation (false-negative boundary)
+
+The engine's precision rests on three gates: **temporal** (`max_time_delta_seconds`), **spatial**
+(`applicable_zones`), and **link** (`link_scope`). Every positive validator (detectability, drill,
+campaign) proves a scenario *fires*; none proves the engine *correctly stops firing*. A regression that
+loosened a gate to always-accept would keep every positive test green while gutting precision.
+
+**Detection-robustness validation** (`augur.metrics.robustness`) closes that blind spot **without
+touching the engine**. It mutates a scenario's deterministic synthetic trace and asserts the engine
+degrades to the spec-mandated proximity:
+
+| Mutation | What it perturbs | Expected proximity (`n = step_count`) |
+|----------|------------------|----------------------------------------|
+| `drop_step(k)` | removes step *k*'s events | `round((k-1)/n, 4)` — partial prefix (None if `k == 1`) |
+| `stretch_temporal(k)` | pushes step *k* one second past its temporal gate | `round((k-1)/n, 4)` — truncates before *k* |
+| `relocate_zone` | retargets every event to an off-zone host | **no detection** (anchor fails the spatial gate) |
+
+The default run exercises the **last** step (the deepest gate) of every scenario. Expectations are
+**derived from the schema, not snapshotted** — a test that blessed "whatever the engine did" would be
+circular.
+
+Run it from the metrics report:
+
+```bash
+uv run python -m augur.metrics --fail-on-robustness
+```
+
+`--fail-on-robustness` exits non-zero if any gate failed to reject — a CI tripwire. Programmatic:
+`detection_robustness(default_scenarios(), default_topology())` returns `{rows, aggregate, honesty_note}`.
+
+**Honesty:** a PASS proves each gate currently *rejects on the scenario library* — a
+construction-integrity / regression gate — **NOT** a real-world false-negative-rate claim and **not**
+evidence against a live adversary.

@@ -457,3 +457,39 @@ Hành vi của engine được cố định bởi các bài kiểm tra chấp nh
 | `acceptance/demo_multi_os.jsonl` | Nhiều kịch bản với điểm đúng, sự kiện đa hệ điều hành |
 
 Bộ bài kiểm tra chạy 634 bài kiểm tra (3 bỏ qua cho Neo4j / AI extras). Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách thêm kịch bản mới và fixture chấp nhận của nó.
+
+## Kiểm định độ bền phát hiện (ranh giới âm tính giả)
+
+Độ chính xác của engine dựa trên ba cổng kiểm soát: **thời gian** (`max_time_delta_seconds`), **không
+gian** (`applicable_zones`), và **liên kết** (`link_scope`). Mọi trình kiểm định dương tính
+(detectability, drill, campaign) chỉ chứng minh một kịch bản *kích hoạt*; không có cái nào chứng minh
+engine *ngừng kích hoạt đúng lúc*. Một lỗi hồi quy nới lỏng một cổng thành luôn-chấp-nhận sẽ giữ mọi
+kiểm thử dương tính ở trạng thái xanh trong khi phá huỷ độ chính xác.
+
+**Kiểm định độ bền phát hiện** (`augur.metrics.robustness`) lấp khoảng trống đó **mà không chạm vào
+engine**. Nó biến đổi vết tổng hợp tất định của một kịch bản và khẳng định engine suy giảm về đúng giá
+trị proximity mà đặc tả quy định:
+
+| Biến đổi | Đối tượng nhiễu loạn | Proximity kỳ vọng (`n = step_count`) |
+|----------|----------------------|---------------------------------------|
+| `drop_step(k)` | loại bỏ các sự kiện của bước *k* | `round((k-1)/n, 4)` — tiền tố một phần (None nếu `k == 1`) |
+| `stretch_temporal(k)` | đẩy bước *k* vượt cổng thời gian đúng 1 giây | `round((k-1)/n, 4)` — cắt trước bước *k* |
+| `relocate_zone` | chuyển mọi sự kiện sang host ngoài vùng | **không phát hiện** (mỏ neo trượt cổng không gian) |
+
+Lần chạy mặc định kiểm tra bước **cuối cùng** (cổng sâu nhất) của mỗi kịch bản. Kỳ vọng được **suy ra
+từ schema, không phải chụp lại** — một kiểm thử "chấp nhận những gì engine làm" sẽ là vòng lặp luẩn
+quẩn.
+
+Chạy từ báo cáo metrics:
+
+```bash
+uv run python -m augur.metrics --fail-on-robustness
+```
+
+`--fail-on-robustness` thoát với mã khác 0 nếu bất kỳ cổng nào không từ chối đúng — một bẫy hồi quy cho
+CI. Dùng trực tiếp: `detection_robustness(default_scenarios(), default_topology())` trả về
+`{rows, aggregate, honesty_note}`.
+
+**Trung thực:** một kết quả PASS chứng minh mỗi cổng hiện *từ chối đúng trên thư viện kịch bản* — một
+cổng kiểm tra tính toàn vẹn cấu trúc / hồi quy — **KHÔNG** phải tuyên bố về tỷ lệ âm tính giả trong thế
+giới thực và **không** phải bằng chứng chống lại đối thủ thực.

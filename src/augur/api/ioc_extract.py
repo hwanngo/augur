@@ -15,10 +15,11 @@ MAX_TEXT = 200_000
 MAX_IOCS = 256  # matches augur.api.ioc.MAX_IOCS so a full push never overflows the matcher
 
 HONESTY_NOTE = (
-    "Extraction is pure pattern-matching, not AI. Only process-name / file-path / technique "
-    "indicators are matchable against Augur's endpoint telemetry; hash, IP, domain, URL, email, "
-    "CVE, and registry indicators are extracted for your other tools but the corpus carries no "
-    "network, file-hash, or registry fields, so a clean result for those would be misleading."
+    "Extraction is pure pattern-matching, not AI. Process-name / file-path / technique / file-hash "
+    "indicators are matchable against Augur's endpoint telemetry (hashes against synthetic, "
+    "deterministically-derived Windows corpus telemetry — pipeline validation, not real-world prevalence); "
+    "IP, domain, URL, email, CVE, and registry indicators are extracted for your other tools but the corpus "
+    "carries no network or registry fields, so a clean result for those would be misleading."
 )
 
 # Unmatchable reasons — first three reuse ioc.py._UNMATCHABLE phrasing verbatim; the rest extend it.
@@ -28,9 +29,6 @@ _REASON = {
     "domain": "the corpus carries no network indicators",
     "url": "the corpus carries no network indicators",
     "email": "the corpus carries no identity/email field",
-    "md5": "the corpus carries no file-hash values",
-    "sha1": "the corpus carries no file-hash values",
-    "sha256": "the corpus carries no file-hash values",
     "cve": "CVE is context only — not an Augur telemetry field",
     "registry_key": "the corpus carries no registry fields",
 }
@@ -50,7 +48,10 @@ _CONFIDENCE = {  # deterministic per-type pattern-class confidence (NOT a reputa
 }
 
 # Matchable mapping: extracted type -> ioc.py-accepted type. Everything else unmatchable.
-_MATCHABLE_MAP = {"technique": "technique", "process_name": "process_name", "file_path": "image"}
+_MATCHABLE_MAP = {
+    "technique": "technique", "process_name": "process_name", "file_path": "image",
+    "md5": "hash", "sha1": "hash", "sha256": "hash",
+}
 
 # Curated TLD allowlist — avoids matching report.pdf / file.txt as domains (key FP guard).
 _TLDS = (

@@ -64,9 +64,11 @@ def test_hashes_lengths_and_fp_drop():
     sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     r = extract_iocs(f"hashes {md5} {sha1} {sha256} "
                      f"00000000000000000000000000000000 ffffffffffffffffffffffffffffffff")
-    assert _vals(r["unmatchable"], "md5") == [md5]
-    assert _vals(r["unmatchable"], "sha1") == [sha1]
-    assert _vals(r["unmatchable"], "sha256") == [sha256]
+    # md5/sha1/sha256 now map to a single matchable `hash` type (lockstep with ioc.py).
+    hashes = sorted(i["value"] for i in r["matchable"] if i["type"] == "hash")
+    assert hashes == sorted([md5, sha1, sha256])
+    assert all(i["matchable"] is True and i["category"] == "file"
+               for i in r["matchable"] if i["type"] == "hash")
 
 
 def test_cve_upper_normalised():
@@ -104,9 +106,11 @@ def test_registry_key_unmatchable():
 
 
 # ── matchable mapping + LOCKSTEP with ioc.py ──────────────────────────────────
-def test_matchable_types_are_exactly_the_mapped_three():
-    r = extract_iocs("T1059.001 rundll32.exe and C:\\x\\y.exe and 192.0.2.9 and evil.example.com")
-    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image"}
+def test_matchable_types_are_exactly_the_mapped_set():
+    r = extract_iocs("T1059.001 rundll32.exe and C:\\x\\y.exe and "
+                     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 "
+                     "and 192.0.2.9 and evil.example.com")
+    assert {i["type"] for i in r["matchable"]} <= {"technique", "process_name", "image", "hash"}
     assert all(i["matchable"] is True for i in r["matchable"])
     assert all(i["matchable"] is False for i in r["unmatchable"])
 
@@ -123,12 +127,10 @@ def test_lockstep_extractor_matchable_subset_of_iocpy_accepted():
 
 
 def test_unmatchable_reasons_mirror_iocpy_phrasing():
-    r = extract_iocs("192.0.2.5 evil.example.com "
-                     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    r = extract_iocs("192.0.2.5 evil.example.com")
     by = {i["type"]: i for i in r["unmatchable"]}
     assert by["ipv4"]["reason"] == "the corpus carries no network indicators"
     assert by["domain"]["reason"] == "the corpus carries no network indicators"
-    assert by["sha256"]["reason"] == "the corpus carries no file-hash values"
 
 
 # ── dedup / ordering / bounds / categorize / confidence ───────────────────────
@@ -217,7 +219,7 @@ def test_realistic_mixed_report_partition():
     assert ("domain", "evil.example.com") in u
     assert ("url", "https://evil.example.com/x") in u
     assert ("cve", "CVE-2021-44228") in u
-    assert any(t == "sha256" for (t, _) in u)
+    assert ("hash", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") in m
     assert all(i["matchable"] is False for i in r["unmatchable"])
 
 

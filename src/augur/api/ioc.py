@@ -1,28 +1,28 @@
 """IOC / Threat-Intel Overlay — match an external watchlist against the loaded telemetry.
 
 Read-only, deterministic. Reuses read_jsonl -> normalize_events (like timeline). Matches IOC types the
-data can actually carry: process_name (exact), image (substring), command (substring), and hash
-(case-insensitive, any algo) against the NormalizedEvent fields, and technique against the scenario
-library + cached detections. ip/domain are REJECTED (ValueError) — this endpoint telemetry carries no
-network indicators, so silently zero-matching them would be dishonest. Hashes exist only on Windows
-(windows_sysmon) telemetry in this corpus and are synthetic/deterministic, not a real-world reputation
-claim. No engine import, no persistence.
+data can actually carry: process_name (exact), image (substring), command (substring), hash
+(case-insensitive, any algo), and domain (exact, case-insensitive) against the NormalizedEvent fields,
+and technique against the scenario library + cached detections. ip is REJECTED (ValueError) — the corpus
+carries no network-connection events with dest IPs yet (deferred), so silently zero-matching it would be
+dishonest. Hashes and DNS-query domains exist only on Windows (windows_sysmon) telemetry in this corpus
+and are synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
 """
 from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
-_EVENT_TYPES = ("process_name", "image", "command", "hash")
+_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain")
 _UNMATCHABLE = {
-    "ip": "the corpus carries no network indicators",
-    "domain": "the corpus carries no network indicators",
+    "ip": "network-connection events (dest IP) are not yet in the corpus",
 }
 HONESTY_NOTE = (
-    "Only process/image/command/hash/technique indicators are evaluated against this endpoint telemetry. "
-    "Hash IOCs are matched against file hashes in the (synthetic) endpoint telemetry — a match validates "
-    "the hunting pipeline, not real-world prevalence — and hashes exist only on Windows telemetry in this "
-    "corpus. IP and domain IOCs are NOT evaluated (the corpus carries no network fields), so a clean result "
-    "for those would be misleading. Technique IOCs match the scenario library + detections, not raw events."
+    "Only process/image/command/hash/domain/technique indicators are evaluated against this endpoint "
+    "telemetry. Hash IOCs are matched against file hashes, and domain IOCs against queried domains in the "
+    "(synthetic) DNS-query telemetry — a match validates the hunting pipeline, not real-world prevalence — "
+    "and both hashes and DNS events exist only on Windows telemetry in this corpus. IP IOCs are NOT "
+    "evaluated (network-connection events with dest IPs are not yet in the corpus), so a clean result for "
+    "those would be misleading. Technique IOCs match the scenario library + detections, not raw events."
 )
 
 
@@ -74,6 +74,9 @@ def _event_hit(ev, typ: str, val_cf: str):
             if digest and digest.casefold() == val_cf:
                 return (algo, digest)
         return None
+    if typ == "domain":
+        d = ev.domain or ""
+        return ("domain", d) if d.casefold() == val_cf else None
     return None
 
 

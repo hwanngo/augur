@@ -16,6 +16,8 @@ def build_report(
     topology: Topology,
     benign_raws: list[dict],
     generated_at: datetime,
+    *,
+    all_steps: bool = False,
 ) -> dict:
     """Pure function: compose all three metric modules into one report dict.
 
@@ -30,7 +32,7 @@ def build_report(
     cov = mitre_coverage(scenarios)
     fp = false_positive_rate(scenarios, benign_raws, topology)
     det = detectability(scenarios, topology)
-    rob = detection_robustness(scenarios, topology)
+    rob = detection_robustness(scenarios, topology, all_steps=all_steps)
 
     return {
         "generated_at": generated_at.isoformat(),

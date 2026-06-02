@@ -45,6 +45,11 @@ def main(argv: list[str] | None = None) -> None:
         "--fail-on-robustness", action="store_true",
         help="Exit non-zero if any detection-robustness mutation row failed (CI gate)",
     )
+    p.add_argument(
+        "--all-steps", action="store_true",
+        help="Sweep EVERY applicable step per gate (stretch/relink 2..n; drop/relocate "
+             "last/single), proving the gates reject at every prefix position",
+    )
     args = p.parse_args(argv)
 
     # Wall-clock stamp lives only in the CLI layer
@@ -62,7 +67,8 @@ def main(argv: list[str] | None = None) -> None:
             rate_per_minute=args.rate,
         )
 
-    report = build_report(scenarios, topology, benign_raws, generated_at)
+    report = build_report(scenarios, topology, benign_raws, generated_at,
+                          all_steps=args.all_steps)
     md = render_markdown(report)
 
     if args.out:

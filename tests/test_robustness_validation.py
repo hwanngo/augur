@@ -329,3 +329,23 @@ def test_evaluate_mutation_relink_last_step_truncates():
 
 def test_relink_host_in_mutation_kinds():
     assert MUTATION_KINDS == ("drop_step", "stretch_temporal", "relocate_zone", "relink_host")
+
+
+def test_build_report_accepts_all_steps_kwarg():
+    from datetime import datetime, timezone
+    scenarios = default_scenarios()[:2]
+    topo = default_topology()
+    # default path
+    rep_default = build_report(scenarios, topo, [], datetime(2026, 1, 1, tzinfo=timezone.utc))
+    # all-steps path emits strictly more robustness rows
+    rep_all = build_report(scenarios, topo, [], datetime(2026, 1, 1, tzinfo=timezone.utc),
+                           all_steps=True)
+    assert rep_all["robustness"]["aggregate"]["total"] > rep_default["robustness"]["aggregate"]["total"]
+
+
+def test_cli_all_steps_fail_on_robustness_exits_zero_on_green(tmp_path):
+    """--all-steps --fail-on-robustness exits cleanly on the green library."""
+    out = tmp_path / "r.md"
+    main(["--out", str(out), "--duration", "60", "--rate", "5",
+          "--all-steps", "--fail-on-robustness"])
+    assert "Detection Robustness" in out.read_text()

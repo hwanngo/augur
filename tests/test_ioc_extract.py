@@ -54,6 +54,25 @@ def test_url_hxxp_refanged():
     assert url and url[0]["value"] == "https://bad.example.org/a/b.bin"
 
 
+def test_url_host_extracted_as_matchable_domain():
+    # The full URL stays UNMATCHABLE; its host is pulled out and surfaces as a matchable domain.
+    r = extract_iocs("download hxxps://bad[.]example[.]org/a/b.bin now")
+    url = [i for i in r["unmatchable"] if i["type"] == "url"]
+    assert url and url[0]["value"] == "https://bad.example.org/a/b.bin"
+    assert url[0]["matchable"] is False
+    dom = [i for i in r["matchable"] if i["type"] == "domain" and i["value"] == "bad.example.org"]
+    assert dom, "URL host should be added as a matchable domain"
+    assert dom[0]["matchable"] is True
+
+
+def test_url_host_strips_port_and_userinfo():
+    r = extract_iocs("c2 at http://user:pass@evil.example.com:8443/x.php seen")
+    dom = [i for i in r["matchable"] if i["type"] == "domain"]
+    vals = [d["value"] for d in dom]
+    assert "evil.example.com" in vals, f"host without userinfo/port expected, got {vals}"
+    assert not any(":" in v or "@" in v for v in vals)
+
+
 def test_email_defanged():
     r = extract_iocs("phish from attacker[at]evil[.]com today")
     em = [i for i in r["unmatchable"] if i["type"] == "email"]

@@ -11,6 +11,7 @@ Everything else is unmatchable (extracted for the analyst's other tools), carryi
 verbatim ioc.py-style reason. No engine/scoring import, no now(), no randomness, no LLM.
 """
 import re
+from urllib.parse import urlsplit
 
 MAX_TEXT = 200_000
 MAX_IOCS = 256  # matches augur.api.ioc.MAX_IOCS so a full push never overflows the matcher
@@ -28,7 +29,7 @@ HONESTY_NOTE = (
 # Unmatchable reasons — reuse ioc.py._UNMATCHABLE phrasing verbatim where shared; the rest extend it.
 _REASON = {
     "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
-    "url": "URL -> domain extraction is deferred; the bare domain is matchable",
+    "url": "the URL host was extracted as a matchable domain; the full URL path/query has no backing event field",
     "email": "the corpus carries no identity/email field",
     "cve": "CVE is context only — not an Augur telemetry field",
     "registry_key": "the corpus carries no registry fields",
@@ -166,6 +167,14 @@ def extract_iocs(text: str) -> dict:
             end = mo.start() + len(val)
             consumed.append((mo.start(), end))
             add(typ, val, mo.start(), end)
+            if typ == "url":
+                # Pull the registrable host out of the URL (urlsplit.hostname already drops
+                # userinfo + port and lowercases). The host substring is INSIDE the consumed URL
+                # span, so the generic domain pass (step 7) skips it — add it directly, deduped by
+                # key. The full URL stays unmatchable; the host carries the match (honest split).
+                host = urlsplit(val).hostname
+                if host:
+                    add("domain", host, mo.start(), end)
 
     def inside_consumed(s: int, e: int) -> bool:
         return any(cs <= s and e <= ce for cs, ce in consumed)

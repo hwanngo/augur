@@ -475,15 +475,29 @@ trị proximity mà đặc tả quy định:
 | `drop_step(k)` | loại bỏ các sự kiện của bước *k* | `round((k-1)/n, 4)` — tiền tố một phần (None nếu `k == 1`) |
 | `stretch_temporal(k)` | đẩy bước *k* vượt cổng thời gian đúng 1 giây | `round((k-1)/n, 4)` — cắt trước bước *k* |
 | `relocate_zone` | chuyển mọi sự kiện sang host ngoài vùng | **không phát hiện** (mỏ neo trượt cổng không gian) |
+| `relink_host(k)` | chuyển bước *k*..cuối sang một host hợp lệ thứ hai, phá liên kết `same_host` | `round((k-1)/n, 4)` — cắt trước bước *k* (cổng liên kết từ chối nhịp k-1→k) |
 
-Lần chạy mặc định kiểm tra bước **cuối cùng** (cổng sâu nhất) của mỗi kịch bản. Kỳ vọng được **suy ra
-từ schema, không phải chụp lại** — một kiểm thử "chấp nhận những gì engine làm" sẽ là vòng lặp luẩn
-quẩn.
+Toàn bộ **80** liên kết liên-bước trên **40** kịch bản thư viện đều là `link_scope: same_host`, nên biến
+đổi liên kết duy nhất hiện thực hoá được là chuyển bước *k* sang một host hợp lệ *khác* với bước *k-1* —
+điều mà một cổng `same_host` đúng phải từ chối. Host được chuyển vẫn nằm trong vùng hợp lệ và cùng lớp
+mức-quan-trọng, nên `_spatial_ok` vẫn qua và chỉ `_link_ok` có thể từ chối (bảo vệ chống vòng lặp luẩn
+quẩn). Khi topology của một kịch bản chỉ có một host hợp lệ, dòng được ghi `no_distinct_host` và loại
+khỏi mẫu số tỷ lệ pass (giống `no_offzone_host`).
+
+Lần chạy mặc định kiểm tra bước **cuối cùng** (cổng sâu nhất) của mỗi kịch bản. Dùng `--all-steps` để
+quét **mọi** bước áp dụng được cho từng cổng (`stretch_temporal` & `relink_host` 2..n; `drop_step` và
+`relocate_zone` giữ ở bước cuối/đơn — `drop_step` ở bước giữa không phải kiểm thử cổng và tiền tố khớp
+không suy ra được từ schema thành `(k-1)/n`), chứng minh các cổng từ chối tại *mọi* vị trí tiền tố —
+không chỉ vị trí sâu nhất. Kỳ vọng được **suy ra từ schema, không phải chụp lại** — một kiểm thử "chấp
+nhận những gì engine làm" sẽ là vòng lặp luẩn quẩn. Một **kiểm thử lính canh chống-vòng-lặp** vá
+`_link_ok` thành luôn-True và khẳng định dòng relink lật sang `unexpected_fire`, chứng minh khẳng định
+gắn với cổng chứ không phải với synth.
 
 Chạy từ báo cáo metrics:
 
 ```bash
 uv run python -m augur.metrics --fail-on-robustness
+uv run python -m augur.metrics --all-steps --fail-on-robustness
 ```
 
 `--fail-on-robustness` thoát với mã khác 0 nếu bất kỳ cổng nào không từ chối đúng — một bẫy hồi quy cho

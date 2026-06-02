@@ -516,15 +516,29 @@ degrades to the spec-mandated proximity:
 | `drop_step(k)` | removes step *k*'s events | `round((k-1)/n, 4)` — partial prefix (None if `k == 1`) |
 | `stretch_temporal(k)` | pushes step *k* one second past its temporal gate | `round((k-1)/n, 4)` — truncates before *k* |
 | `relocate_zone` | retargets every event to an off-zone host | **no detection** (anchor fails the spatial gate) |
+| `relink_host(k)` | moves step *k*..end onto a second applicable host, breaking the `same_host` link | `round((k-1)/n, 4)` — truncates before *k* (the link gate rejects the k-1→k hop) |
 
-The default run exercises the **last** step (the deepest gate) of every scenario. Expectations are
-**derived from the schema, not snapshotted** — a test that blessed "whatever the engine did" would be
-circular.
+All **80** inter-step links across the **40** library scenarios are `link_scope: same_host`, so the
+only library-realizable link mutation is to move step *k* onto a *different* applicable host than step
+*k-1* — which a correct `same_host` gate must reject. The relocated host stays in an applicable zone and
+the same criticality class, so `_spatial_ok` still passes and only `_link_ok` can reject (anti-circular
+guard). When a scenario's topology offers only one eligible host the row is recorded `no_distinct_host`
+and excluded from the pass denominator (mirrors `no_offzone_host`).
+
+The default run exercises the **last** step (the deepest gate) of every scenario. Pass `--all-steps` to
+sweep **every** applicable step per gate (`stretch_temporal` & `relink_host` 2..n; `drop_step` and
+`relocate_zone` stay last/single — `drop_step` at an intermediate step is not a gate test and its
+matched-prefix is not spec-derivable as `(k-1)/n`), proving the gates reject at *every* prefix position —
+not just the deepest. Expectations are **derived from the schema, not snapshotted** — a test that blessed
+"whatever the engine did" would be circular. An **anti-circular sentinel test** monkeypatches `_link_ok`
+to always-True and asserts the relink row flips to `unexpected_fire`, proving the assertion binds to the
+gate, not the synth.
 
 Run it from the metrics report:
 
 ```bash
 uv run python -m augur.metrics --fail-on-robustness
+uv run python -m augur.metrics --all-steps --fail-on-robustness
 ```
 
 `--fail-on-robustness` exits non-zero if any gate failed to reject — a CI tripwire. Programmatic:

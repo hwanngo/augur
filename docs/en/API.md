@@ -733,6 +733,18 @@ randomness.
 
 The frontend reaches this from the Investigate navigation section as the `/stack` page (Stacking).
 
+#### `GET /api/detection_health`
+
+Per-scenario liveness over the loaded corpus. Role: `viewer`. Deterministic, read-only, corpus-time only.
+
+For each scenario: `state` (`FIRING` / `PARTIAL` / `SILENT` / `NEVER`), `max_proximity`, `fire_count`
+(growing-window snapshots in which it reached any proximity), `last_fired` (corpus timestamp or `null`),
+`affected_host_count`, plus `summary.by_state` rollup and `summary.corpus_span`.
+
+**Honesty:** `SILENT`/`NEVER` means the scenario did not fire in THIS corpus — NOT that the detection is
+broken in production. `last_fired` is a corpus timestamp, not wall-clock. Fire-count is a liveness signal,
+not an alert volume. The verbatim caveat ships in `summary.honesty_note`.
+
 #### `GET /api/scenarios`
 
 Lists all loaded scenarios.

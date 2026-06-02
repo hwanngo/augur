@@ -719,6 +719,20 @@ theo `(dimension, max_count, limit)`. Engine không bị chạm; xác định; k
 
 Frontend tới đây qua mục điều hướng Investigate dưới dạng trang `/stack` (Xếp chồng).
 
+#### `GET /api/detection_health`
+
+Tình trạng kích hoạt theo từng kịch bản trên tập dữ liệu đã nạp. Vai trò: `viewer`. Tất định, chỉ đọc,
+chỉ dùng giờ trong tập dữ liệu.
+
+Mỗi kịch bản: `state` (`FIRING` / `PARTIAL` / `SILENT` / `NEVER`), `max_proximity`, `fire_count` (số ảnh
+chụp cửa sổ tăng dần mà kịch bản đạt độ gần bất kỳ), `last_fired` (mốc thời gian trong tập dữ liệu hoặc
+`null`), `affected_host_count`, cùng tổng hợp `summary.by_state` và `summary.corpus_span`.
+
+**Trung thực:** `SILENT`/`NEVER` nghĩa là kịch bản không kích hoạt trong tập dữ liệu NÀY — KHÔNG phải phát
+hiện bị hỏng trong môi trường thật. `last_fired` là mốc thời gian trong tập dữ liệu, không phải thời gian
+thực. Fire-count là tín hiệu sống còn, không phải số lượng cảnh báo. Lời cảnh báo nguyên văn nằm trong
+`summary.honesty_note`.
+
 #### `GET /api/scenarios`
 
 Liệt kê tất cả các kịch bản đã nạp.

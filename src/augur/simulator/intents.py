@@ -4,7 +4,7 @@ from datetime import datetime
 
 @dataclass
 class EventIntent:
-    kind: str                       # process_create | image_load | behavior | dns_query
+    kind: str                       # process_create | image_load | behavior | dns_query | network_connect
     host: str
     timestamp: datetime
     pid: int | None = None
@@ -24,3 +24,5 @@ class EventIntent:
     granted_access: str | None = None
     hashes: dict | None = None      # optional override; Windows process_create derives one in the emitter
     domain: str | None = None       # Increment 2: queried name for a dns_query intent (Windows only)
+    dest_ip: str | None = None      # Increment 3: dest IP for a network_connect intent (Windows only)
+    dest_port: int | None = None    # Increment 3: dest port (context-only; not a matchable IOC in v1)

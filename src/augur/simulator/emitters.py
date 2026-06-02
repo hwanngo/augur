@@ -40,6 +40,9 @@ def _windows(intent: EventIntent) -> dict:
     if intent.kind == "dns_query":
         return {**base, "event_id": 22, "process_guid": _guid(intent.host, intent.pid),
                 "query_name": intent.domain}
+    if intent.kind == "network_connect":
+        return {**base, "event_id": 3, "process_guid": _guid(intent.host, intent.pid),
+                "dest_ip": intent.dest_ip, "dest_port": intent.dest_port}
     return {**base, "event_id": "edr", "process_guid": _guid(intent.host, intent.pid),
             "behavior": intent.behavior, "target": intent.target, "granted_access": intent.granted_access}
 

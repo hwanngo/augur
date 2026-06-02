@@ -40,3 +40,21 @@ def test_mixed_corpus_including_eid3_loads():
     evs = normalize_events([proc, _netconn()])
     kinds = [e.kind for e in evs]
     assert "process_create" in kinds and "network_connect" in kinds
+
+
+from datetime import datetime, timezone
+
+from augur.simulator.emitters import emit
+from augur.simulator.intents import EventIntent
+
+
+def test_windows_emitter_network_connect_round_trips():
+    intent = EventIntent(kind="network_connect", host="HR_User_PC",
+                         timestamp=datetime(2026, 1, 1, 9, 0, 1, tzinfo=timezone.utc),
+                         pid=1001, dest_ip="203.0.113.10", dest_port=443)
+    raw = emit("windows", intent)
+    assert raw["event_id"] == 3
+    assert raw["dest_ip"] == "203.0.113.10" and raw["dest_port"] == 443
+    assert raw["source_type"] == "windows_sysmon"
+    ev = normalize(raw)
+    assert ev.kind == "network_connect" and ev.dest_ip == "203.0.113.10" and ev.dest_port == 443

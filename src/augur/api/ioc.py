@@ -3,26 +3,29 @@
 Read-only, deterministic. Reuses read_jsonl -> normalize_events (like timeline). Matches IOC types the
 data can actually carry: process_name (exact), image (substring), command (substring), hash
 (case-insensitive, any algo), and domain (exact, case-insensitive) against the NormalizedEvent fields,
-and technique against the scenario library + cached detections. ip is REJECTED (ValueError) — the corpus
-carries no network-connection events with dest IPs yet (deferred), so silently zero-matching it would be
-dishonest. Hashes and DNS-query domains exist only on Windows (windows_sysmon) telemetry in this corpus
-and are synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
+and technique against the scenario library + cached detections. ip is matched (exact string) against
+NormalizedEvent.dest_ip in the (synthetic) Windows network-connection telemetry (Sysmon EID 3), which uses
+RFC 5737 documentation ranges. ipv6/CIDR stay rejected (v1 is exact v4 match only). Hashes, DNS-query
+domains, and dest IPs exist only on Windows (windows_sysmon) telemetry in this corpus and are
+synthetic/deterministic, not a real-world reputation claim. No engine import, no persistence.
 """
 from augur.api.feed import load_normalized
 
 MAX_IOCS = 256
 MAX_HITS_PER_IOC = 200
-_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain")
+_EVENT_TYPES = ("process_name", "image", "command", "hash", "domain", "ip")
 _UNMATCHABLE = {
-    "ip": "network-connection events (dest IP) are not yet in the corpus",
+    "ipv6": "IPv6 dest addresses are not yet in the corpus (synthetic stream is v4-only)",
 }
 HONESTY_NOTE = (
-    "Only process/image/command/hash/domain/technique indicators are evaluated against this endpoint "
-    "telemetry. Hash IOCs are matched against file hashes, and domain IOCs against queried domains in the "
-    "(synthetic) DNS-query telemetry — a match validates the hunting pipeline, not real-world prevalence — "
-    "and both hashes and DNS events exist only on Windows telemetry in this corpus. IP IOCs are NOT "
-    "evaluated (network-connection events with dest IPs are not yet in the corpus), so a clean result for "
-    "those would be misleading. Technique IOCs match the scenario library + detections, not raw events."
+    "Only process/image/command/hash/domain/ip/technique indicators are evaluated against this endpoint "
+    "telemetry. Hash IOCs are matched against file hashes, domain IOCs against queried domains in the "
+    "(synthetic) DNS-query telemetry, and IP IOCs against destination IPs in the (synthetic) "
+    "network-connection telemetry, which uses RFC 5737 documentation ranges that can never collide with "
+    "real-world addresses — a match validates the hunting pipeline, not real-world prevalence — and "
+    "hashes, DNS, and connection events exist only on Windows telemetry in this corpus. IPv6 dest "
+    "addresses and CIDR ranges are not yet evaluated (v1 is exact v4 match only). Technique IOCs match "
+    "the scenario library + detections, not raw events."
 )
 
 
@@ -77,6 +80,9 @@ def _event_hit(ev, typ: str, val_cf: str):
     if typ == "domain":
         d = ev.domain or ""
         return ("domain", d) if d.casefold() == val_cf else None
+    if typ == "ip":
+        d = ev.dest_ip or ""
+        return ("dest_ip", d) if d.casefold() == val_cf else None
     return None
 
 

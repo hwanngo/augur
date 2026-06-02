@@ -59,3 +59,24 @@ def test_mixed_corpus_including_eid22_loads():
     evs = normalize_events(raws)
     assert len(evs) == 2
     assert {e.kind for e in evs} == {"process_create", "dns_query"}
+
+
+from datetime import timedelta
+
+from augur.simulator.intents import EventIntent
+from augur.simulator.emitters import emit
+
+
+def test_windows_emitter_emits_eid22_dns_query_roundtrips():
+    intent = EventIntent(kind="dns_query", host="HR_User_PC",
+                         timestamp=datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc),
+                         pid=1001, domain="ctldl.windowsupdate.com")
+    raw = emit("windows", intent)
+    assert raw["event_id"] == 22
+    assert raw["query_name"] == "ctldl.windowsupdate.com"
+    assert raw["source_type"] == "windows_sysmon"
+    assert raw["host"] == "HR_User_PC"
+    # round-trips through the normalizer to a dns_query carrying the domain
+    ev = win_normalize(raw)
+    assert ev.kind == "dns_query" and ev.domain == "ctldl.windowsupdate.com"
+    assert ev.process_guid == "HR_User_PC:1001"

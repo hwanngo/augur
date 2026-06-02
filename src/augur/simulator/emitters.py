@@ -37,6 +37,9 @@ def _windows(intent: EventIntent) -> dict:
         return {**base, "event_id": 7, "process_guid": _guid(intent.host, intent.pid),
                 "image_loaded": intent.image_loaded, "signed": intent.signed,
                 "is_injected": intent.is_injected, "api_hooking_detected": intent.api_hooking_detected}
+    if intent.kind == "dns_query":
+        return {**base, "event_id": 22, "process_guid": _guid(intent.host, intent.pid),
+                "query_name": intent.domain}
     return {**base, "event_id": "edr", "process_guid": _guid(intent.host, intent.pid),
             "behavior": intent.behavior, "target": intent.target, "granted_access": intent.granted_access}
 

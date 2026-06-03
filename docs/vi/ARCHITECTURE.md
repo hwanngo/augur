@@ -411,3 +411,26 @@ AUGUR_BACKEND=neo4j python -m augur.demo         # Neo4j backend (needs docker-c
 ```
 
 Lệnh tắt Make: `make install` / `make test` / `make engine` / `make demo` / `make up` (docker-compose).
+
+## Khả năng dữ liệu thật (gắn-thẻ-qua-registry)
+
+Augur kiểm chứng trên các bản ghi công khai thật mà không phân nhánh bất kỳ đường đọc nào. Cơ chế là
+**gắn-thẻ-qua-registry**: một bước chuẩn bị (`scripts/fetch_real_datasets.py --tag`) ghi
+`datasets/real/<name>/tagged.jsonl`, trong đó mỗi bản ghi Sysmon OTRF thật được thêm
+`"source_type": "windows_sysmon_real"`. Registry chuẩn hóa đã ánh xạ khóa đó tới
+`normalize/windows_sysmon_real.py`, nên mọi đường đọc hiện có — `load_normalized`, `build_backend`,
+`windowed_detections`, IOC, rarity, timeline, pivot — định tuyến đúng mà **không đổi route nào**. Các EID
+Sysmon chưa mô hình hóa chuẩn hóa thành `None` và bị loại bỏ sạch sẽ.
+
+- **Kịch bản.** Kịch bản thật nằm ở `scenarios_real/` (không bao giờ tự gộp vào `default_scenarios()`).
+  `demo --real` nạp `default_scenarios() + load_scenarios("scenarios_real")` để thư viện tổng hợp vẫn hiển
+  thị bên cạnh `SCEN-REAL-WIN-T1003-001`.
+- **Topology.** Topology có thẩm quyền của bản ghi nằm cạnh tập dữ liệu
+  (`datasets/real/topology_otrf_theshire.yaml`); `Topology.enrich` vẫn là nguồn zone/criticality duy nhất.
+  Host lạ vẫn enrich về Unknown/UNKNOWN và trượt cổng không gian — cổng không bị nới lỏng.
+- **`create_app`.** Tham số `topology`/`scenarios` tùy chọn (mặc định về defaults tổng hợp, với fallback env
+  `AUGUR_TOPOLOGY`/`AUGUR_SCENARIOS_DIR`/`AUGUR_SCENARIOS_EXTRA_DIR` cho chế độ factory của `--reload`). Đường
+  mặc định byte-identical với console tổng hợp.
+- **Trung thực.** `/api/health` phục vụ cờ `real_data` (mặc định false) điều khiển banner Dashboard chỉ-đọc;
+  lớp IOC thay mệnh đề IP RFC-5737 tổng hợp bằng phát biểu telemetry thật khi nạp dữ liệu thật. Cả hai đều tắt
+  theo mặc định.

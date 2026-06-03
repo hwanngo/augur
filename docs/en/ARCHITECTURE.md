@@ -493,3 +493,27 @@ AUGUR_BACKEND=neo4j python -m augur.demo         # Neo4j backend (needs docker-c
 ```
 
 Make shortcuts: `make install` / `make test` / `make engine` / `make demo` / `make up` (docker-compose).
+
+## Real-data capability (tag-via-registry)
+
+Augur validates against real public captures without forking any read-path. The mechanism is
+**tag-via-registry**: a prep step (`scripts/fetch_real_datasets.py --tag`) writes
+`datasets/real/<name>/tagged.jsonl` where every real OTRF Sysmon record gains
+`"source_type": "windows_sysmon_real"`. The normalization registry already maps that key to
+`normalize/windows_sysmon_real.py`, so every existing read-path — `load_normalized`, `build_backend`,
+`windowed_detections`, IOC, rarity, timeline, pivot — dispatches correctly with **no per-route change**.
+Unmodeled Sysmon EIDs normalize to `None` and are dropped cleanly.
+
+- **Scenarios.** The real scenario lives in `scenarios_real/` (never auto-merged into
+  `default_scenarios()`, which would break the synthetic synth-gate). `demo --real` loads
+  `default_scenarios() + load_scenarios("scenarios_real")` so the synthetic library stays visible
+  alongside `SCEN-REAL-WIN-T1003-001`.
+- **Topology.** The capture's authoritative topology lives beside the dataset
+  (`datasets/real/topology_otrf_theshire.yaml`); `Topology.enrich` remains the sole zone/criticality
+  source. Unknown hosts still enrich to Unknown/UNKNOWN and fail the spatial gate — the gate is not weakened.
+- **`create_app`.** Optional `topology`/`scenarios` params (default to the synthetic defaults, with
+  `AUGUR_TOPOLOGY`/`AUGUR_SCENARIOS_DIR`/`AUGUR_SCENARIOS_EXTRA_DIR` env fallback for `--reload`'s factory
+  mode). The default path is byte-identical to the synthetic console.
+- **Honesty.** `/api/health` serves a `real_data` flag (default false) driving a read-only Dashboard
+  banner; the IOC overlay swaps its synthetic-RFC-5737 IP clause for an honest real-telemetry statement when
+  a real feed is loaded. Both are off by default.

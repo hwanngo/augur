@@ -102,3 +102,34 @@ def test_create_app_env_fallback_for_factory_mode(monkeypatch):
     assert "SCEN-REAL-WIN-T1003-001" in ids
     hostnames = {a["hostname"] for a in client.get("/api/topology").json()["assets"]}
     assert "WORKSTATION5.theshire.local" in hostnames
+
+
+# ── Task 4: tagged-fixture fire smoke via the web read-path ─────────────────
+from datetime import datetime, timezone
+
+_EPOCH_MIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_FAR_FUTURE = datetime(9999, 12, 31, tzinfo=timezone.utc)
+
+
+def test_tagged_fixture_fires_through_windowed_detections(tmp_path):
+    """Tag the UNTAGGED real fixture, then run the SAME windowed_detections the API uses over the OTRF
+    topology + scenarios_real. SCEN-REAL-WIN-T1003-001 must fire at proximity 1.0 CRITICAL."""
+    fetcher = _load_fetcher()
+    tagged = tmp_path / "tagged.jsonl"
+    fetcher.tag_jsonl(Path("tests/fixtures/real/lsass_dump_min.jsonl"), tagged)
+
+    from augur.api.detections import windowed_detections
+    from augur.topology.network import load_topology
+    from augur.scenarios.loader import load_scenarios
+    from augur.pipeline import default_scenarios
+
+    topo = load_topology("datasets/real/topology_otrf_theshire.yaml")
+    scens = default_scenarios() + load_scenarios("scenarios_real")
+    dets = list(windowed_detections([str(tagged)], topo, scens, frm=_EPOCH_MIN, to=_FAR_FUTURE))
+
+    real = [d for d in dets if d["scenario_id"] == "SCEN-REAL-WIN-T1003-001"]
+    assert len(real) == 1, f"expected the real LSASS detection, got {[d['scenario_id'] for d in dets]}"
+    d = real[0]
+    assert d["proximity"] == 1.0
+    assert d["severity"] == "CRITICAL"
+    assert any(h.lower() == "workstation5.theshire.local" for h in d["affected_hosts"])

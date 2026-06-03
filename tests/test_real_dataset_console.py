@@ -175,3 +175,19 @@ def test_health_real_data_flag_true_under_real_scenarios():
                      scenarios=default_scenarios() + load_scenarios("scenarios_real"))
     client = TestClient(app)
     assert client.get("/api/health").json()["real_data"] is True
+
+
+# ── Task 5: demo --real wiring helper ───────────────────────────────────────
+def test_demo_real_wiring_builds_real_app(tmp_path, monkeypatch):
+    """demo._real_app(tagged_path) wires the OTRF topology + default∪real scenarios into create_app."""
+    fetcher = _load_fetcher()
+    tagged = tmp_path / "tagged.jsonl"
+    fetcher.tag_jsonl(Path("tests/fixtures/real/lsass_dump_min.jsonl"), tagged)
+
+    from augur import demo
+    app = demo._real_app([str(tagged)])
+    client = _login_client(app)
+    ids = {s["scenario_id"] for s in client.get("/api/scenarios").json()}
+    assert "SCEN-REAL-WIN-T1003-001" in ids
+    health = client.get("/api/health").json()
+    assert health["real_data"] is True   # served flag set (Task 6 adds the flag plumbing)

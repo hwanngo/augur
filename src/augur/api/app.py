@@ -25,6 +25,9 @@ from augur.api.campaign import build_campaign_scorecard
 from augur.api.timeline import build_case_timeline
 from augur.api.pivot_graph import build_pivot_graph
 from augur.pipeline import build_backend
+from augur.topology.network import load_topology, Topology
+from augur.scenarios.loader import load_scenarios
+from augur.scenarios.schema import Scenario
 from augur.enums import Zone
 from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
@@ -123,10 +126,19 @@ async def _lifespan(app: FastAPI):
             app.state.monitor_task = None
 
 
-def create_app(log_paths: list[str] | None = None) -> FastAPI:
+def create_app(log_paths: list[str] | None = None,
+               topology: Topology | None = None,
+               scenarios: list[Scenario] | None = None) -> FastAPI:
     log_paths = log_paths or [os.environ.get("AUGUR_LOGS", "sample_data/corpus/enterprise_day.jsonl")]
-    topology = default_topology()
-    scenarios = default_scenarios()
+    if topology is None:
+        env_topo = os.environ.get("AUGUR_TOPOLOGY")
+        topology = load_topology(env_topo) if env_topo else default_topology()
+    if scenarios is None:
+        env_dir = os.environ.get("AUGUR_SCENARIOS_DIR")
+        scenarios = load_scenarios(env_dir) if env_dir else default_scenarios()
+        env_extra = os.environ.get("AUGUR_SCENARIOS_EXTRA_DIR")
+        if env_extra:
+            scenarios = scenarios + load_scenarios(env_extra)
 
     # The loaded log feed is static, so the full ranked detection list never changes.
     # Compute it ONCE at startup and just filter per request — this keeps /api/detections

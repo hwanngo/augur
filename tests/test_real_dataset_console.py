@@ -67,3 +67,38 @@ def test_create_app_defaults_byte_identical():
     # The default (standard) topology hosts — not the OTRF theshire hosts.
     hostnames = {a["hostname"] for a in payload["assets"]}
     assert not any(h.endswith(".theshire.local") for h in hostnames)
+
+
+# ── Task 3: optional topology/scenarios params ──────────────────────────────
+def test_create_app_accepts_explicit_topology_and_scenarios():
+    from augur.api.app import create_app
+    from augur.pipeline import default_topology, default_scenarios
+    from augur.scenarios.loader import load_scenarios
+    from augur.topology.network import load_topology
+
+    topo = load_topology("datasets/real/topology_otrf_theshire.yaml")
+    scens = default_scenarios() + load_scenarios("scenarios_real")
+    app = create_app(log_paths=_DEMO_LOGS, topology=topo, scenarios=scens)
+    client = _login_client(app)
+
+    ids = {s["scenario_id"] for s in client.get("/api/scenarios").json()}
+    assert "SCEN-REAL-WIN-T1003-001" in ids          # real scenario visible
+    assert len(ids) == 41                              # 40 synthetic + 1 real
+
+    hostnames = {a["hostname"] for a in client.get("/api/topology").json()["assets"]}
+    assert "WORKSTATION5.theshire.local" in hostnames  # OTRF topology in effect
+
+
+def test_create_app_env_fallback_for_factory_mode(monkeypatch):
+    # --reload's factory calls create_app() with NO args; env vars must reconstruct the wiring.
+    from augur.api import app as app_mod
+    monkeypatch.setenv("AUGUR_TOPOLOGY", "datasets/real/topology_otrf_theshire.yaml")
+    monkeypatch.setenv("AUGUR_SCENARIOS_DIR", "scenarios")
+    monkeypatch.setenv("AUGUR_SCENARIOS_EXTRA_DIR", "scenarios_real")
+    monkeypatch.setenv("AUGUR_LOGS", _DEMO_LOGS[0])
+    app = app_mod.create_app()
+    client = _login_client(app)
+    ids = {s["scenario_id"] for s in client.get("/api/scenarios").json()}
+    assert "SCEN-REAL-WIN-T1003-001" in ids
+    hostnames = {a["hostname"] for a in client.get("/api/topology").json()["assets"]}
+    assert "WORKSTATION5.theshire.local" in hostnames

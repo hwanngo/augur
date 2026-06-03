@@ -199,7 +199,15 @@
     "feedSummary": "{{total}} events ({{baseline}} baseline + {{injected}} injected)",
     "proveScenario": "Prove this scenario",
     "noHostForOs": "No eligible host for this scenario.",
-    "failed": "Drill failed"
+    "failed": "Drill failed",
+    "replay": "Replay",
+    "replayRunning": "Replaying…",
+    "replayNote": "Replayed against loaded real telemetry — not synthesized.",
+    "replayMatchedOn": "Matched on {{hosts}}",
+    "replayNotPresent": "This scenario is not present in the loaded capture.",
+    "replaySubtitle": "Real scenarios are replayed against the loaded capture; synthetic scenarios are injected and run.",
+    "modeReplayBadge": "REPLAY",
+    "modeInjectBadge": "INJECT"
   },
   "hunts": {
     "title": "Hunt Hypothesis Workbench",

@@ -199,7 +199,15 @@
     "feedSummary": "{{total}} sự kiện ({{baseline}} nền + {{injected}} đã tiêm)",
     "proveScenario": "Chứng minh kịch bản này",
     "noHostForOs": "Không có máy chủ phù hợp cho kịch bản này.",
-    "failed": "Diễn tập thất bại"
+    "failed": "Diễn tập thất bại",
+    "replay": "Phát lại",
+    "replayRunning": "Đang phát lại…",
+    "replayNote": "Phát lại trên dữ liệu thực đã nạp — không tổng hợp.",
+    "replayMatchedOn": "Khớp trên {{hosts}}",
+    "replayNotPresent": "Kịch bản này không có trong bản ghi đã nạp.",
+    "replaySubtitle": "Kịch bản thực được phát lại trên bản ghi đã nạp; kịch bản tổng hợp được tiêm và chạy.",
+    "modeReplayBadge": "PHÁT LẠI",
+    "modeInjectBadge": "TIÊM"
   },
   "hunts": {
     "title": "Bàn làm việc Giả thuyết Săn tìm",

@@ -38,13 +38,18 @@ def test_fires_at_proximity_1_0_critical():
 
 
 def test_zero_false_positives_on_benign_svchost():
-    # exactly one detection total — the malicious one; the two benign svchost accesses do not match
+    # the T1003 scenario produces exactly one FULL detection — the malicious LSASS access; the two
+    # benign svchost 0x1000/0x2000 accesses do not match it. (Other scenarios_real/ rules may produce
+    # low-proximity partials over an unrelated fixture — e.g. the fodhelper 2-step's deliberately-broad
+    # powershell step-1 — so this gate is scoped to the T1003 scenario + to fully-matched detections.)
     dets = _detections()
-    assert len(dets) == 1
+    full = [d for d in dets if d.proximity == 1.0]
+    assert len(full) == 1
+    assert full[0].scenario_id == "SCEN-REAL-WIN-T1003-001"
 
 
 def test_detection_is_on_the_malicious_host():
     dets = _detections()
-    d = dets[0]
+    d = [x for x in dets if x.scenario_id == "SCEN-REAL-WIN-T1003-001"][0]
     hosts = {h.lower() for h in d.affected_hosts}
     assert "workstation5.theshire.local" in hosts

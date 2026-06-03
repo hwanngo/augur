@@ -52,7 +52,9 @@ def scan_state(astate, *, now, source=None) -> dict:
     window_seconds = _parse_window_seconds()
     return run_scan(astate.alerts, src, cfg, rules=raw.get("rules", []),
                     sink_factory=build_sink_factory(raw.get("sinks", {})), now=now,
-                    window_seconds=window_seconds)
+                    window_seconds=window_seconds,
+                    tuning_store=getattr(astate, "tuning_store", None),
+                    technique_index=getattr(astate, "tuning_technique_index", None))
 
 
 def _alert_view(a) -> dict:

@@ -27,8 +27,14 @@ def _detection_json(d: Detection) -> str:
 
 
 def evaluate(detections: list[Detection], existing: dict[str, Alert],
-             config: AlertConfig, now: datetime) -> EvaluationResult:
-    """Pure: detections + prior alert state + config + injected clock -> desired deltas."""
+             config: AlertConfig, now: datetime,
+             band_overrides: dict[str, str] | None = None) -> EvaluationResult:
+    """Pure: detections + prior alert state + config + injected clock -> desired deltas.
+
+    ``band_overrides`` (dedup_key -> band) is the FP-tuning DOWNGRADE seam: a per-detection band
+    floor applied instead of ``band_for(proximity)``. Empty/None (the default) is byte-identical to
+    the pre-tuning behavior — proximity itself is never mutated."""
+    band_overrides = band_overrides or {}
     now_iso = now.isoformat()
     res = EvaluationResult()
     seen: set[str] = set()
@@ -41,7 +47,7 @@ def evaluate(detections: list[Detection], existing: dict[str, Alert],
         if key in seen:
             continue
         seen.add(key)
-        band = band_for(d.proximity)
+        band = band_overrides.get(key) or band_for(d.proximity)
         det_json = _detection_json(d)
         prior = existing.get(key)
 

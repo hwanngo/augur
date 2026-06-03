@@ -16,6 +16,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 from augur.pipeline import default_topology, default_scenarios
 from augur.api.observability import MetricsRegistry, setup_logging
 from augur.api.detections import windowed_detections
+from augur.tuning.apply import apply_allowlist
 from augur.api.momentum import corpus_time_span, build_time_grid, momentum_series
 from augur.api.host_risk import compute_host_risk
 from augur.api.handover import build_handover
@@ -236,7 +237,17 @@ def create_app(log_paths: list[str] | None = None,
         else:
             frm, t = _parse_bounds(from_, to)          # 422 on bad/inverted bounds
             dets = _windowed_cached(frm.isoformat(), t.isoformat())
-        return [d for d in dets if d["proximity"] >= min_proximity]
+        filtered = [d for d in dets if d["proximity"] >= min_proximity]
+        # FP-tuning (array-shape, additive): when active allowlist entries exist, drop SUPPRESSED
+        # detections and stamp a `band_override` on DOWNGRADED ones. Byte-identical bare list when
+        # no entries are active (has_active short-circuits). The "tuned out" ledger lives at
+        # GET /api/tuning/ledger — this endpoint never changes its top-level array shape.
+        ts = getattr(app.state, "tuning", None)
+        if ts is not None and ts.tuning.has_active(now=datetime.now(timezone.utc)):
+            active = ts.tuning.active_entries(now=datetime.now(timezone.utc))
+            return apply_allowlist(filtered, active, backend=_pivot_backend,
+                                   technique_index=ts.technique_index).kept
+        return filtered
 
     @app.get("/api/host_risk")
     def host_risk(min_proximity: float = Query(0.30, ge=0.0, le=1.0),
@@ -729,6 +740,13 @@ def create_app(log_paths: list[str] | None = None,
     attach_alerting(app, state, scan_source_path=log_paths[0])   # mounts /api/alerts; scans the configured feed
     from augur.hunts.router import attach_hunts
     attach_hunts(app, state, windowed_at=_windowed_cached, scenarios=scenarios, topology=topology)
+    from augur.api.tuning import attach_tuning
+    tuning_state = attach_tuning(app, state, detections_provider=lambda: all_detections,
+                                 backend=_pivot_backend, scenarios=scenarios, topology=topology)
+    # Let the alerting scan path see the same allowlist (suppress before alerting/notify).
+    if getattr(app.state, "alerting", None) is not None:
+        app.state.alerting.tuning_store = tuning_state.tuning
+        app.state.alerting.tuning_technique_index = tuning_state.technique_index
 
     web = _web_dir()
     if web is not None:

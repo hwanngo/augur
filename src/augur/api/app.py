@@ -33,7 +33,8 @@ from augur.metrics.coverage import coverage_gap_matrix
 from augur.api.navigator import build_navigator_layer
 from augur.auth.router import attach_auth
 from augur.auth.deps import require_role, verify_csrf
-from augur.api.drill import run_drill
+from augur.api.drill import run_drill, replay_detection
+from augur.simulator.inject import is_synthesizable
 from augur.api.ioc import match_iocs
 from augur.api.ioc_extract import extract_iocs
 from augur.api.rarity import compute_rarity, DIMENSIONS, MAX_COUNT_CAP, MAX_RESULTS
@@ -511,6 +512,7 @@ def create_app(log_paths: list[str] | None = None,
                  "steps": s.step_count,
                  "os_family": s.os_family,
                  "applicable_zones": s.spatial_constraints.applicable_zones,
+                 "synthesizable": is_synthesizable(s, topology),
                  "mitre": [m.model_dump() for m in s.scenario_metadata.mitre_mappings]}
                 for s in scenarios]
 

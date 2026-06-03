@@ -15,7 +15,7 @@ def client():
 
 def test_health():
     app = create_app(log_paths=["sample_data/acceptance/demo_multi_os.jsonl"])
-    assert TestClient(app).get("/api/health").json() == {"status": "ok"}
+    assert TestClient(app).get("/api/health").json() == {"status": "ok", "real_data": False}
 
 
 def test_detections_ranked(client):

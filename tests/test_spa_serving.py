@@ -66,7 +66,7 @@ def test_api_health_still_200(spa_dist):
     client = _client(spa_dist)
     r = client.get("/api/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json() == {"status": "ok", "real_data": False}
 
 
 def test_path_traversal_does_not_escape_dist(spa_dist, tmp_path):

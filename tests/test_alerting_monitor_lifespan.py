@@ -8,7 +8,7 @@ def test_app_starts_with_monitor_disabled(tmp_path, monkeypatch):
     monkeypatch.delenv("AUGUR_MONITOR_ENABLED", raising=False)
     app = create_app(log_paths=["sample_data/acceptance/full_detection.jsonl"])
     with TestClient(app) as c:                       # runs lifespan startup+shutdown
-        assert c.get("/api/health").json() == {"status": "ok"}
+        assert c.get("/api/health").json() == {"status": "ok", "real_data": False}
     # no monitor task was created
     assert getattr(app.state, "monitor_task", None) is None
 

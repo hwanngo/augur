@@ -32,6 +32,16 @@ HONESTY_NOTE = (
     "source genuinely carries. dest_port is context-only (not an IOC). Technique IOCs match the scenario "
     "library + detections, not raw events."
 )
+# Under a REAL captured feed (e.g. OTRF), Sysmon EID-3 destination IPs are real observed addresses, NOT
+# synthetic RFC 5737 documentation ranges. Swap the synthetic-IP clause for an honest real-telemetry one.
+HONESTY_NOTE_REAL = (
+    "Only process/image/command/hash/domain/ip/cidr/ipv6/technique indicators are evaluated against this "
+    "endpoint telemetry. This feed contains REAL captured telemetry; destination IPs are real observed "
+    "addresses, not documentation ranges, so an IP/CIDR/IPv6 match reflects genuine captured network "
+    "activity. Hash IOCs are matched against file hashes and domain IOCs against queried domains. "
+    "dest_port is context-only (not an IOC). Technique IOCs match the scenario library + detections, not "
+    "raw events."
+)
 
 
 def _label(ev) -> str:
@@ -109,7 +119,7 @@ def _event_hit(ev, typ: str, val_cf: str, net=None):
     return None
 
 
-def match_iocs(iocs: list, log_paths, scenarios, topology, detections) -> dict:
+def match_iocs(iocs: list, log_paths, scenarios, topology, detections, real_data: bool = False) -> dict:
     resolved = _validate(iocs)
     event_iocs = [i for i in resolved if i["type"] in _EVENT_TYPES]
     technique_iocs = [i for i in resolved if i["type"] == "technique"]
@@ -181,6 +191,7 @@ def match_iocs(iocs: list, log_paths, scenarios, topology, detections) -> dict:
     return {
         "summary": {"iocs_total": len(resolved),
                     "iocs_matched": sum(1 for r in ioc_results if r["matched"]),
-                    "hosts_touched": len(hosts), "honesty_note": HONESTY_NOTE},
+                    "hosts_touched": len(hosts),
+                    "honesty_note": HONESTY_NOTE_REAL if real_data else HONESTY_NOTE},
         "iocs": ioc_results, "hosts": hosts,
     }

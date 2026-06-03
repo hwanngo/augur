@@ -133,3 +133,45 @@ def test_tagged_fixture_fires_through_windowed_detections(tmp_path):
     assert d["proximity"] == 1.0
     assert d["severity"] == "CRITICAL"
     assert any(h.lower() == "workstation5.theshire.local" for h in d["affected_hosts"])
+
+
+# ── Task 6: IOC real_data honesty flag + served health flag ─────────────────
+def test_match_iocs_default_is_byte_identical():
+    """Default real_data=False keeps the synthetic RFC-5737 honesty note verbatim."""
+    from augur.api.ioc import match_iocs, HONESTY_NOTE
+    from augur.pipeline import default_scenarios, default_topology
+    res = match_iocs([{"type": "process_name", "value": "lsass.exe"}],
+                     _DEMO_LOGS, default_scenarios(), default_topology(), [])
+    assert res["summary"]["honesty_note"] == HONESTY_NOTE
+    assert "RFC 5737" in res["summary"]["honesty_note"]
+
+
+def test_match_iocs_real_data_rewrites_ip_clause():
+    """real_data=True replaces the synthetic-IP clause with the real-telemetry statement."""
+    from augur.api.ioc import match_iocs
+    from augur.pipeline import default_scenarios, default_topology
+    res = match_iocs([{"type": "process_name", "value": "lsass.exe"}],
+                     _DEMO_LOGS, default_scenarios(), default_topology(), [],
+                     real_data=True)
+    note = res["summary"]["honesty_note"]
+    assert "REAL captured telemetry" in note
+    assert "RFC 5737" not in note
+
+
+def test_health_real_data_flag_default_false():
+    from augur.api.app import create_app
+    app = create_app(log_paths=_DEMO_LOGS)
+    client = TestClient(app)
+    assert client.get("/api/health").json() == {"status": "ok", "real_data": False}
+
+
+def test_health_real_data_flag_true_under_real_scenarios():
+    from augur.api.app import create_app
+    from augur.pipeline import default_scenarios
+    from augur.scenarios.loader import load_scenarios
+    from augur.topology.network import load_topology
+    app = create_app(log_paths=_DEMO_LOGS,
+                     topology=load_topology("datasets/real/topology_otrf_theshire.yaml"),
+                     scenarios=default_scenarios() + load_scenarios("scenarios_real"))
+    client = TestClient(app)
+    assert client.get("/api/health").json()["real_data"] is True

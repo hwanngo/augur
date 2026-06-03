@@ -140,6 +140,8 @@ def create_app(log_paths: list[str] | None = None,
         if env_extra:
             scenarios = scenarios + load_scenarios(env_extra)
 
+    _real_data = any(s.scenario_id.startswith("SCEN-REAL-") for s in scenarios)
+
     # The loaded log feed is static, so the full ranked detection list never changes.
     # Compute it ONCE at startup and just filter per request — this keeps /api/detections
     # O(filter) instead of re-running the engine on every call (e.g. a dragged slider).
@@ -193,8 +195,9 @@ def create_app(log_paths: list[str] | None = None,
 
     @app.get("/api/health")
     def health():
-        # Cheap liveness probe: the process is up and serving.
-        return {"status": "ok"}
+        # Cheap liveness probe: the process is up and serving. real_data flags a real (non-synthetic)
+        # feed so the console can show a "REAL DATASET" banner (default false ⇒ no banner).
+        return {"status": "ok", "real_data": _real_data}
 
     @app.get("/metrics")
     def metrics_prometheus():
@@ -484,7 +487,8 @@ def create_app(log_paths: list[str] | None = None,
                   _csrf: None = Depends(verify_csrf)):
         try:
             return match_iocs([i.model_dump() for i in body.iocs],
-                              log_paths, scenarios, topology, all_detections)
+                              log_paths, scenarios, topology, all_detections,
+                              real_data=_real_data)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 

@@ -78,13 +78,34 @@ def fetch(name: str) -> Path:
 
 TAGGED_SOURCE_TYPE = "windows_sysmon_real"
 
+# EventIDs the real-Sysmon normalizer models (1/3/7/10/22). EventID is NOT unique across providers:
+# e.g. Microsoft-Windows-Kernel-IO ALSO emits EventID 1 (volume-mount), which the normalizer would
+# mis-read as a Sysmon process_create (null ProcessGuid -> a None graph-node id -> NetworkX crash).
+# Some OTRF captures (e.g. cmd_dumping_ntds_dit_file_ntdsutil) interleave such non-Sysmon providers.
+_MODELED_EIDS = {1, 3, 7, 10, 22}
+
+
+def _is_provider_collision(rec: dict) -> bool:
+    """True iff this record claims a modeled EID but comes from a NON-Sysmon provider.
+
+    Such records are EventID collisions, not Sysmon telemetry, and must not reach the normalizer.
+    Records with no SourceName/Channel (e.g. minimal unit-test fixtures) pass through unchanged."""
+    src = rec.get("SourceName")
+    if src is None:
+        return False  # provider unknown — keep (preserves minimal fixtures' record count)
+    if src == "Microsoft-Windows-Sysmon":
+        return False
+    return rec.get("EventID", rec.get("event_id")) in _MODELED_EIDS
+
 
 def tag_jsonl(src: Path, out: Path) -> int:
     """Read a real OTRF jsonl, inject source_type on every record, write tagged.jsonl.
 
     Deterministic, stdlib-only. Returns the record count. The registry maps
     source_type='windows_sysmon_real' -> windows_sysmon_real.normalize, so the tagged feed routes
-    through every existing read-path with no route change.
+    through every existing read-path with no route change. Drops only NON-Sysmon-provider records that
+    collide on a modeled EventID (see _is_provider_collision) so the frozen real-Sysmon normalizer is
+    never handed a foreign provider's EID-1; all other records (incl. Sysmon + non-modeled noise) pass.
     """
     src, out = Path(src), Path(out)
     count = 0
@@ -94,6 +115,8 @@ def tag_jsonl(src: Path, out: Path) -> int:
             if not line:
                 continue
             rec = json.loads(line)
+            if _is_provider_collision(rec):
+                continue
             rec["source_type"] = TAGGED_SOURCE_TYPE
             wh.write(json.dumps(rec) + "\n")
             count += 1

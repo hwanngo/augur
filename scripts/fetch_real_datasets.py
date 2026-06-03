@@ -7,6 +7,7 @@ Usage:
     uv run python scripts/fetch_real_datasets.py                 # fetch all registered datasets
     uv run python scripts/fetch_real_datasets.py empire_mimikatz_logonpasswords
 """
+import json
 import sys
 import urllib.request
 import zipfile
@@ -44,10 +45,57 @@ def fetch(name: str) -> Path:
     return dest
 
 
+TAGGED_SOURCE_TYPE = "windows_sysmon_real"
+
+
+def tag_jsonl(src: Path, out: Path) -> int:
+    """Read a real OTRF jsonl, inject source_type on every record, write tagged.jsonl.
+
+    Deterministic, stdlib-only. Returns the record count. The registry maps
+    source_type='windows_sysmon_real' -> windows_sysmon_real.normalize, so the tagged feed routes
+    through every existing read-path with no route change.
+    """
+    src, out = Path(src), Path(out)
+    count = 0
+    with src.open() as fh, out.open("w") as wh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            rec["source_type"] = TAGGED_SOURCE_TYPE
+            wh.write(json.dumps(rec) + "\n")
+            count += 1
+    print(f"[tag ] {count} records -> {out}")
+    return count
+
+
+def fetch_and_tag(name: str) -> Path:
+    """Fetch (if absent) then tag the dataset's first .jsonl into <dest>/tagged.jsonl.
+
+    Idempotent on the fetch step (fetch() skips an extracted dataset). Always rewrites tagged.jsonl.
+    """
+    dest = fetch(name)
+    jsonls = sorted(p for p in dest.glob("*.jsonl") if p.name != "tagged.jsonl")
+    if not jsonls:
+        raise SystemExit(f"no .jsonl found in {dest} to tag")
+    out = dest / "tagged.jsonl"
+    tag_jsonl(jsonls[0], out)
+    return out
+
+
 def main(argv: list[str]) -> int:
-    names = argv[1:] or list(REGISTRY)
+    args = argv[1:]
+    do_tag = False
+    if "--tag" in args:
+        do_tag = True
+        args = [a for a in args if a != "--tag"]
+    names = args or list(REGISTRY)
     for name in names:
-        fetch(name)
+        if do_tag:
+            fetch_and_tag(name)
+        else:
+            fetch(name)
     return 0
 
 

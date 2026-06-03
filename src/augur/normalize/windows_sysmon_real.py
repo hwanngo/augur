@@ -13,10 +13,11 @@ from datetime import datetime, timezone
 
 from augur.normalize.model import NormalizedEvent, _ext
 
-# EID 8 (CreateRemoteThread) + 10 (ProcessAccess) + 13 (RegistryEvent SetValue) all normalize to the
-# `behavior` kind, distinguished by the per-EID `behavior` marker set in the behavior branch below.
+# EID 8 (CreateRemoteThread) + 10 (ProcessAccess) + 13 (RegistryEvent SetValue) + 4104 (PowerShell
+# ScriptBlock logging) all normalize to the `behavior` kind, distinguished by the per-EID `behavior`
+# marker set in the behavior branch below. NOTE 4104 is a PowerShell-provider event, not Sysmon.
 _KIND_BY_EID = {1: "process_create", 7: "image_load", 3: "network_connect", 22: "dns_query",
-                8: "behavior", 10: "behavior", 13: "behavior"}
+                8: "behavior", 10: "behavior", 13: "behavior", 4104: "behavior"}
 
 
 # Windows EventIDs are NOT unique across providers: Microsoft-Windows-Kernel-IO ALSO emits EventID 1
@@ -36,6 +37,19 @@ def _is_sysmon_provider(raw: dict) -> bool:
     if chan is not None:
         return "Sysmon" in chan
     return True  # no provider hint — keep (synthetic/minimal fixtures stay byte-identical)
+
+
+def _is_powershell_provider(raw: dict) -> bool:
+    """True iff this record is Microsoft-Windows-PowerShell telemetry (the channel that emits EID 4104
+    ScriptBlock logging). EID 4104 is NOT Sysmon — it must be gated on the PowerShell provider so a
+    foreign EID-4104 (if any) is not mis-read. No provider hint ⇒ kept (minimal fixtures)."""
+    src = raw.get("SourceName")
+    if src is not None:
+        return src == "Microsoft-Windows-PowerShell"
+    chan = raw.get("Channel")
+    if chan is not None:
+        return "PowerShell" in chan
+    return True
 
 
 def _parse_ts(raw: dict) -> datetime:
@@ -71,9 +85,11 @@ def normalize(raw: dict) -> NormalizedEvent | None:
     kind = _KIND_BY_EID.get(eid)
     if kind is None:
         return None  # unmodeled EID — drop (do NOT raise; real captures are noisy)
-    if not _is_sysmon_provider(raw):
-        return None  # modeled EID from a FOREIGN provider (e.g. Kernel-IO EID-1 volume-mount) — drop,
-                     # do NOT mis-read as Sysmon process_create with a null ProcessGuid (build_graph crash)
+    # Per-EID provider gate: EID 4104 is PowerShell-provider; everything else is Sysmon. A modeled EID
+    # from a FOREIGN provider (e.g. Kernel-IO EID-1 volume-mount) is dropped, not mis-read.
+    gate = _is_powershell_provider if eid == 4104 else _is_sysmon_provider
+    if not gate(raw):
+        return None
 
     ts = _parse_ts(raw)
     host = raw.get("Hostname")  # NOT raw["host"] — that's the WEC forwarder
@@ -114,6 +130,22 @@ def normalize(raw: dict) -> NormalizedEvent | None:
                 behavior="RegistrySetValue",
                 target=raw.get("TargetObject"),              # full registry path (matched via TargetProcess)
                 reason=raw.get("Details"),                   # the value written (context, not matched)
+            )
+        if eid == 4104:  # PowerShell ScriptBlock logging — the script TEXT is the signal.
+            # 4104 carries NO Sysmon ProcessGuid (it is a PowerShell-provider event). Anchor the behavior
+            # on a DETERMINISTIC synthetic node keyed by (host, ExecutionProcessID) so all script blocks
+            # from one PS process share a node; the if-absent upsert in build_graph materializes it. The
+            # node is standalone (not in the Sysmon spawn chain) — honest: a single-step "malicious script
+            # block seen" detection, not a process-tree claim.
+            pid = raw.get("ExecutionProcessID")
+            anchor = f"psh:{host}:{pid}" if pid is not None else f"psh:{host}:{raw.get('ScriptBlockId')}"
+            return NormalizedEvent(
+                **common,
+                process_guid=anchor,
+                process_name="powershell.exe", process_path="powershell.exe",
+                behavior="PowerShellScriptBlock",
+                target=raw.get("ScriptBlockText"),           # the script text (matched via TargetProcess)
+                reason=str(raw.get("ScriptBlockId")),        # script-block id (context, not matched)
             )
 
     if kind == "process_create":  # EID 1

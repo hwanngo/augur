@@ -36,6 +36,13 @@ _MAL_RUNKEY = {**_common(13, "2026-06-03T10:00:07.000Z"), "Image": _PS, "Process
                "TargetObject": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater",
                "Details": "\"powershell.exe\" -Win Hidden -enc ZQBjAGgA"}
 
+# PowerShell ScriptBlock (EID 4104): the AMSI/script-block-logging bypass reflection = malicious.
+_MAL_SCRIPTBLOCK = {"EventID": 4104, "@timestamp": "2026-06-03T10:00:08.000Z", "Hostname": _HOST,
+                    "SourceName": "Microsoft-Windows-PowerShell", "ExecutionProcessID": 7820,
+                    "ScriptBlockId": "{sb-1}",
+                    "ScriptBlockText": "IF($PSVERSIOnTABlE.PSVERSioN.MAJOR -ge 3){[Ref].AsSEmBLy."
+                                       "GETTYpE('System.Management.Automation.Utils')}"}
+
 # benign baseline (present in the Wave-1 captures; MUST NOT fire)
 _BENIGN_INJECTION = {**_common(8, "2026-06-03T10:00:01.000Z"),
                      "SourceImage": "C:\\Windows\\System32\\csrss.exe", "SourceProcessGuid": "{bbbb-1}",
@@ -44,6 +51,11 @@ _BENIGN_RUNKEY = {**_common(13, "2026-06-03T10:00:02.000Z"),
                   "Image": "C:\\windows\\system32\\lsass.exe", "ProcessGuid": "{bbbb-2}",
                   "TargetObject": "HKLM\\System\\CurrentControlSet\\Services\\W32Time\\SecureTimeLimits\\RunTime",
                   "Details": "QWORD (0x0-0x0)"}
+# benign DSC/config script block (the kind also logged via 4104) — no AMSI-bypass reflection.
+_BENIGN_SCRIPTBLOCK = {"EventID": 4104, "@timestamp": "2026-06-03T10:00:03.000Z", "Hostname": _HOST,
+                       "SourceName": "Microsoft-Windows-PowerShell", "ExecutionProcessID": 4242,
+                       "ScriptBlockId": "{sb-9}",
+                       "ScriptBlockText": "# Localized MSFT_RoleResourceStrings.psd1\nConfiguration Demo { Node x {} }"}
 
 
 def test_injection_fires_at_full_proximity():
@@ -60,15 +72,25 @@ def test_runkey_persistence_fires_at_full_proximity():
     assert d.affected_hosts == [_HOST]
 
 
+def test_powershell_scriptblock_fires_at_full_proximity():
+    dets = _detections([_MAL_SCRIPTBLOCK])
+    d = dets.get("SCEN-REAL-WIN-T1059-001")
+    assert d is not None and d.proximity == 1.0
+    assert d.affected_hosts == [_HOST]
+
+
 def test_benign_baseline_does_not_fire():
-    # The honesty guard: benign CreateRemoteThread (csrss->svchost) and benign registry writes
-    # (W32Time) — the kind abundant in the Wave-1 captures — must produce NO Wave-2 detection.
-    dets = _detections([_BENIGN_INJECTION, _BENIGN_RUNKEY])
+    # The honesty guard: benign CreateRemoteThread (csrss->svchost), benign registry writes (W32Time),
+    # and benign DSC script blocks — all abundant in real captures — must produce NO Wave-2 detection.
+    dets = _detections([_BENIGN_INJECTION, _BENIGN_RUNKEY, _BENIGN_SCRIPTBLOCK])
     assert "SCEN-REAL-WIN-T1055-001" not in dets
     assert "SCEN-REAL-WIN-T1547-001" not in dets
+    assert "SCEN-REAL-WIN-T1059-001" not in dets
 
 
 def test_malicious_and_benign_mixed_only_malicious_fires():
-    dets = _detections([_BENIGN_INJECTION, _BENIGN_RUNKEY, _MAL_INJECTION, _MAL_RUNKEY])
+    dets = _detections([_BENIGN_INJECTION, _BENIGN_RUNKEY, _BENIGN_SCRIPTBLOCK,
+                        _MAL_INJECTION, _MAL_RUNKEY, _MAL_SCRIPTBLOCK])
     assert dets["SCEN-REAL-WIN-T1055-001"].proximity == 1.0
     assert dets["SCEN-REAL-WIN-T1547-001"].proximity == 1.0
+    assert dets["SCEN-REAL-WIN-T1059-001"].proximity == 1.0

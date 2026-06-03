@@ -167,5 +167,6 @@ def test_real_all_suite_smoke(monkeypatch):
         "SCEN-REAL-WIN-T1003-001", "SCEN-REAL-WIN-T1003-003-001", "SCEN-REAL-WIN-T1003-002-001",
         "SCEN-REAL-WIN-T1218-005-001", "SCEN-REAL-WIN-T1548-002-001", "SCEN-REAL-WIN-T1197-001",
         "SCEN-REAL-WIN-T1053-005-001",
-        "SCEN-REAL-WIN-T1055-001", "SCEN-REAL-WIN-T1547-001",   # Wave 2
+        "SCEN-REAL-WIN-T1055-001", "SCEN-REAL-WIN-T1547-001",   # Wave 2: injection + run-key persistence
+        "SCEN-REAL-WIN-T1059-001",                              # Wave 2.1: PowerShell ScriptBlock (EID 4104)
     }

@@ -165,6 +165,37 @@ def test_eid13_maps_to_registrysetvalue_behavior():
     assert "-enc" in ev.reason                                            # Details (the value written)
 
 
+_AMSI_BYPASS = ("IF($PSVERSIOnTABlE.PSVERSioN.MAJOR -ge 3){[Ref].AsSEmBLy.GETTYpE("
+                "'System.Management.Automation.Utils').GetField('amsiInitFailed')}")
+
+
+def _eid4104_scriptblock():
+    # real OTRF EID-4104 (PowerShell ScriptBlock logging): NOT a Sysmon record (PowerShell provider),
+    # NO ProcessGuid — only an ExecutionProcessID. The script text carries the signal.
+    return {
+        "EventID": 4104, "@timestamp": "2026-06-03T10:00:08.000Z", "Hostname": "WORKSTATION5.mordor.local",
+        "SourceName": "Microsoft-Windows-PowerShell", "ExecutionProcessID": 7820,
+        "ScriptBlockId": "{sb-1}", "ScriptBlockText": _AMSI_BYPASS,
+    }
+
+
+def test_eid4104_maps_to_powershell_scriptblock_behavior():
+    ev = normalize(_eid4104_scriptblock())
+    assert ev is not None and ev.kind == "behavior"
+    assert ev.behavior == "PowerShellScriptBlock"
+    assert ev.process_guid == "psh:WORKSTATION5.mordor.local:7820"   # synthetic per-(host,PID) anchor
+    assert ev.process_name == "powershell.exe"
+    assert "System.Management.Automation.Utils" in ev.target          # the script text (matched directly)
+    assert ev.raw_event_type == "4104"
+
+
+def test_eid4104_requires_powershell_provider():
+    # 4104 is gated on the PowerShell provider, NOT Sysmon — a wrong-provider 4104 is dropped.
+    assert normalize({**_eid4104_scriptblock(), "SourceName": "Microsoft-Windows-Sysmon"}) is None
+    # and a Sysmon EID (e.g. 10) tagged with the PowerShell provider is likewise dropped (gate is per-EID)
+    assert normalize({**_eid10_malicious(), "SourceName": "Microsoft-Windows-PowerShell"}) is None
+
+
 def _tagged(raw: dict) -> dict:
     # registry dispatch keys on source_type; tag the otherwise-untagged real-shape event
     return {**raw, "source_type": "windows_sysmon_real"}

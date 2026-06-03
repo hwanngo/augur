@@ -76,9 +76,11 @@ def fetch_and_tag(name: str) -> Path:
     Idempotent on the fetch step (fetch() skips an extracted dataset). Always rewrites tagged.jsonl.
     """
     dest = fetch(name)
-    jsonls = sorted(p for p in dest.glob("*.jsonl") if p.name != "tagged.jsonl")
+    # OTRF extracts are line-delimited JSON but ship with a .json extension; accept both .json/.jsonl.
+    jsonls = sorted(p for p in dest.iterdir()
+                    if p.is_file() and p.suffix in (".json", ".jsonl") and p.name != "tagged.jsonl")
     if not jsonls:
-        raise SystemExit(f"no .jsonl found in {dest} to tag")
+        raise SystemExit(f"no .json/.jsonl found in {dest} to tag")
     out = dest / "tagged.jsonl"
     tag_jsonl(jsonls[0], out)
     return out

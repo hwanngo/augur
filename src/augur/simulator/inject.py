@@ -12,6 +12,15 @@ def _scenario_map(scenarios):
     return {s.scenario_id: s for s in scenarios}
 
 
+def is_synthesizable(scenario, topology) -> bool:
+    """True iff the simulator can render this scenario's positive trace for injection.
+
+    Pure, deterministic (synthesize_trace is deterministic). The robust predicate the drill route
+    uses to choose synth-inject vs replay — NOT an id-prefix hack. render_injection keeps its own
+    `synthesize_trace(...) is None` guard (defense in depth, unchanged)."""
+    return synthesize_trace(scenario, topology) is not None
+
+
 def validate_injection(inj, profiles, scenarios, topology) -> None:
     """Fail loud if an injection can't fire: unknown scenario/host, OS mismatch, or wrong zone."""
     scen = _scenario_map(scenarios)

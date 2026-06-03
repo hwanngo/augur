@@ -25,6 +25,9 @@ interface Ledger {
   suppressed: SuppressedRec[]; downgraded: SuppressedRec[]; honesty_note: string;
 }
 
+interface BaselineHint { process: string; occurrences: number; host_count: number;
+  single_host: boolean; first_seen: string; last_seen: string; honesty_note: string; }
+
 const ACTIONS = ['SUPPRESS', 'DOWNGRADE'] as const;
 const BANDS = ['WATCH', 'HIGH'] as const;
 const EMPTY = { action: 'SUPPRESS', downgrade_to: 'WATCH', scenario_id: '', host: '', zone: '',
@@ -42,6 +45,7 @@ export default function Tuning() {
   const [form, setForm] = useState({ ...EMPTY });
   const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [hint, setHint] = useState<BaselineHint | null>(null);
 
   const refresh = useCallback(() => {
     apiGet<Entry[]>('/api/tuning').then(setEntries).catch(() => {});
@@ -52,7 +56,8 @@ export default function Tuning() {
   // Prefill + open the form when arriving from an alert's "Propose allowlist (FP)" action.
   const location = useLocation();
   useEffect(() => {
-    const draft = (location.state as { draft?: Record<string, unknown> } | null)?.draft;
+    const state = location.state as { draft?: Record<string, unknown>; baselineHint?: BaselineHint | null } | null;
+    const draft = state?.draft;
     if (!draft) return;
     setForm((f) => {
       const next = { ...f };
@@ -61,6 +66,7 @@ export default function Tuning() {
       }
       return next;
     });
+    setHint(state?.baselineHint ?? null);
     setShowForm(true);
     // Clear router state so a refresh/back doesn't re-trigger the prefill.
     window.history.replaceState({}, '');
@@ -78,7 +84,7 @@ export default function Tuning() {
     }
     try {
       await apiPost('/api/tuning', body);
-      setForm({ ...EMPTY }); setShowForm(false); refresh();
+      setForm({ ...EMPTY }); setShowForm(false); setHint(null); refresh();
       toast(t('tuning.created'), 'success');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('tuning.createFailed'));
@@ -110,7 +116,7 @@ export default function Tuning() {
           <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>{t('tuning.subtitle')}</p>
         </div>
         {canEdit && (
-          <button type="button" onClick={() => setShowForm((s) => !s)}
+          <button type="button" onClick={() => { setShowForm((s) => !s); setHint(null); }}
                   className="btn-primary px-3 py-1.5 text-xs rounded-lg">
             {showForm ? t('tuning.cancel') : t('tuning.newEntry')}
           </button>
@@ -135,6 +141,15 @@ export default function Tuning() {
       {/* Create form */}
       {canEdit && showForm && (
         <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}>
+          {hint && (
+            <div className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: '#3b5572', background: '#161f2e', color: '#9fc3ff' }}>
+              <span style={{ color: 'var(--fg)' }}>
+                {t('tuning.baselineHint', { process: hint.process, occurrences: hint.occurrences, hosts: hint.host_count })}
+                {hint.single_host ? ` ${t('tuning.baselineSingleHost')}` : ''}
+              </span>
+              <span className="block mt-0.5 italic" style={{ color: 'var(--muted)' }}>{hint.honesty_note}</span>
+            </div>
+          )}
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
               {t('tuning.action')}

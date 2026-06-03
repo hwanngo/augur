@@ -135,3 +135,76 @@ def test_propose_unknown_alert_404(app):
 def test_propose_requires_analyst(app):
     v = _client(app, user="vee")
     assert v.post("/api/tuning/propose_from_alert/nope").status_code == 403
+
+
+# ── baseline hint (rarity advisory) ─────────────────────────────────────────
+def test_process_frequency_index_over_corpus():
+    from augur.api.rarity import process_frequency_index
+    idx = process_frequency_index(_LOGS)
+    assert idx, "corpus should yield process_create frequencies"
+    row = next(iter(idx.values()))
+    assert {"name", "occurrences", "host_count", "single_host", "first_seen", "last_seen"} <= row.keys()
+    assert all(r["occurrences"] >= 1 and r["host_count"] >= 1 for r in idx.values())
+    assert all(r["single_host"] == (r["host_count"] == 1) for r in idx.values())
+
+
+class _FakeBackend:
+    def __init__(self, nodes): self._nodes = nodes
+    def get_node(self, nid): return self._nodes.get(nid)
+
+
+def _tstate(**kw):
+    from augur.api.tuning import _TuningState
+    base = dict(detections_provider=lambda: [], backend=None, technique_index={},
+                scenarios=[], topology=None, baseline_provider=None)
+    base.update(kw)
+    return _TuningState(None, **base)
+
+
+def test_primary_process_name_picks_deepest(app):
+    from augur.api.tuning import _primary_process_name
+    from augur.graph.models import ProcessNode
+    nodes = {
+        "p1": ProcessNode(id="p1", name="cmd.exe", path=None, command_line=None, parent_guid=None,
+                          parent_process_name=None, host="H", timestamp=None),
+        "p2": ProcessNode(id="p2", name="rundll32.exe", path=None, command_line=None, parent_guid=None,
+                          parent_process_name=None, host="H", timestamp=None),
+    }
+    det = {"matched_steps": [{"element_id": "p1"}, {"element_id": "p2|EXH|0"}]}
+    assert _primary_process_name(det, _FakeBackend(nodes)) == "rundll32.exe"   # deepest resolvable
+    assert _primary_process_name(det, None) is None                            # no backend -> None
+
+
+def test_baseline_hint_resolves_and_degrades_honestly():
+    from augur.api.tuning import _baseline_hint
+    from augur.graph.models import ProcessNode
+    backend = _FakeBackend({"p1": ProcessNode(id="p1", name="evil.exe", path=None, command_line=None,
+                                              parent_guid=None, parent_process_name=None, host="H", timestamp=None)})
+    det = {"scenario_id": "SCEN-X", "matched_steps": [{"element_id": "p1"}]}
+    index = {"evil.exe": {"name": "evil.exe", "occurrences": 12, "host_count": 4, "single_host": False,
+                          "first_seen": "t0", "last_seen": "t1"}}
+    st = _tstate(detections_provider=lambda: [det], backend=backend,
+                 baseline_provider=lambda n: index.get(n.casefold()))
+    hint = _baseline_hint(st, "SCEN-X")
+    assert hint["process"] == "evil.exe" and hint["occurrences"] == 12 and hint["host_count"] == 4
+    assert "honesty_note" in hint
+    # honest null cases
+    assert _baseline_hint(_tstate(), "SCEN-X") is None                                   # no provider
+    assert _baseline_hint(_tstate(baseline_provider=lambda n: None), "SCEN-X") is None    # no detection
+    st2 = _tstate(detections_provider=lambda: [det], backend=backend,
+                  baseline_provider=lambda n: None)                                       # process not in index
+    assert _baseline_hint(st2, "SCEN-X") is None
+
+
+def test_propose_response_carries_baseline_hint_key(app):
+    # End-to-end: scan to mint an alert, then propose — the response always carries a baseline_hint
+    # field (a well-formed dict when the process resolves, else null; never absent).
+    c = _client(app)
+    c.post("/api/alerts/scan")
+    alerts = c.get("/api/alerts").json()
+    if not alerts:
+        return  # no alert minted in this corpus config — nothing to assert
+    res = c.post(f"/api/tuning/propose_from_alert/{alerts[0]['id']}").json()
+    assert "baseline_hint" in res
+    if res["baseline_hint"] is not None:
+        assert {"process", "occurrences", "host_count", "honesty_note"} <= res["baseline_hint"].keys()

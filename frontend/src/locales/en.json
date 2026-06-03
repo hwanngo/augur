@@ -1125,6 +1125,8 @@
     "tunedOut": "Tuned out",
     "suppressedN": "suppressed",
     "downgradedN": "downgraded",
-    "nothingTuned": "Nothing is currently tuned out — every detection is shown as the engine ranked it."
+    "nothingTuned": "Nothing is currently tuned out — every detection is shown as the engine ranked it.",
+    "baselineHint": "Baseline: {{process}} ran {{occurrences}} times across {{hosts}} host(s) in this corpus.",
+    "baselineSingleHost": "Only one host — a rarer pattern; allowlist with care."
   }
 }

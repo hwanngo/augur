@@ -220,8 +220,8 @@ export default function AlertsPage() {
   const proposeAllowlist = async (a: AlertDetail) => {
     setBusy(true);
     try {
-      const res = await apiPost<{ draft: Record<string, unknown> }>(`/api/tuning/propose_from_alert/${a.id}`);
-      navigate('/tuning', { state: { draft: res.draft } });
+      const res = await apiPost<{ draft: Record<string, unknown>; baseline_hint: unknown }>(`/api/tuning/propose_from_alert/${a.id}`);
+      navigate('/tuning', { state: { draft: res.draft, baselineHint: res.baseline_hint } });
     } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedPropose'), 'error'); }
     finally { setBusy(false); }
   };

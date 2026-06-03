@@ -741,8 +741,18 @@ def create_app(log_paths: list[str] | None = None,
     from augur.hunts.router import attach_hunts
     attach_hunts(app, state, windowed_at=_windowed_cached, scenarios=scenarios, topology=topology)
     from augur.api.tuning import attach_tuning
+    from augur.api.rarity import process_frequency_index
+
+    @lru_cache(maxsize=1)   # static feed -> compute the process-frequency index once
+    def _process_freq_index() -> dict:
+        return process_frequency_index(log_paths)
+
+    def _baseline_provider(process_name: str):
+        return _process_freq_index().get(process_name.casefold())
+
     tuning_state = attach_tuning(app, state, detections_provider=lambda: all_detections,
-                                 backend=_pivot_backend, scenarios=scenarios, topology=topology)
+                                 backend=_pivot_backend, scenarios=scenarios, topology=topology,
+                                 baseline_provider=_baseline_provider)
     # Let the alerting scan path see the same allowlist (suppress before alerting/notify).
     if getattr(app.state, "alerting", None) is not None:
         app.state.alerting.tuning_store = tuning_state.tuning

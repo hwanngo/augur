@@ -25,6 +25,35 @@ HONESTY_NOTE = (
 )
 
 
+def process_frequency_index(log_paths) -> dict:
+    """casefolded process_name -> {name, occurrences, host_count, single_host, first_seen, last_seen}.
+
+    One read-only pass over process_create events — the same counting as compute_rarity but keyed by
+    process and NOT filtered to the rare tail, so a specific process's frequency can be looked up
+    (common OR rare). Powers the FP-tuning propose baseline hint: advisory only, never a verdict.
+    """
+    occ: dict = {}
+    hosts: dict = {}
+    first: dict = {}
+    last: dict = {}
+    disp: dict = {}
+    for ev in load_normalized(log_paths):
+        if ev.kind != "process_create" or not ev.process_name:
+            continue
+        k = ev.process_name.casefold()
+        ts = ev.timestamp.isoformat()
+        occ[k] = occ.get(k, 0) + 1
+        disp.setdefault(k, ev.process_name)
+        hosts.setdefault(k, set()).add(ev.host)
+        if k not in first or ts < first[k]:
+            first[k] = ts
+        if k not in last or ts > last[k]:
+            last[k] = ts
+    return {k: {"name": disp[k], "occurrences": occ[k], "host_count": len(hosts[k]),
+                "single_host": len(hosts[k]) == 1, "first_seen": first[k], "last_seen": last[k]}
+            for k in occ}
+
+
 def _key(dimension: str, ev):
     """Return (bucket_key, display_value) for the event, or None to skip (missing field / non-process)."""
     pname = ev.process_name

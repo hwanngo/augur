@@ -1125,6 +1125,8 @@
     "tunedOut": "Đã tinh chỉnh ẩn",
     "suppressedN": "đã ẩn",
     "downgradedN": "đã hạ cấp",
-    "nothingTuned": "Hiện không có gì bị ẩn — mọi phát hiện hiển thị đúng như engine xếp hạng."
+    "nothingTuned": "Hiện không có gì bị ẩn — mọi phát hiện hiển thị đúng như engine xếp hạng.",
+    "baselineHint": "Mức nền: {{process}} đã chạy {{occurrences}} lần trên {{hosts}} máy chủ trong kho dữ liệu này.",
+    "baselineSingleHost": "Chỉ một máy chủ — mẫu hiếm hơn; hãy cẩn trọng khi cho phép."
   }
 }

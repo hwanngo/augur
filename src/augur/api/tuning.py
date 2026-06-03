@@ -12,20 +12,28 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from augur.auth.deps import AuthState, require_role, verify_csrf
 from augur.enums import Zone
+from augur.graph.models import ProcessNode
 from augur.tuning.store import AllowlistStore, AllowlistEntry, ACTIONS, DOWNGRADE_BANDS
 from augur.tuning.apply import apply_allowlist
 
 tuning_router = APIRouter(prefix="/api/tuning", tags=["tuning"])
 
+BASELINE_HINT_NOTE = (
+    "Advisory only — frequency in THIS corpus, not a verdict. Common ≠ benign and rare ≠ malicious; "
+    "this just helps you judge whether the thing you are muting looks like routine baseline. You decide."
+)
+
 
 class _TuningState:
-    def __init__(self, store, *, detections_provider, backend, technique_index, scenarios, topology):
+    def __init__(self, store, *, detections_provider, backend, technique_index, scenarios, topology,
+                 baseline_provider=None):
         self.tuning = store
         self.detections_provider = detections_provider   # () -> list[public detection dict]
         self.backend = backend
         self.technique_index = technique_index            # {scenario_id: set[technique]}
         self.scenarios = scenarios
         self.topology = topology
+        self.baseline_provider = baseline_provider        # (process_name) -> freq row | None
 
 
 def _tstate(request: Request) -> _TuningState:
@@ -126,6 +134,43 @@ def _entry_view(e: AllowlistEntry, *, hit_count: int | None = None) -> dict:
     if hit_count is not None:
         view["hit_count"] = hit_count
     return view
+
+
+def _primary_process_name(det: dict, backend) -> str | None:
+    """The process name of the detection's deepest resolvable matched step (most-advanced action).
+    Resolved against the SAME backend the detections came from (so element ids always resolve, exactly
+    as build_pivot_graph resolves seeds). None if no process node is reachable / no backend."""
+    if backend is None:
+        return None
+    name = None
+    for step in det.get("matched_steps", []):
+        eid = step.get("element_id")
+        if not eid:
+            continue
+        rid = eid.split("|EXH|")[0] if "|EXH|" in eid else eid
+        node = backend.get_node(rid)
+        if isinstance(node, ProcessNode) and node.name:
+            name = node.name   # keep the deepest (last) one
+    return name
+
+
+def _baseline_hint(st: _TuningState, scenario_id: str) -> dict | None:
+    """Advisory rarity hint for the process at the centre of this scenario's detection. None if it can't
+    be substantiated (no provider / no detection / unresolved process / process absent from the index)."""
+    if st.baseline_provider is None:
+        return None
+    det = next((d for d in st.detections_provider() if d["scenario_id"] == scenario_id), None)
+    if det is None:
+        return None
+    pname = _primary_process_name(det, st.backend)
+    if not pname:
+        return None
+    row = st.baseline_provider(pname)
+    if row is None:
+        return None
+    return {"process": row["name"], "occurrences": row["occurrences"], "host_count": row["host_count"],
+            "single_host": row["single_host"], "first_seen": row["first_seen"],
+            "last_seen": row["last_seen"], "honesty_note": BASELINE_HINT_NOTE}
 
 
 def _live_result(st: _TuningState):
@@ -240,18 +285,20 @@ def propose_from_alert(alert_id: str, request: Request, user=Depends(require_rol
         "reason": f"FP triaged from alert {alert_id} by {user.username}",
         "source": "proposed", "source_alert_id": alert_id,
     }
-    # baseline_hint (rarity advisory) is deferred to a follow-up; kept null + honest so the UI
-    # never implies an auto-judgement. The analyst edits and approves the draft via POST /api/tuning.
-    return {"draft": draft, "baseline_hint": None,
+    # baseline_hint = advisory rarity for this scenario's process ("runs on N hosts, M times in the
+    # corpus"). Best-effort: null when it can't be substantiated. NEVER auto-fills the action or approves.
+    return {"draft": draft, "baseline_hint": _baseline_hint(st, alert.scenario_id),
             "note": ("Pre-filled draft — NOT saved. Review and POST to /api/tuning to apply. "
                      "Proposes a conservative DOWNGRADE, not a hard suppress.")}
 
 
-def attach_tuning(app: FastAPI, state: AuthState, *, detections_provider, backend, scenarios, topology) -> _TuningState:
+def attach_tuning(app: FastAPI, state: AuthState, *, detections_provider, backend, scenarios, topology,
+                  baseline_provider=None) -> _TuningState:
     store = AllowlistStore(state.conn)
     technique_index = {s.scenario_id: {m.technique for m in s.scenario_metadata.mitre_mappings}
                        for s in scenarios}
     app.state.tuning = _TuningState(store, detections_provider=detections_provider, backend=backend,
-                                    technique_index=technique_index, scenarios=scenarios, topology=topology)
+                                    technique_index=technique_index, scenarios=scenarios, topology=topology,
+                                    baseline_provider=baseline_provider)
     app.include_router(tuning_router)
     return app.state.tuning

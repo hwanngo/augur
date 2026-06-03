@@ -307,7 +307,15 @@
       "os": "Hệ điều hành",
       "ip": "IP",
       "role": "Vai trò"
-    }
+    },
+    "view": {
+      "graph": "Đồ thị",
+      "table": "Bảng"
+    },
+    "viewToggleLabel": "Chế độ xem topology",
+    "graphAria": "Bản đồ topology mạng: {{count}} tài sản trên {{zones}} vùng, tô màu theo mức nghiêm trọng.",
+    "legendFill": "Màu nền = mức nghiêm trọng của tài sản",
+    "honesty": "Vùng và mức nghiêm trọng lấy từ cấu hình topology. Máy chủ được nhóm theo vùng — đây KHÔNG phải bản đồ khả năng kết nối/liền kề mạng; topology không mô hình hóa liên kết máy-tới-máy."
   },
   "hostRisk": {
     "title": "Bảng rủi ro máy chủ",

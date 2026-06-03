@@ -307,7 +307,15 @@
       "os": "OS",
       "ip": "IP",
       "role": "Role"
-    }
+    },
+    "view": {
+      "graph": "Graph",
+      "table": "Table"
+    },
+    "viewToggleLabel": "Topology view",
+    "graphAria": "Network topology map: {{count}} assets across {{zones}} zones, colored by criticality.",
+    "legendFill": "Fill = asset criticality",
+    "honesty": "Zones and criticality come from the topology config. Hosts are grouped by zone — this is NOT a network-reachability or adjacency map; the topology models no host-to-host links."
   },
   "hostRisk": {
     "title": "Host Risk Board",

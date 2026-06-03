@@ -3,9 +3,15 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import Topology, { type Asset } from '../Topology';
+import Topology, { toElements, type Asset } from '../Topology';
 import useAuthStore from '../../store/auth';
 import { configureApi } from '../../lib/api';
+
+// Cytoscape renders to a canvas jsdom lacks — mock the lazy wrapper and capture props.
+let lastCyProps: any = null;
+vi.mock('react-cytoscapejs', () => ({
+  default: (props: any) => { lastCyProps = props; return <div data-testid="cy" />; },
+}));
 
 const server = setupServer();
 
@@ -27,9 +33,10 @@ afterEach(() => {
   server.close();
 });
 
+// The table tests render the Table view (graph is the default); the graph has its own tests below.
 function setup() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/?view=table']}>
       <Topology />
     </MemoryRouter>
   );
@@ -138,5 +145,28 @@ describe('Topology page', () => {
     await screen.findByText('dc01.corp');
     fireEvent.click(screen.getByText('Hostname'));   // the <Th>
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('toElements builds zone compound containers + host pills with criticality + parent', () => {
+    const els = toElements(TOPOLOGY_RESPONSE);
+    const zones = els.filter((e) => e.data.node_type === 'zone');
+    const hosts = els.filter((e) => e.data.node_type === 'host');
+    expect(zones.map((z) => z.data.id).sort()).toEqual(['zone:corp', 'zone:dmz']);
+    const dc = hosts.find((h) => h.data.id === 'host:dc01.corp');
+    expect(dc!.data.parent).toBe('zone:corp');           // child of its zone container
+    expect(dc!.data.criticality).toBe('CRITICAL');
+    expect(dc!.data.label).toBe('dc01.corp');            // hostname is the in-node label
+  });
+
+  it('renders the graph view by default and passes host elements to Cytoscape', async () => {
+    lastCyProps = null;
+    server.use(http.get('/api/topology', () => HttpResponse.json(TOPOLOGY_RESPONSE)));
+    render(<MemoryRouter initialEntries={['/']}><Topology /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByTestId('cy')).toBeInTheDocument());
+    const ids = (lastCyProps.elements as any[]).map((e) => e.data.id);
+    expect(ids).toContain('host:dc01.corp');
+    expect(ids).toContain('zone:corp');
+    // the table is NOT rendered in graph view
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

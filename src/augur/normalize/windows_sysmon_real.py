@@ -14,6 +14,25 @@ from augur.normalize.model import NormalizedEvent, _ext
 _KIND_BY_EID = {1: "process_create", 7: "image_load", 3: "network_connect", 22: "dns_query", 10: "behavior"}
 
 
+# Windows EventIDs are NOT unique across providers: Microsoft-Windows-Kernel-IO ALSO emits EventID 1
+# (volume-mount; no ProcessGuid/Image), Security emits its own EID 1, etc. A real Sysmon parser MUST
+# gate on the provider, not the bare EventID — otherwise a foreign EID-1 is mis-read as a Sysmon
+# process_create with process_guid=None, which crashes build_graph (None NetworkX node id).
+def _is_sysmon_provider(raw: dict) -> bool:
+    """True iff this record is Microsoft-Sysmon telemetry (or carries no provider hint at all).
+
+    Primary gate: SourceName == 'Microsoft-Windows-Sysmon' (real OTRF value). Fallback: Channel
+    contains 'Sysmon' (e.g. 'Microsoft-Windows-Sysmon/Operational') when SourceName is absent. A
+    record with NEITHER field is treated as Sysmon, preserving minimal/synthetic fixtures verbatim."""
+    src = raw.get("SourceName")
+    if src is not None:
+        return src == "Microsoft-Windows-Sysmon"
+    chan = raw.get("Channel")
+    if chan is not None:
+        return "Sysmon" in chan
+    return True  # no provider hint — keep (synthetic/minimal fixtures stay byte-identical)
+
+
 def _parse_ts(raw: dict) -> datetime:
     at = raw.get("@timestamp")
     if at:
@@ -47,6 +66,9 @@ def normalize(raw: dict) -> NormalizedEvent | None:
     kind = _KIND_BY_EID.get(eid)
     if kind is None:
         return None  # unmodeled EID — drop (do NOT raise; real captures are noisy)
+    if not _is_sysmon_provider(raw):
+        return None  # modeled EID from a FOREIGN provider (e.g. Kernel-IO EID-1 volume-mount) — drop,
+                     # do NOT mis-read as Sysmon process_create with a null ProcessGuid (build_graph crash)
 
     ts = _parse_ts(raw)
     host = raw.get("Hostname")  # NOT raw["host"] — that's the WEC forwarder

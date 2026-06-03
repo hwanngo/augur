@@ -145,3 +145,41 @@ def test_explicit_real_entry_ingests_untagged_events():
     assert len(out) == 1
     assert out[0].kind == "behavior"
     assert normalize_real_sysmon(_eid10_malicious()).kind == "behavior"
+
+
+def test_kernel_io_eid1_collision_returns_none():
+    # Microsoft-Windows-Kernel-IO also emits EventID 1 (volume-mount; no ProcessGuid). It is NOT
+    # Sysmon process_create and must be dropped, not mis-normalized to a null-guid process_create.
+    raw = {"EventID": 1, "Hostname": "H1", "SourceName": "Microsoft-Windows-Kernel-IO",
+           "Channel": "Microsoft-Windows-Kernel-IO/Operational", "VolumeName": "\\Device\\HarddiskVolume3"}
+    assert normalize(raw) is None
+
+
+def test_channel_only_non_sysmon_provider_returns_none():
+    # robustness fallback: no SourceName, Channel names a non-Sysmon provider -> dropped
+    raw = {"EventID": 1, "Hostname": "H1", "Channel": "Microsoft-Windows-Kernel-IO/Operational"}
+    assert normalize(raw) is None
+
+
+def test_real_sysmon_eid1_with_provider_still_normalizes():
+    raw = {"EventID": 1, "@timestamp": "2026-06-03T10:00:00.000Z", "Hostname": "H1",
+           "SourceName": "Microsoft-Windows-Sysmon", "Channel": "Microsoft-Windows-Sysmon/Operational",
+           "ProcessGuid": "{g}", "Image": "x.exe"}
+    ev = normalize(raw)
+    assert ev is not None and ev.kind == "process_create" and ev.process_guid == "{g}"
+
+
+def test_no_provider_hint_still_normalizes():
+    # minimal fixtures carry no SourceName/Channel — must stay byte-identical (treated as Sysmon)
+    raw = {"EventID": 1, "@timestamp": "2026-06-03T10:00:00.000Z", "Hostname": "H1",
+           "ProcessGuid": "{g}", "Image": "x.exe"}
+    assert normalize(raw) is not None
+
+
+def test_mixed_provider_list_drops_only_foreign_no_null_guid():
+    from augur.ingest.jsonl import read_jsonl
+    raws = read_jsonl("tests/fixtures/real/kernel_io_eid1_collision.jsonl")
+    out = normalize_real_sysmon_events(raws)
+    assert len(out) == 1                                   # Kernel-IO dropped, Sysmon kept
+    assert all(e.process_guid is not None for e in out)    # NO null-guid events reach build_graph
+    assert out[0].kind == "process_create"

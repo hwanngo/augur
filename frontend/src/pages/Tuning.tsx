@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Filter, AlertTriangle, Trash2, Info, VolumeX, ChevronDown } from 'lucide-react';
 import { apiGet, apiPost, apiDelete, ApiError } from '../lib/api';
@@ -47,6 +48,23 @@ export default function Tuning() {
     apiGet<Ledger>('/api/tuning/ledger').then(setLedger).catch(() => {});
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
+
+  // Prefill + open the form when arriving from an alert's "Propose allowlist (FP)" action.
+  const location = useLocation();
+  useEffect(() => {
+    const draft = (location.state as { draft?: Record<string, unknown> } | null)?.draft;
+    if (!draft) return;
+    setForm((f) => {
+      const next = { ...f };
+      for (const k of Object.keys(f) as (keyof typeof f)[]) {
+        if (k in draft && draft[k] != null) next[k] = String(draft[k]);
+      }
+      return next;
+    });
+    setShowForm(true);
+    // Clear router state so a refresh/back doesn't re-trigger the prefill.
+    window.history.replaceState({}, '');
+  }, [location.state]);
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 

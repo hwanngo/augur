@@ -554,7 +554,8 @@
       "resolutionNote": "Resolution note",
       "resolutionNoteRequired": "A resolution note is required to resolve or close.",
       "addComment": "Add a comment",
-      "unassigned": "Unassigned"
+      "unassigned": "Unassigned",
+      "falsePositiveHint": "Known-good? Mute or de-prioritize it via a tuning entry."
     },
     "actions": {
       "view": "View alert {{id}}",
@@ -576,7 +577,8 @@
       "commented": "Comment added",
       "failedAssign": "Failed to assign alert",
       "failedStatus": "Failed to update status",
-      "failedComment": "Failed to add comment"
+      "failedComment": "Failed to add comment",
+      "failedPropose": "Failed to build allowlist proposal"
     },
     "sla": {
       "label": "Open for {{duration}}",
@@ -602,7 +604,8 @@
       "clear": "Clear",
       "open": "Open alert",
       "noCase": "No alert case exists for this detection yet."
-    }
+    },
+    "proposeAllowlist": "Propose allowlist (FP)"
   },
   "savedFilters": {
     "recall": "Saved filters",

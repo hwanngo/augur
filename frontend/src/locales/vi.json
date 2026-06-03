@@ -554,7 +554,8 @@
       "resolutionNote": "Ghi chú giải quyết",
       "resolutionNoteRequired": "Cần ghi chú giải quyết để giải quyết hoặc đóng.",
       "addComment": "Thêm bình luận",
-      "unassigned": "Chưa phân công"
+      "unassigned": "Chưa phân công",
+      "falsePositiveHint": "Lành tính? Ẩn hoặc giảm ưu tiên bằng một mục tinh chỉnh."
     },
     "actions": {
       "view": "Xem cảnh báo {{id}}",
@@ -576,7 +577,8 @@
       "commented": "Đã thêm bình luận",
       "failedAssign": "Không phân công được cảnh báo",
       "failedStatus": "Không cập nhật được trạng thái",
-      "failedComment": "Không thêm được bình luận"
+      "failedComment": "Không thêm được bình luận",
+      "failedPropose": "Không tạo được đề xuất cho phép"
     },
     "sla": {
       "label": "Đang mở {{duration}}",
@@ -602,7 +604,8 @@
       "clear": "Xóa",
       "open": "Mở cảnh báo",
       "noCase": "Chưa có hồ sơ cảnh báo cho phát hiện này."
-    }
+    },
+    "proposeAllowlist": "Đề xuất cho phép (FP)"
   },
   "savedFilters": {
     "recall": "Bộ lọc đã lưu",

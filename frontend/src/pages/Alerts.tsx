@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
-import { Eye, Check, AlertTriangle, Loader2, Minus, Copy, X, Keyboard } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Eye, Check, AlertTriangle, Loader2, Minus, Copy, X, Keyboard, Filter } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, ApiError } from '../lib/api';
 import useAuthStore, { type Role } from '../store/auth';
@@ -95,6 +95,7 @@ function CopyButton({ text }: { text: string }) {
 
 export default function AlertsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const role = useAuthStore((s) => s.role);
   const user = useAuthStore((s) => s.user);
   const canAck = role != null && ROLE_RANK[role] >= ROLE_RANK.analyst;
@@ -211,6 +212,17 @@ export default function AlertsPage() {
       show(t('alerts.toasts.commented'));
       await loadDetail(a.id); await fetchAlerts();
     } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedComment'), 'error'); }
+    finally { setBusy(false); }
+  };
+
+  // FP feedback loop: ask the backend for a pre-filled allowlist draft for this alert, then hand it to
+  // the /tuning create form (via router state). Nothing is saved until the analyst reviews and submits.
+  const proposeAllowlist = async (a: AlertDetail) => {
+    setBusy(true);
+    try {
+      const res = await apiPost<{ draft: Record<string, unknown> }>(`/api/tuning/propose_from_alert/${a.id}`);
+      navigate('/tuning', { state: { draft: res.draft } });
+    } catch (err) { show(err instanceof ApiError ? err.message : t('alerts.toasts.failedPropose'), 'error'); }
     finally { setBusy(false); }
   };
 
@@ -534,6 +546,7 @@ export default function AlertsPage() {
         onAssign={(who) => void assign(detail, who)}
         onSetStatus={(s, note) => void setStatus(detail, s, note)}
         onComment={(text) => void addComment(detail, text)}
+        onPropose={() => void proposeAllowlist(detail)}
         onNoteRequired={() => show(t('alerts.detail.resolutionNoteRequired'), 'error')} />}
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} returnFocusRef={helpTriggerRef} />
     </div>
@@ -567,12 +580,13 @@ function SummaryCards({ summary, onSelect }:
   );
 }
 
-function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAck, onAssign, onSetStatus, onComment, onNoteRequired }:
+function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAck, onAssign, onSetStatus, onComment, onPropose, onNoteRequired }:
   { detail: AlertDetail; canAck: boolean; isAdmin: boolean; currentUser: string | null; busy: boolean;
     onClose: () => void; onAck: () => void;
     onAssign: (assignee: string) => void;
     onSetStatus: (status: WorkflowStatus, note: string) => void;
     onComment: (text: string) => void;
+    onPropose: () => void;
     onNoteRequired: () => void }) {
   const { t } = useTranslation();
   useEffect(() => {
@@ -650,6 +664,15 @@ function AlertDrawer({ detail, canAck, isAdmin, currentUser, busy, onClose, onAc
               {detail.events.map((e, i) => <li key={i}><span style={{ color: 'var(--muted)' }}>{e.ts ? new Date(e.ts).toLocaleString() : ''}</span> · {e.event} {e.actor ? <span style={{ color: 'var(--muted)' }}>({e.actor})</span> : null} {e.detail ? `— ${e.detail}` : ''}</li>)}
             </ul>
           </Section>
+          {canAck && (
+            <div className="flex items-center justify-between gap-2 pt-2 border-t flex-wrap" style={{ borderColor: 'var(--border)' }}>
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>{t('alerts.detail.falsePositiveHint')}</span>
+              <button type="button" onClick={onPropose} disabled={busy}
+                className="btn-ghost text-xs flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                <Filter size={13} aria-hidden /> {t('alerts.proposeAllowlist')}
+              </button>
+            </div>
+          )}
           {canAck && (
             <TriageActions detail={detail} isAdmin={isAdmin} currentUser={currentUser} busy={busy}
               onAssign={onAssign} onSetStatus={onSetStatus} onComment={onComment} onNoteRequired={onNoteRequired} />

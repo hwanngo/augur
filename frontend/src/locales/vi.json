@@ -1007,7 +1007,9 @@
     "seedNode": "Nút gốc",
     "spawned": "Sinh tiến trình",
     "exhibited": "Hành vi",
-    "runsOn": "Chạy trên"
+    "runsOn": "Chạy trên",
+    "pickPrompt": "Chọn một phát hiện để xoay trục:",
+    "noDetectionsYet": "Chưa có phát hiện nào trong kho dữ liệu hiện tại."
   },
   "timeline": {
     "title": "Dòng thời gian vụ việc",

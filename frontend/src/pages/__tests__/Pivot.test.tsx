@@ -100,9 +100,16 @@ describe('Pivot', () => {
     expect(screen.queryByText(/pivot\.truncated(?!.*edges)/)).not.toBeInTheDocument();
   });
 
-  it('shows the empty state when no detection is in the URL', () => {
+  it('shows the detection picker when no detection is in the URL', async () => {
+    const det = { scenario_id: 'SCEN-WIN-001', name: 'Pass-the-Hash', severity: 'CRITICAL',
+      proximity: 1, matched_steps: [], missing_steps: [], affected_hosts: ['WS-FIN-07'],
+      affected_zones: [], hunting_queries: [] };
+    vi.spyOn(api, 'apiGet').mockResolvedValue([det] as never);
     renderAt('');
-    expect(screen.getByText('pivot.noDetection')).toBeInTheDocument();
+    expect(screen.getByText('pivot.pickPrompt')).toBeInTheDocument();
+    // the picker lists the detection and links into the pivot
+    await waitFor(() => expect(screen.getByText('Pass-the-Hash')).toBeInTheDocument());
+    expect(screen.getByText(/SCEN-WIN-001 · 100%/)).toBeInTheDocument();
   });
 
   it('moduleNodeIds collects LOADED non-injected File nodes only', () => {

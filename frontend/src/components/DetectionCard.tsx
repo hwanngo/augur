@@ -66,7 +66,7 @@ const SEV_STYLE: Record<Detection['severity'], { bg: string; fg: string }> = {
   LOW:      { bg: '#23364a', fg: '#9fc7ef' },
 };
 
-function SevChip({ level }: { level: Detection['severity'] }) {
+export function SevChip({ level }: { level: Detection['severity'] }) {
   const { bg, fg } = SEV_STYLE[level];
   return (
     <span

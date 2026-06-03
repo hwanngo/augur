@@ -1007,7 +1007,9 @@
     "seedNode": "Seed",
     "spawned": "Spawned",
     "exhibited": "Exhibited",
-    "runsOn": "Runs on"
+    "runsOn": "Runs on",
+    "pickPrompt": "Pick a detection to pivot from:",
+    "noDetectionsYet": "No detections in the current corpus yet."
   },
   "timeline": {
     "title": "Case Timeline",

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { AlertTriangle, GitFork, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { apiGet, ApiError } from '../lib/api';
 
@@ -12,6 +12,7 @@ import { CRIT_STYLE, toCrit } from '../lib/criticality';
 import ExportCsvButton from '../components/ExportCsvButton';
 import ErrorBoundary from '../components/ErrorBoundary';
 import Dropdown from '../components/Dropdown';
+import { SevChip, type Detection } from '../components/DetectionCard';
 import { toCsv, downloadCsv, dateStamp, type CsvColumn } from '../lib/csv';
 
 interface PivotNode {
@@ -197,6 +198,68 @@ function layoutOptions(name: string): Record<string, unknown> {
   return { ...base, spacingFactor: 1.3, directed: true };
 }
 
+/** Empty-state picker: reached when /pivot has no ?detection=. Lists current detections so the
+ *  sidebar nav item is self-sufficient (no need to detour through the Dashboard). */
+function PivotPicker() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [dets, setDets] = useState<Detection[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiGet<Detection[]>('/api/detections')
+      .then(setDets)
+      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Failed to load detections'));
+  }, []);
+
+  const go = (id: string) => navigate(`/pivot?detection=${encodeURIComponent(id)}`);
+
+  return (
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-4">
+      <div className="flex items-center gap-2">
+        <GitFork size={18} aria-hidden style={{ color: 'var(--accent)' }} />
+        <h1 className="text-lg font-semibold" style={{ color: 'var(--fg)' }}>{t('pivot.title')}</h1>
+      </div>
+      <p className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.pickPrompt')}</p>
+
+      {error && (
+        <div className="rounded-xl border p-3 flex items-center gap-2 text-sm" role="alert"
+             style={{ background: '#2a1a1a', borderColor: '#a02020', color: '#ffb4ab' }}>
+          <AlertTriangle size={14} aria-hidden /> {error}
+        </div>
+      )}
+
+      {dets && dets.length === 0 && !error && (
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.noDetectionsYet')}</p>
+      )}
+
+      {dets && dets.length > 0 && (
+        <ul className="space-y-1.5">
+          {dets.map((d) => (
+            <li key={d.scenario_id}>
+              <button
+                type="button"
+                onClick={() => go(d.scenario_id)}
+                className="w-full flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:brightness-125"
+                style={{ borderColor: 'var(--border)', background: 'var(--panel)' }}
+              >
+                <SevChip level={d.severity} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm truncate" style={{ color: 'var(--fg)' }}>{d.name}</span>
+                  <span className="block text-xs tabular-nums truncate" style={{ color: 'var(--muted)' }}>
+                    {d.scenario_id} · {Math.round(d.proximity * 100)}% · {d.affected_hosts.join(', ') || '—'}
+                  </span>
+                </span>
+                <ChevronRight size={16} aria-hidden style={{ color: 'var(--muted)' }} className="flex-shrink-0" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function Pivot() {
   const { t } = useTranslation();
   // Snapshot t into a ref so the fetch effect can use it without listing it as a dep
@@ -251,13 +314,7 @@ export default function Pivot() {
     setSearchParams(next);
   };
 
-  if (!detection) {
-    return (
-      <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.noDetection')}</p>
-      </div>
-    );
-  }
+  if (!detection) return <PivotPicker />;
 
   return (
     <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">

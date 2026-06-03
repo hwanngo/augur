@@ -11,15 +11,19 @@ interface ScenarioRow {
   name: string;
   os_family: string;
   applicable_zones: string[];
+  synthesizable: boolean;
 }
 interface Asset { hostname: string; os: string; zone: string; }
 interface Topology { zones: string[]; assets: Asset[]; }
 interface FeedSummary { total_events: number; baseline_events: number; injected_events: number; }
 interface DrillResult {
   scenario_id: string;
-  host: string;
+  host: string | null;
   detection: Detection | null;
-  feed_summary: FeedSummary;
+  feed_summary: FeedSummary | null;
+  mode: 'inject' | 'replay';
+  note: string;
+  replay_hosts?: string[];
 }
 
 // Client-side OS family mapping — mirrors metrics.coverage._os_to_family substring order.
@@ -54,6 +58,8 @@ export default function Drill() {
   }, [params, scenarios]);
 
   const selected = scenarios.find((s) => s.scenario_id === scenarioId) ?? null;
+  // Replay mode for non-synthesizable scenarios: no host choice, no synth feed.
+  const replayMode = selected != null && !selected.synthesizable;
 
   // [AUDIT #1] host options = assets whose OS family matches AND whose zone ∈ applicable_zones.
   const hostOptions = useMemo(() => {
@@ -70,9 +76,11 @@ export default function Drill() {
   }, [hostOptions, host]);
 
   const runDrill = () => {
-    if (!scenarioId || !host) return;
+    if (!scenarioId) return;
+    if (!replayMode && !host) return;           // synth requires a host; replay ignores it
     setRunning(true); setError(null); setResult(null);
-    apiPost<DrillResult>('/api/drill', { scenario_id: scenarioId, host })
+    // Replay ignores host server-side; send "" to satisfy the required-string body schema.
+    apiPost<DrillResult>('/api/drill', { scenario_id: scenarioId, host: replayMode ? '' : host })
       .then(setResult)
       .catch((e: unknown) => setError(e instanceof ApiError ? e.message : t('drill.failed')))
       .finally(() => setRunning(false));
@@ -80,6 +88,7 @@ export default function Drill() {
 
   const det = result?.detection ?? null;
   const pct = det ? Math.round(det.proximity * 100) : 0;
+  const isReplayResult = result?.mode === 'replay';
 
   return (
     <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
@@ -87,7 +96,9 @@ export default function Drill() {
         <h1 className="text-lg font-semibold flex items-center gap-2" style={{ color: 'var(--fg)' }}>
           <Crosshair size={18} aria-hidden /> {t('drill.title')}
         </h1>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>{t('drill.subtitle')}</p>
+        <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
+          {replayMode ? t('drill.replaySubtitle') : t('drill.subtitle')}
+        </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -102,19 +113,22 @@ export default function Drill() {
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
-          {t('drill.selectHost')}
-          <Dropdown
-            aria-label={t('drill.selectHost')}
-            value={host}
-            onChange={setHost}
-            disabled={!selected}
-            placeholder="—"
-            options={hostOptions.map((a) => ({ value: a.hostname, label: a.hostname }))}
-          />
-        </label>
+        {!replayMode && (
+          <label className="flex flex-col gap-1 text-xs" style={{ color: 'var(--muted)' }}>
+            {t('drill.selectHost')}
+            <Dropdown
+              aria-label={t('drill.selectHost')}
+              value={host}
+              onChange={setHost}
+              disabled={!selected}
+              placeholder="—"
+              options={hostOptions.map((a) => ({ value: a.hostname, label: a.hostname }))}
+            />
+          </label>
+        )}
 
-        <button type="button" onClick={runDrill} disabled={!scenarioId || !host || running}
+        <button type="button" onClick={runDrill}
+                disabled={!scenarioId || (!replayMode && !host) || running}
                 className="btn-primary px-3 py-1.5 text-xs rounded-lg flex items-center gap-2">
           {running && (
             <span
@@ -123,11 +137,13 @@ export default function Drill() {
               aria-hidden
             />
           )}
-          {running ? t('drill.running') : t('drill.run')}
+          {running
+            ? (replayMode ? t('drill.replayRunning') : t('drill.running'))
+            : (replayMode ? t('drill.replay') : t('drill.run'))}
         </button>
       </div>
 
-      {selected && hostOptions.length === 0 && (
+      {!replayMode && selected && hostOptions.length === 0 && (
         <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('drill.noHostForOs')}</p>
       )}
 
@@ -141,16 +157,31 @@ export default function Drill() {
       {result && (
         <div className="space-y-3">
           <div className="text-sm font-semibold" style={{ color: det ? 'var(--accent)' : 'var(--muted)' }}>
-            {det ? `✓ ${t('drill.detectedAt', { pct })}` : t('drill.notDetected')}
+            {det
+              ? `✓ ${t('drill.detectedAt', { pct })}`
+              : (isReplayResult ? t('drill.replayNotPresent') : t('drill.notDetected'))}
           </div>
           {det && <DetectionCard d={det} onOpenCase={() => {}} />}
-          <p className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
-            {t('drill.feedSummary', {
-              total: result.feed_summary.total_events,
-              baseline: result.feed_summary.baseline_events,
-              injected: result.feed_summary.injected_events,
-            })}
-          </p>
+          {isReplayResult ? (
+            <div className="space-y-1">
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('drill.replayNote')}</p>
+              {result.replay_hosts && result.replay_hosts.length > 0 && (
+                <p className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
+                  {t('drill.replayMatchedOn', { hosts: result.replay_hosts.join(', ') })}
+                </p>
+              )}
+            </div>
+          ) : (
+            result.feed_summary && (
+              <p className="text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
+                {t('drill.feedSummary', {
+                  total: result.feed_summary.total_events,
+                  baseline: result.feed_summary.baseline_events,
+                  injected: result.feed_summary.injected_events,
+                })}
+              </p>
+            )
+          )}
         </div>
       )}
     </div>

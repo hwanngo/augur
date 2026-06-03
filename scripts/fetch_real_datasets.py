@@ -16,13 +16,44 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 DEST_ROOT = _ROOT / "datasets" / "real"
 
-# name -> zip URL (OTRF Security-Datasets, atomic windows credential_access)
+_BASE = "https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/windows/"
+
+# name -> zip URL (OTRF Security-Datasets, atomic windows). Paths verified against live captures.
 REGISTRY: dict[str, str] = {
     "empire_mimikatz_logonpasswords": (
-        "https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/"
-        "windows/credential_access/host/empire_mimikatz_logonpasswords.zip"
+        _BASE + "credential_access/host/empire_mimikatz_logonpasswords.zip"
+    ),
+    # ── Wave 1: EID-1 process_create command-line LOLBin captures ──────────────
+    "cmd_dumping_ntds_dit_file_ntdsutil": (
+        _BASE + "credential_access/host/cmd_dumping_ntds_dit_file_ntdsutil.zip"
+    ),
+    "cmd_sam_copy_esentutl": (
+        _BASE + "credential_access/host/cmd_sam_copy_esentutl.zip"
+    ),
+    "cmd_mshta_vbscript_execute_psh": (
+        _BASE + "defense_evasion/host/cmd_mshta_vbscript_execute_psh.zip"
+    ),
+    "empire_uac_shellapi_fodhelper": (
+        _BASE + "privilege_escalation/host/empire_uac_shellapi_fodhelper.zip"
+    ),
+    "cmd_bitsadmin_download_psh_script": (
+        _BASE + "defense_evasion/host/cmd_bitsadmin_download_psh_script.zip"
+    ),
+    "empire_schtasks_creation_execution_elevated_user": (
+        _BASE + "persistence/host/empire_schtasks_creation_execution_elevated_user.zip"
     ),
 }
+
+# Wave-1 suite: the 7 tags surfaced by `--real all` (registry order = deterministic feed order).
+WAVE1: list[str] = [
+    "empire_mimikatz_logonpasswords",
+    "cmd_dumping_ntds_dit_file_ntdsutil",
+    "cmd_sam_copy_esentutl",
+    "cmd_mshta_vbscript_execute_psh",
+    "empire_uac_shellapi_fodhelper",
+    "cmd_bitsadmin_download_psh_script",
+    "empire_schtasks_creation_execution_elevated_user",
+]
 
 
 def fetch(name: str) -> Path:
@@ -92,6 +123,15 @@ def main(argv: list[str]) -> int:
     if "--tag" in args:
         do_tag = True
         args = [a for a in args if a != "--tag"]
+    if "--suite" in args:
+        i = args.index("--suite")
+        suite = args[i + 1] if i + 1 < len(args) else ""
+        if suite != "wave1":
+            raise SystemExit(f"unknown suite {suite!r}; known: wave1")
+        # `--suite wave1` implies fetch+tag of the whole WAVE1 list.
+        for name in WAVE1:
+            fetch_and_tag(name)
+        return 0
     names = args or list(REGISTRY)
     for name in names:
         if do_tag:

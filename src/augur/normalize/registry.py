@@ -1,7 +1,7 @@
 from typing import Callable, Protocol, runtime_checkable
 
 from augur.normalize.model import NormalizedEvent
-from augur.normalize import windows_sysmon, linux_auditd, macos_esf
+from augur.normalize import windows_sysmon, linux_auditd, macos_esf, windows_sysmon_real
 
 
 @runtime_checkable
@@ -11,6 +11,7 @@ class Normalizer(Protocol):
 
 REGISTRY: dict[str, Callable[[dict], NormalizedEvent | None]] = {
     "windows_sysmon": windows_sysmon.normalize,
+    "windows_sysmon_real": windows_sysmon_real.normalize,
     "linux_auditd": linux_auditd.normalize,
     "macos_esf": macos_esf.normalize,
 }

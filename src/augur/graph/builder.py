@@ -45,6 +45,19 @@ def build_graph(events: list[NormalizedEvent], topology: Topology, backend: Grap
             backend.add_file(fnode)
             backend.add_edge(ev.process_guid, fid, "LOADED", ev.timestamp, is_injected=ev.is_injected)
         elif ev.kind == "behavior":
+            if backend.get_node(ev.process_guid) is None:
+                # First real-data-driven correctness fix: a behavior event is its own provenance of
+                # last resort when the actor's process_create (EID 1) predates the capture window.
+                # if-absent ⇒ strict NO-OP on synthetic data (the actor always has a process_create
+                # first there, so get_node is non-None). Mirrors the process_create branch's
+                # ProcessNode shape exactly so an upserted node is shaped identically to a normal one.
+                # No RUNS_ON edge: host_of's name-fallback keeps Topology authoritative for zone.
+                backend.add_process(ProcessNode(
+                    id=ev.process_guid, name=ev.process_name, path=ev.process_path,
+                    command_line=ev.command_line, parent_guid=ev.parent_process_guid,
+                    parent_process_name=ev.parent_process_name, host=ev.host,
+                    timestamp=ev.timestamp, user_sid=ev.user_sid,
+                    integrity_level=ev.integrity_level, hashes=ev.hashes))
             backend.add_edge(ev.process_guid, ev.process_guid, "EXHIBITED", ev.timestamp,
                              behavior=ev.behavior, target=ev.target,
                              granted_access=ev.granted_access, reason=ev.reason)

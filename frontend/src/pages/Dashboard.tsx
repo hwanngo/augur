@@ -54,6 +54,7 @@ export default function Dashboard() {
   const [zone, setZone] = useState('');
   const [range, setRange] = useState<TimeRange>({ preset: 'all', from: null, to: null });
   const showToast = useToast();
+  const [realData, setRealData] = useState(false);
 
   const applySavedFilter = useCallback((f: DashboardFilter) => {
     setSeverity(f.severity);
@@ -103,6 +104,13 @@ export default function Dashboard() {
       .catch(() => setMomentum(new Map()));   // momentum is progressive enhancement; never blocks cards
   }, [range.from, range.to]);
 
+  // Read-only "real dataset" flag from the liveness probe (default false ⇒ no banner).
+  useEffect(() => {
+    apiGet<{ real_data?: boolean }>('/api/health')
+      .then((h) => setRealData(Boolean(h.real_data)))
+      .catch(() => setRealData(false));   // health is best-effort; never blocks the page
+  }, []);
+
   // Zone option union computed client-side from the loaded detections.
   const zoneOptions = Array.from(
     new Set(all.flatMap((d) => d.affected_zones))
@@ -146,6 +154,16 @@ export default function Dashboard() {
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {realData && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium"
+          style={{ background: 'var(--warn-bg, #3a2a00)', color: 'var(--warn-fg, #ffcc66)' }}
+        >
+          <AlertTriangle size={14} />
+          {t('dashboard.realDatasetBanner')}
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>

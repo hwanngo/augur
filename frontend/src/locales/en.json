@@ -49,6 +49,7 @@
   },
   "dashboard": {
     "title": "Detections",
+    "realDatasetBanner": "REAL DATASET — live detections are computed from a real captured telemetry feed, not synthetic data.",
     "search": "Search by name, ID, or host…",
     "detectionCount_one": "{{count}} detection at ≥ {{proximity}} proximity",
     "detectionCount_other": "{{count}} detections at ≥ {{proximity}} proximity",

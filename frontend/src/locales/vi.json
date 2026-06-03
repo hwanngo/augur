@@ -49,6 +49,7 @@
   },
   "dashboard": {
     "title": "Phát hiện",
+    "realDatasetBanner": "DỮ LIỆU THẬT — các phát hiện được tính từ nguồn telemetry thật đã thu thập, không phải dữ liệu tổng hợp.",
     "search": "Tìm theo tên, ID hoặc máy…",
     "detectionCount_one": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",
     "detectionCount_other": "{{count}} phát hiện tại ≥ {{proximity}} độ gần",

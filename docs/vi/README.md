@@ -439,3 +439,35 @@ Không có gì tự động vào thư viện. Engine xác định luận sử d�
 | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | Tài liệu tham khảo lược đồ YAML đầy đủ, toán tử khớp, ngữ nghĩa `temporal_link`, danh sách kiểm tra từng bước để thêm kịch bản |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Quy trình phát triển, kỳ vọng TDD, thêm nguồn nhật ký, thêm marker hành vi, quy ước commit |
 | [THREAT_MODEL.md](../en/THREAT_MODEL.md) | Mô hình mối đe dọa bảo mật cho dịch vụ Augur: xác thực, CSRF, quản lý phiên, ranh giới tin cậy |
+
+## Chạy tập dữ liệu thật trên web console
+
+Augur có sẵn một đường kiểm chứng dữ liệu thật, xác định (deterministic): một bản ghi Sysmon thật từ OTRF
+Security-Datasets (`empire_mimikatz_logonpasswords`) được phát hiện bởi `SCEN-REAL-WIN-T1003-001` (Real LSASS
+Credential Dump, T1003.001) ở độ gần 1.0 mức CRITICAL trên `WORKSTATION5.theshire.local`.
+
+```bash
+# 1. Tải + gắn thẻ tập dữ liệu OTRF thật (idempotent; vào datasets/real/ đã bị gitignore).
+#    --tag chèn "source_type": "windows_sysmon_real" vào từng bản ghi để registry định tuyến đúng
+#    qua bộ chuẩn hóa Sysmon thật.
+uv run python scripts/fetch_real_datasets.py --tag empire_mimikatz_logonpasswords
+
+# 2. Phục vụ console trên tập dữ liệu thật (tự tải+gắn thẻ nếu bỏ qua bước 1).
+uv run python -m augur.demo --real            # tập mặc định: empire_mimikatz_logonpasswords
+#   → khởi tạo admin / dev-password-123, phục vụ tại http://127.0.0.1:8000
+```
+
+Đăng nhập (`admin` / `dev-password-123`) và mở Dashboard: `SCEN-REAL-WIN-T1003-001` kích hoạt CRITICAL ở 1.0
+trên `WORKSTATION5.theshire.local`, xuất hiện banner **REAL DATASET** chỉ-đọc, và ghi chú trung thực của lớp
+IOC phản ánh telemetry thật (IP đích là thật, không phải dải tài liệu RFC-5737).
+
+Kiểm chứng không trình duyệt:
+
+```bash
+uv run python -m augur.demo --real --no-serve   # in ra phát hiện thật rồi thoát
+```
+
+**Giới hạn đã biết (v1):** endpoint quét cảnh báo thủ công và bộ giám sát nền (env-gated) vẫn mặc định dùng
+kịch bản/topology tổng hợp, nên sẽ không hiển thị kịch bản thật ở chế độ `--real`. Các route phân tích trên
+Dashboard (detections / host risk / timeline / pivot / IOC / rarity) là phần bàn giao của v1; việc luồng
+scenarios/topology vào quét cảnh báo là một bước tiếp theo sạch sẽ.

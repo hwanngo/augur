@@ -439,3 +439,35 @@ Nothing auto-enters the library. The deterministic engine that consumes scenario
 | [SCENARIO_FORMAT.md](SCENARIO_FORMAT.md) | Full YAML schema reference, matching operators, `temporal_link` semantics, step-by-step checklist for adding a scenario |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Dev workflow, TDD expectations, adding log sources, adding behavior markers, commit conventions |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Security threat model for the Augur service itself: auth, CSRF, session management, trust boundaries |
+
+## Running a real dataset in the console
+
+Augur ships a deterministic real-data validation path: a real OTRF Security-Datasets Sysmon capture
+(`empire_mimikatz_logonpasswords`) detected by `SCEN-REAL-WIN-T1003-001` (Real LSASS Credential Dump,
+T1003.001) at proximity 1.0 CRITICAL on `WORKSTATION5.theshire.local`.
+
+```bash
+# 1. Fetch + tag the real OTRF dataset (idempotent; into gitignored datasets/real/).
+#    --tag injects "source_type": "windows_sysmon_real" on each record so the registry routes it
+#    through the real-Sysmon normalizer.
+uv run python scripts/fetch_real_datasets.py --tag empire_mimikatz_logonpasswords
+
+# 2. Serve the console on the real dataset (auto-fetches+tags if step 1 was skipped).
+uv run python -m augur.demo --real            # default dataset: empire_mimikatz_logonpasswords
+#   → bootstraps admin / dev-password-123, serves http://127.0.0.1:8000
+```
+
+Log in (`admin` / `dev-password-123`) and open the Dashboard: `SCEN-REAL-WIN-T1003-001` fires CRITICAL at
+1.0 on `WORKSTATION5.theshire.local`, a read-only **REAL DATASET** banner appears, and the IOC overlay's
+honesty note reflects real telemetry (destination IPs are real, not RFC-5737 documentation ranges).
+
+Headless verification (no browser):
+
+```bash
+uv run python -m augur.demo --real --no-serve   # prints the real detection then exits
+```
+
+**Known limitation (v1):** the manual alert-scan endpoint and the env-gated background monitor still default
+to the synthetic scenarios/topology, so they will not surface the real scenario in `--real` mode. The
+Dashboard analyst routes (detections / host risk / timeline / pivot / IOC / rarity) are the v1 deliverable;
+threading scenarios/topology into the alerting scan is a clean follow-up.

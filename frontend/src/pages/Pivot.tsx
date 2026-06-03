@@ -35,6 +35,20 @@ interface PivotResponse {
 
 export type CyElement = { data: Record<string, unknown>; classes?: string };
 
+// Minimal structural type for the Cytoscape core + collections we touch (the real lib is lazy-loaded).
+type CyColl = { addClass: (c: string) => void; removeClass: (c: string) => void };
+type CyNode = {
+  id: () => string;
+  closedNeighborhood: () => CyColl;
+  connectedEdges: () => CyColl;
+};
+type CyCore = {
+  on: (ev: string, sel: string, cb: (e: { target: CyNode }) => void) => void;
+  batch: (fn: () => void) => void;
+  elements: () => CyColl;
+  edges: () => CyColl;
+};
+
 const NODE_EXPORT: CsvColumn<PivotNode>[] = [
   { header: 'id', value: (n) => n.id },
   { header: 'node_type', value: (n) => n.node_type },
@@ -45,10 +59,19 @@ const NODE_EXPORT: CsvColumn<PivotNode>[] = [
   { header: 'seed', value: (n) => (n.seed ? 'true' : 'false') },
 ];
 
+/** Display label: basename a path-like name (real Sysmon sets ProcessName to the full image PATH,
+ *  so the in-node pill would otherwise read "C:\Windows\System32\…"). Host/basename labels pass through.
+ *  The full value is preserved on the node data (and in the CSV export). */
+export function displayLabel(label: string): string {
+  if (!label.includes('\\') && !label.includes('/')) return label;
+  const parts = label.split(/[\\/]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : label;
+}
+
 /** Map the API result into Cytoscape elements. Deeper-than-1 hops start hidden until tapped. */
 export function toElements(data: PivotResponse): CyElement[] {
   const nodes: CyElement[] = data.nodes.map((n) => ({
-    data: { ...n },
+    data: { ...n, label: displayLabel(n.label) },
     classes: n.hop > 1 ? 'hidden' : '',
   }));
   const edges: CyElement[] = data.edges.map((e) => ({
@@ -88,31 +111,91 @@ export function revealNeighbors(elements: CyElement[], nodeId: string): CyElemen
   });
 }
 
-function critColor(c: string): string {
+function critBg(c: string): string {
   return CRIT_STYLE[toCrit(c)].bg;
+}
+function critFg(c: string): string {
+  return CRIT_STYLE[toCrit(c)].fg;
+}
+
+/** Module File nodes = LOADED libraries that are not injected — the system-DLL noise we collapse by default.
+ *  Injected files stay visible (they are the interesting artifact). */
+export function moduleNodeIds(data: PivotResponse): Set<string> {
+  const fileById = new Map(data.nodes.filter((n) => n.node_type === 'File').map((n) => [n.id, n] as const));
+  const ids = new Set<string>();
+  for (const e of data.edges) {
+    if (e.edge_type !== 'LOADED') continue;
+    const f = fileById.get(e.dst);
+    if (f && !f.is_injected) ids.add(f.id);
+  }
+  return ids;
+}
+
+/** Toggle module visibility on module nodes + any edge touching one. When hiding, add `module-hidden`
+ *  (resolves to display:none). When showing, clear BOTH `module-hidden` and the hop-depth `.hidden` so
+ *  modules reveal fully regardless of BFS hop (most loaded DLLs sit at hop ≥ 2). Pure / testable. */
+export function applyModuleHidden(elements: CyElement[], moduleIds: Set<string>, show: boolean): CyElement[] {
+  return elements.map((el) => {
+    const d = el.data as { id?: string; source?: string; target?: string };
+    const touches = d.source
+      ? moduleIds.has(d.source) || moduleIds.has(d.target as string)
+      : moduleIds.has(d.id as string);
+    if (!touches) return el;
+    const classes = new Set((el.classes ?? '').split(/\s+/).filter(Boolean));
+    if (show) { classes.delete('module-hidden'); classes.delete('hidden'); }
+    else { classes.add('module-hidden'); }
+    return { ...el, classes: [...classes].join(' ') };
+  });
 }
 
 const STYLESHEET = [
+  // Base node: a pill whose name is centered INSIDE it; fill+text are the AA-safe criticality pair.
   { selector: 'node', style: {
-      label: 'data(label)', 'font-size': 9, color: '#c9d1d9', 'text-valign': 'bottom',
-      'text-margin-y': 3, width: 26, height: 26, 'border-width': 1, 'border-color': '#30363d',
-      'background-color': (ele: { data: (k: string) => string }) => critColor(ele.data('criticality')),
+      label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center',
+      'text-wrap': 'ellipsis', 'text-max-width': 150, 'font-size': 11, 'font-weight': 600,
+      color: (ele: { data: (k: string) => string }) => critFg(ele.data('criticality')),
+      'background-color': (ele: { data: (k: string) => string }) => critBg(ele.data('criticality')),
+      shape: 'round-rectangle', 'corner-radius': 9, width: 'label', height: 'label', padding: '9px',
+      'border-width': 1, 'border-color': '#30363d',
+      'transition-property': 'background-opacity, text-opacity, border-color', 'transition-duration': '150ms',
     } },
-  { selector: 'node[node_type = "Host"]', style: { shape: 'round-rectangle', width: 34, height: 34 } },
-  { selector: 'node[node_type = "Process"]', style: { shape: 'ellipse' } },
-  { selector: 'node[node_type = "File"]', style: { shape: 'diamond' } },
-  { selector: 'node[?seed]', style: { 'border-width': 3, 'border-color': '#58a6ff' } },
+  { selector: 'node[node_type = "Host"]', style: {
+      'font-weight': 700, 'font-size': 12, 'border-width': 2, 'border-color': '#6e7681',
+      'text-transform': 'uppercase' } },
+  { selector: 'node[node_type = "File"]', style: { 'font-size': 10, 'border-style': 'dashed' } },
+  { selector: 'node[?is_injected]', style: { 'border-color': '#f85149', 'border-width': 2, 'border-style': 'solid' } },
+  { selector: 'node[?seed]', style: {
+      'border-width': 2, 'border-color': '#58a6ff', 'font-size': 12, 'z-index': 10,
+      'outline-width': 3, 'outline-color': '#1f6feb', 'outline-opacity': 0.5, 'outline-offset': 2 } },
+  { selector: 'node.faded', style: { 'background-opacity': 0.18, 'text-opacity': 0.22, 'border-opacity': 0.2 } },
   { selector: '.hidden', style: { display: 'none' } },
+  { selector: '.module-hidden', style: { display: 'none' } },
+  // Edges: no label by default; type encoded by color + line style. Hover reveals the label (.elabel).
   { selector: 'edge', style: {
-      label: 'data(label)', 'font-size': 7, color: '#8b949e', width: 1, 'line-color': '#30363d',
-      'target-arrow-color': '#30363d', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
-    } },
-  { selector: 'edge[?is_injected]', style: { 'line-color': '#f85149', 'target-arrow-color': '#f85149',
-      'line-style': 'dashed', width: 2 } },
+      width: 1.2, 'line-color': '#3d444d', 'curve-style': 'bezier', 'arrow-scale': 0.8,
+      'target-arrow-color': '#3d444d', 'target-arrow-shape': 'triangle',
+      'transition-property': 'line-color, width, opacity', 'transition-duration': '150ms' } },
+  { selector: 'edge[edge_type = "SPAWNED"]', style: { 'line-color': '#539bf5', 'target-arrow-color': '#539bf5', width: 1.6 } },
+  { selector: 'edge[edge_type = "EXHIBITED"]', style: { 'line-color': '#bc8cff', 'target-arrow-color': '#bc8cff', 'line-style': 'dashed' } },
+  { selector: 'edge[edge_type = "RUNS_ON"]', style: { 'line-color': '#444c56', 'target-arrow-color': '#444c56', 'line-style': 'dotted' } },
+  { selector: 'edge[edge_type = "LOADED"]', style: { 'line-color': '#2d333b', 'target-arrow-color': '#2d333b', width: 0.8 } },
+  { selector: 'edge[?is_injected]', style: { 'line-color': '#f85149', 'target-arrow-color': '#f85149', 'line-style': 'dashed', width: 2 } },
+  { selector: 'edge.faded', style: { opacity: 0.07 } },
+  { selector: 'edge.elabel', style: {
+      label: 'data(label)', 'font-size': 8, color: '#adbac7', 'text-rotation': 'autorotate',
+      'text-background-color': '#161b22', 'text-background-opacity': 0.85, 'text-background-padding': '2px' } },
 ];
 
 const LAYOUTS = ['cose', 'breadthfirst', 'concentric'] as const;
 const HOPS = [1, 2, 3] as const;
+
+/** Layout options tuned so label-sized pills do not overlap. */
+function layoutOptions(name: string): Record<string, unknown> {
+  const base = { name, animate: false, padding: 36, nodeDimensionsIncludeLabels: true };
+  if (name === 'cose') return { ...base, nodeRepulsion: 9000, idealEdgeLength: 110, componentSpacing: 90, nestingFactor: 0.9 };
+  if (name === 'concentric') return { ...base, minNodeSpacing: 44, concentric: (n: { data: (k: string) => number }) => 10 - (n.data('hop') ?? 0), levelWidth: () => 1 };
+  return { ...base, spacingFactor: 1.3, directed: true };
+}
 
 export default function Pivot() {
   const { t } = useTranslation();
@@ -129,6 +212,7 @@ export default function Pivot() {
   const [data, setData] = useState<PivotResponse | null>(null);
   const [elements, setElements] = useState<CyElement[]>([]);
   const [layout, setLayout] = useState<(typeof LAYOUTS)[number]>('cose');
+  const [showModules, setShowModules] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,16 +221,24 @@ export default function Pivot() {
     setLoading(true);
     setError(null);
     setData(null);
+    setShowModules(false);
     apiGet<PivotResponse>(`/api/pivot_graph?detection=${encodeURIComponent(detection)}&hops=${hops}`)
       .then((d) => { setData(d); setElements(toElements(d)); setLoading(false); })
       .catch((err: unknown) => {
         setError(err instanceof ApiError ? err.message : tRef.current('pivot.failedLoad'));
         setLoading(false);
       });
-   
+
   }, [detection, hops]);
 
-  const cyLayout = useMemo(() => ({ name: layout, animate: false }), [layout]);
+  const cyLayout = useMemo(() => layoutOptions(layout), [layout]);
+
+  // System-module File nodes are collapsed by default to clear the DLL hairball.
+  const moduleIds = useMemo(() => (data ? moduleNodeIds(data) : new Set<string>()), [data]);
+  const shownElements = useMemo(
+    () => applyModuleHidden(elements, moduleIds, showModules),
+    [elements, moduleIds, showModules],
+  );
 
   const onExport = () => {
     if (!data) return;
@@ -199,6 +291,17 @@ export default function Pivot() {
               options={LAYOUTS.map((l) => ({ value: l, label: l }))}
             />
           </label>
+          {data && moduleIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowModules((s) => !s)}
+              aria-pressed={showModules}
+              className="px-2.5 py-1.5 text-xs rounded-lg border transition-colors"
+              style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: showModules ? 'var(--panel)' : 'transparent' }}
+            >
+              {showModules ? t('pivot.hideModules') : t('pivot.showModules', { count: moduleIds.size })}
+            </button>
+          )}
           {data && data.nodes.length > 0 && <ExportCsvButton onExport={onExport} label={t('pivot.export')} />}
         </div>
       </div>
@@ -231,16 +334,28 @@ export default function Pivot() {
 
       {data && !error && (
         <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)', height: 560 }}>
-          <ErrorBoundary key={`${detection}:${hops}`}>
+          <ErrorBoundary key={`${detection}:${hops}:${showModules}`}>
             <Suspense fallback={<div className="w-full h-full flex items-center justify-center"><span className="text-sm" style={{ color: 'var(--muted)' }}>{t('pivot.loading')}</span></div>}>
               <CytoscapeComponent
-                elements={elements as never}
+                elements={shownElements as never}
                 stylesheet={STYLESHEET as never}
                 layout={cyLayout as never}
                 style={{ width: '100%', height: '100%' }}
-                cy={(cy: { on: (ev: string, sel: string, cb: (e: { target: { id: () => string } }) => void) => void }) => {
+                cy={(cy: CyCore) => {
                   cy.on('tap', 'node', (evt) => {
                     setElements((els) => revealNeighbors(els, evt.target.id()));
+                  });
+                  // Hover focus: dim everything except the hovered node's neighborhood, reveal its edge labels.
+                  cy.on('mouseover', 'node', (evt) => {
+                    const n = evt.target;
+                    cy.batch(() => {
+                      cy.elements().addClass('faded');
+                      n.closedNeighborhood().removeClass('faded');
+                      n.connectedEdges().addClass('elabel');
+                    });
+                  });
+                  cy.on('mouseout', 'node', () => {
+                    cy.batch(() => { cy.elements().removeClass('faded'); cy.edges().removeClass('elabel'); });
                   });
                 }}
               />
@@ -251,16 +366,25 @@ export default function Pivot() {
 
       {/* Legend */}
       {data && !error && (
-        <div className="text-xs flex flex-wrap gap-4" style={{ color: 'var(--muted)' }}>
+        <div className="text-xs flex flex-wrap items-center gap-x-4 gap-y-2" style={{ color: 'var(--muted)' }}>
           <span className="font-semibold">{t('pivot.legend')}:</span>
-          <span>● {t('pivot.process')} ◆ {t('pivot.file')} ▮ {t('pivot.host')}</span>
-          <span className="flex items-center gap-1">
+          <span>{t('pivot.fillCrit')}</span>
+          <span className="flex items-center gap-1.5">
             {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'] as const).map((c) => (
               <span key={c} className="inline-flex items-center gap-1">
-                <span style={{ width: 10, height: 10, borderRadius: 2, background: CRIT_STYLE[c].bg, display: 'inline-block' }} />
+                <span style={{ width: 14, height: 10, borderRadius: 3, background: CRIT_STYLE[c].bg, border: '1px solid #30363d', display: 'inline-block' }} />
                 {c}
               </span>
             ))}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span style={{ width: 14, height: 10, borderRadius: 3, background: 'transparent', border: '2px solid #58a6ff', display: 'inline-block' }} />
+            {t('pivot.seedNode')}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-1"><span style={{ width: 16, height: 0, borderTop: '2px solid #539bf5', display: 'inline-block' }} />{t('pivot.spawned')}</span>
+            <span className="inline-flex items-center gap-1"><span style={{ width: 16, height: 0, borderTop: '2px dashed #bc8cff', display: 'inline-block' }} />{t('pivot.exhibited')}</span>
+            <span className="inline-flex items-center gap-1"><span style={{ width: 16, height: 0, borderTop: '2px dotted #6e7681', display: 'inline-block' }} />{t('pivot.runsOn')}</span>
           </span>
         </div>
       )}

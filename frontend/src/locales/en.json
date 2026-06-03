@@ -1000,7 +1000,14 @@
     "host": "Host",
     "export": "Export CSV",
     "truncated": "Showing {{shown}} of {{total}} nodes (capped for readability).",
-    "edgesTruncated": "Showing {{shown}} of {{total}} edges (capped for readability)."
+    "edgesTruncated": "Showing {{shown}} of {{total}} edges (capped for readability).",
+    "hideModules": "Hide modules",
+    "showModules": "Show {{count}} modules",
+    "fillCrit": "Fill = asset criticality",
+    "seedNode": "Seed",
+    "spawned": "Spawned",
+    "exhibited": "Exhibited",
+    "runsOn": "Runs on"
   },
   "timeline": {
     "title": "Case Timeline",

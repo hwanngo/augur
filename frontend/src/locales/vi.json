@@ -1000,7 +1000,14 @@
     "host": "Máy chủ",
     "export": "Xuất CSV",
     "truncated": "Hiển thị {{shown}} trên {{total}} nút (đã giới hạn để dễ đọc).",
-    "edgesTruncated": "Hiển thị {{shown}} trên {{total}} cạnh (đã giới hạn để dễ đọc)."
+    "edgesTruncated": "Hiển thị {{shown}} trên {{total}} cạnh (đã giới hạn để dễ đọc).",
+    "hideModules": "Ẩn mô-đun",
+    "showModules": "Hiện {{count}} mô-đun",
+    "fillCrit": "Màu nền = mức nghiêm trọng của tài sản",
+    "seedNode": "Nút gốc",
+    "spawned": "Sinh tiến trình",
+    "exhibited": "Hành vi",
+    "runsOn": "Chạy trên"
   },
   "timeline": {
     "title": "Dòng thời gian vụ việc",

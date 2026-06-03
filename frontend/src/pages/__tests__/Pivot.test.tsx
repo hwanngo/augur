@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Pivot, { revealNeighbors } from '../Pivot';
+import Pivot, { revealNeighbors, moduleNodeIds, applyModuleHidden } from '../Pivot';
 import * as api from '../../lib/api';
 
 // Cytoscape renders to a canvas jsdom lacks — mock the wrapper and capture props.
@@ -103,6 +103,37 @@ describe('Pivot', () => {
   it('shows the empty state when no detection is in the URL', () => {
     renderAt('');
     expect(screen.getByText('pivot.noDetection')).toBeInTheDocument();
+  });
+
+  it('moduleNodeIds collects LOADED non-injected File nodes only', () => {
+    // f1 in PAYLOAD is LOADED but is_injected → must stay visible (not a module).
+    expect(moduleNodeIds(PAYLOAD as never).size).toBe(0);
+    const withModule = {
+      ...PAYLOAD,
+      nodes: [...PAYLOAD.nodes, { id: 'dll1', node_type: 'File', label: 'kernel32.dll', host: 'WS-FIN-07',
+        criticality: 'HIGH', zone: 'User_Endpoint', seed: false, hop: 1, is_injected: false }],
+      edges: [...PAYLOAD.edges, { id: 'p1->dll1:LOADED:t', src: 'p1', dst: 'dll1', edge_type: 'LOADED', timestamp: 't' }],
+    };
+    const ids = moduleNodeIds(withModule as never);
+    expect(ids.has('dll1')).toBe(true);
+    expect(ids.has('f1')).toBe(false);
+  });
+
+  it('applyModuleHidden hides module nodes + touching edges when show=false, and clears them when show=true', () => {
+    const els = [
+      { data: { id: 'p1' } },
+      { data: { id: 'dll1' }, classes: 'hidden' }, // a deep (hop>1) module also carries the depth class
+      { data: { id: 'e', source: 'p1', target: 'dll1', label: 'LOADED' }, classes: 'hidden' },
+    ];
+    const ids = new Set(['dll1']);
+    const hidden = applyModuleHidden(els, ids, false);
+    expect((hidden.find((e) => e.data.id === 'dll1') as any).classes).toContain('module-hidden');
+    expect((hidden.find((e) => e.data.id === 'e') as any).classes).toContain('module-hidden');
+    expect((hidden.find((e) => e.data.id === 'p1') as any).classes ?? '').not.toContain('module-hidden');
+    const shown = applyModuleHidden(hidden, ids, true);
+    // show clears BOTH module-hidden and the depth `hidden` so modules reveal regardless of hop
+    expect((shown.find((e) => e.data.id === 'dll1') as any).classes ?? '').not.toMatch(/module-hidden|hidden/);
+    expect((shown.find((e) => e.data.id === 'e') as any).classes ?? '').not.toMatch(/module-hidden|hidden/);
   });
 
   it('revealNeighbors un-hides the tapped node\'s direct neighbors', () => {

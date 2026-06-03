@@ -517,3 +517,36 @@ Unmodeled Sysmon EIDs normalize to `None` and are dropped cleanly.
 - **Honesty.** `/api/health` serves a `real_data` flag (default false) driving a read-only Dashboard
   banner; the IOC overlay swaps its synthetic-RFC-5737 IP clause for an honest real-telemetry statement when
   a real feed is loaded. Both are off by default.
+
+---
+
+## Streaming / windowed graph (opt-in, OFF by default)
+
+The default `NetworkXBackend` accumulates every event forever. For sustained streaming ingest,
+`src/augur/streaming/graph.py`'s `StreamingGraph` driver holds a **bounded rolling time window**:
+it appends each batch via `ingest_events` (the upsert path `build_graph` was refactored onto, so
+the one-shot and streaming paths run byte-identical construction code) and then evicts everything
+older than `max_event_ts_seen − window` via `NetworkXBackend.prune_before`.
+
+- **Opt-in / byte-identical.** `window=None` (the default) ⇒ `prune_before` is never called ⇒ the
+  resident graph equals a one-shot `build_graph` of the concatenated events, node-for-node and
+  edge-for-edge. The whole engine/scoring/detection path is untouched (the engine reads
+  `sg.backend` exactly as today).
+- **Determinism, no wall-clock.** The eviction cutoff derives ONLY from ingested event timestamps
+  (`max_ts − window`), never `now()`. An AST guard locks this (`tests/test_no_wallclock_streaming.py`).
+- **Eviction capability, not ABC.** `prune_before` lives on a separate `EvictableBackend` Protocol
+  (`graph/eviction.py`), so the `GraphBackend` ABC is unchanged and `Neo4jBackend` is not forced to
+  implement it. v1 windowing is NetworkX-only; a non-evictable backend with a finite window raises.
+- **Eviction semantics.** Process/File nodes with `timestamp < cutoff` are removed (their incident
+  edges drop with them); any remaining edge with `timestamp < cutoff` is removed too (stale
+  `EXHIBITED`/`LOADED` edges carry their own event time); bare anchor nodes are dropped once isolated.
+  Hosts are structural (no timestamp) and are never evicted.
+- **Honest coverage tradeoff.** A window shorter than a scenario's max temporal span evicts a chain's
+  early steps before it completes, so that detection is missed. `StreamingGraph` **refuses** such a
+  window by default (`WindowTooSmallError`); `allow_lossy=True` opts in but surfaces a structured
+  `LossyWindowWarning` on every `IngestReport`, so an absent detection under a too-small window is
+  never silently read as "clean."
+
+**v1 is a standalone, fully-tested capability.** Wiring the alerting monitor's per-scan *rebuild*
+onto incremental `StreamingGraph` is a deferred performance migration (the seam is clean), not part
+of v1.

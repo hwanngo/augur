@@ -1,13 +1,32 @@
+from dataclasses import dataclass, field
+
 from augur.graph.interface import GraphBackend
 from augur.graph.models import HostNode, ProcessNode, FileNode
 from augur.normalize.ecs import NormalizedEvent
 from augur.topology.network import Topology
 
 
-def build_graph(events: list[NormalizedEvent], topology: Topology, backend: GraphBackend) -> None:
-    backend.reset()
-    seen_hosts: dict[str, HostNode] = {}
-    load_seq: dict[str, int] = {}
+@dataclass
+class IngestState:
+    """Cross-batch carry-over state for incremental ingest.
+
+    ``build_graph`` used these as per-call locals. For streaming, they MUST persist across batches:
+    ``load_seq`` keys FileNode ids as ``{guid}|{image}|{seq}`` — resetting it per batch would mint a
+    duplicate ``seq=0`` id for the same process re-loading the same image in a later batch. Kept
+    monotonic (never decremented on eviction) so a re-load after a prune gets a fresh, non-colliding id.
+    """
+    seen_hosts: dict[str, HostNode] = field(default_factory=dict)
+    load_seq: dict[str, int] = field(default_factory=dict)
+
+
+def ingest_events(events: list[NormalizedEvent], topology: Topology, backend: GraphBackend,
+                  *, state: IngestState | None = None) -> IngestState:
+    """Append events to the backend (UPSERT, no reset). The single source of truth for graph
+    construction — ``build_graph`` is a thin reset()+ingest wrapper, so the one-shot and streaming
+    paths run byte-identical upsert code. Returns the (possibly newly created) IngestState."""
+    state = state if state is not None else IngestState()
+    seen_hosts = state.seen_hosts
+    load_seq = state.load_seq
 
     def ensure_host(hostname: str) -> HostNode:
         key = hostname.lower()
@@ -61,3 +80,11 @@ def build_graph(events: list[NormalizedEvent], topology: Topology, backend: Grap
             backend.add_edge(ev.process_guid, ev.process_guid, "EXHIBITED", ev.timestamp,
                              behavior=ev.behavior, target=ev.target,
                              granted_access=ev.granted_access, reason=ev.reason)
+    return state
+
+
+def build_graph(events: list[NormalizedEvent], topology: Topology, backend: GraphBackend) -> None:
+    """One-shot build: reset the backend, then ingest. Byte-identical to the pre-refactor behavior —
+    a fresh IngestState per call reproduces the old per-call locals exactly."""
+    backend.reset()
+    ingest_events(events, topology, backend)

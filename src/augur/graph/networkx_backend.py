@@ -3,6 +3,7 @@ from typing import Callable
 import networkx as nx
 from augur.graph.interface import GraphBackend, Node
 from augur.graph.models import HostNode, ProcessNode, FileNode, Edge
+from augur.graph.eviction import PruneStats
 
 
 class NetworkXBackend(GraphBackend):
@@ -86,3 +87,29 @@ class NetworkXBackend(GraphBackend):
 
     def reset(self) -> None:
         self._g.clear()
+
+    def prune_before(self, cutoff: datetime) -> PruneStats:
+        """Time-window eviction. Removes, in order:
+          1. Process/File nodes whose `timestamp < cutoff` (strict; `== cutoff` is kept, matching the
+             `>= cutoff` event filter scan.py's windowed rebuild uses). Removing a node drops its incident
+             edges automatically (NetworkX), covering all orphan cases (RUNS_ON/SPAWNED/LOADED/EXHIBITED).
+          2. Any remaining edge whose `timestamp < cutoff`, even if both endpoints survive (stale EXHIBITED
+             self-edges and LOADED edges carry their own event time).
+        HostNodes have no timestamp ⇒ structural ⇒ never evicted. After this call no node or edge with
+        ts < cutoff remains. Idempotent and monotonic (cutoff only advances)."""
+        g = self._g
+        doomed = [nid for nid, data in g.nodes(data=True)
+                  if (ts := getattr(data.get("obj"), "timestamp", None)) is not None and ts < cutoff]
+        edges_before = g.number_of_edges()
+        g.remove_nodes_from(doomed)
+        stale_edges = [(u, v, k) for u, v, k, data in g.edges(keys=True, data=True)
+                       if data["timestamp"] < cutoff]
+        g.remove_edges_from(stale_edges)
+        # Bare anchor nodes (auto-created by add_edge to an uncreated parent guid) carry no `obj` and
+        # no timestamp. Once their edge is gone they are pure orphans — drop them so they don't linger
+        # unbounded across a stream. Hosts have an `obj` (HostNode) ⇒ kept even when isolated.
+        bare_orphans = [n for n in list(g.nodes)
+                        if g.nodes[n].get("obj") is None and g.degree(n) == 0]
+        g.remove_nodes_from(bare_orphans)
+        return PruneStats(nodes_removed=len(doomed) + len(bare_orphans),
+                          edges_removed=edges_before - g.number_of_edges(), cutoff=cutoff)

@@ -434,3 +434,32 @@ Sysmon chưa mô hình hóa chuẩn hóa thành `None` và bị loại bỏ sạ
 - **Trung thực.** `/api/health` phục vụ cờ `real_data` (mặc định false) điều khiển banner Dashboard chỉ-đọc;
   lớp IOC thay mệnh đề IP RFC-5737 tổng hợp bằng phát biểu telemetry thật khi nạp dữ liệu thật. Cả hai đều tắt
   theo mặc định.
+
+---
+
+## Đồ thị streaming / cửa sổ trượt (tùy chọn, MẶC ĐỊNH TẮT)
+
+`NetworkXBackend` mặc định tích lũy mọi sự kiện mãi mãi. Để nạp streaming liên tục, driver
+`StreamingGraph` trong `src/augur/streaming/graph.py` giữ một **cửa sổ thời gian trượt có giới hạn**:
+nó nối thêm từng lô qua `ingest_events` (đường upsert mà `build_graph` đã được tái cấu trúc dựa trên,
+nên đường một-lần và đường streaming chạy cùng một mã dựng đồ thị byte-identical), rồi loại bỏ mọi thứ
+cũ hơn `max_event_ts − window` qua `NetworkXBackend.prune_before`.
+
+- **Tùy chọn / byte-identical.** `window=None` (mặc định) ⇒ `prune_before` không bao giờ được gọi ⇒
+  đồ thị thường trú bằng đúng `build_graph` một-lần của các sự kiện nối lại, từng nút từng cạnh. Toàn
+  bộ đường engine/scoring/phát hiện không bị đụng tới (engine đọc `sg.backend` y như hôm nay).
+- **Tất định, không đồng hồ thực.** Mốc cắt loại bỏ chỉ suy ra từ timestamp của sự kiện đã nạp
+  (`max_ts − window`), không bao giờ `now()`. Một guard AST khóa điều này.
+- **Khả năng loại bỏ, không phải ABC.** `prune_before` nằm trên Protocol `EvictableBackend` riêng,
+  nên ABC `GraphBackend` không đổi và `Neo4jBackend` không bị buộc cài đặt. v1 chỉ NetworkX.
+- **Ngữ nghĩa loại bỏ.** Nút Process/File có `timestamp < cutoff` bị xóa (kèm cạnh liền kề); cạnh còn
+  lại có `timestamp < cutoff` cũng bị xóa; nút neo trống bị bỏ khi cô lập. Máy chủ là cấu trúc (không
+  timestamp) nên không bao giờ bị loại.
+- **Đánh đổi độ phủ trung thực.** Cửa sổ ngắn hơn nhịp thời gian tối đa của một kịch bản sẽ loại bỏ
+  các bước đầu của chuỗi trước khi nó hoàn tất, nên phát hiện đó bị bỏ lỡ. `StreamingGraph` **từ chối**
+  cửa sổ như vậy theo mặc định (`WindowTooSmallError`); `allow_lossy=True` chấp nhận nhưng hiển thị
+  `LossyWindowWarning` có cấu trúc trên mọi `IngestReport`, để một phát hiện vắng mặt không bao giờ bị
+  đọc nhầm là "sạch."
+
+**v1 là một khả năng độc lập, đã được kiểm thử đầy đủ.** Việc nối monitor cảnh báo (vốn dựng-lại mỗi
+lần quét) sang `StreamingGraph` tăng dần là một bước di trú hiệu năng để sau, không thuộc v1.

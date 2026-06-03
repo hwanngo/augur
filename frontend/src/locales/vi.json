@@ -32,7 +32,8 @@
       "posture": "Phạm vi & Tư thế",
       "validate": "Kiểm định",
       "admin": "Quản trị & Tài khoản"
-    }
+    },
+    "tuning": "Tinh chỉnh"
   },
   "login": {
     "title": "Bảng điều khiển săn lùng mối đe dọa",
@@ -1086,5 +1087,41 @@
     "message": "Trang này gặp lỗi không mong muốn. Phần còn lại của bảng điều khiển không bị ảnh hưởng — bạn có thể tải lại để khôi phục.",
     "reload": "Tải lại trang",
     "details": "Chi tiết lỗi"
+  },
+  "tuning": {
+    "title": "Tinh chỉnh Phát hiện",
+    "subtitle": "Ẩn hoặc hạ cấp các phát hiện đã biết là lành tính. Tất định, có kiểm toán đầy đủ — engine vẫn phát hiện mọi thứ.",
+    "newEntry": "Mục mới",
+    "cancel": "Hủy",
+    "save": "Lưu mục",
+    "saving": "Đang lưu…",
+    "created": "Đã tạo mục cho phép",
+    "createFailed": "Không tạo được mục",
+    "action": "Hành động",
+    "downgradeTo": "Hạ xuống",
+    "suppress": "Ẩn",
+    "downgrade": "Hạ cấp",
+    "scenarioId": "Mã kịch bản",
+    "host": "Máy chủ",
+    "zone": "Vùng",
+    "technique": "Kỹ thuật",
+    "processRegex": "Regex tiến trình",
+    "commandRegex": "Regex dòng lệnh",
+    "reason": "Lý do",
+    "reasonPlaceholder": "Vì sao đây là lành tính? (bắt buộc, có kiểm toán)",
+    "predicateHint": "Cung cấp ít nhất một điều kiện. Tất cả điều kiện phải khớp (AND).",
+    "entries": "Các mục cho phép",
+    "noEntries": "Chưa có mục cho phép nào.",
+    "by": "bởi {{author}}",
+    "hits": "{{count}} lần khớp",
+    "hits_other": "{{count}} lần khớp",
+    "hitCountTitle": "Số phát hiện mục này đang ẩn",
+    "enable": "Bật",
+    "disable": "Tắt",
+    "delete": "Xóa mục",
+    "tunedOut": "Đã tinh chỉnh ẩn",
+    "suppressedN": "đã ẩn",
+    "downgradedN": "đã hạ cấp",
+    "nothingTuned": "Hiện không có gì bị ẩn — mọi phát hiện hiển thị đúng như engine xếp hạng."
   }
 }

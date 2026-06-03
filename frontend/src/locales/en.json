@@ -32,7 +32,8 @@
       "posture": "Coverage & Posture",
       "validate": "Validate",
       "admin": "Admin & Account"
-    }
+    },
+    "tuning": "Tuning"
   },
   "login": {
     "title": "Threat Hunting Console",
@@ -1086,5 +1087,41 @@
     "message": "This page hit an unexpected error. The rest of the console is unaffected — you can reload to recover.",
     "reload": "Reload page",
     "details": "Error details"
+  },
+  "tuning": {
+    "title": "Detection Tuning",
+    "subtitle": "Suppress or downgrade known-good detections. Deterministic, fully audited — the engine still detects everything.",
+    "newEntry": "New entry",
+    "cancel": "Cancel",
+    "save": "Save entry",
+    "saving": "Saving…",
+    "created": "Allowlist entry created",
+    "createFailed": "Failed to create entry",
+    "action": "Action",
+    "downgradeTo": "Downgrade to",
+    "suppress": "Suppress",
+    "downgrade": "Downgrade",
+    "scenarioId": "Scenario ID",
+    "host": "Host",
+    "zone": "Zone",
+    "technique": "Technique",
+    "processRegex": "Process regex",
+    "commandRegex": "Command regex",
+    "reason": "Reason",
+    "reasonPlaceholder": "Why is this known-good? (required, audited)",
+    "predicateHint": "Provide at least one predicate. All predicates must match (AND).",
+    "entries": "Allowlist entries",
+    "noEntries": "No allowlist entries yet.",
+    "by": "by {{author}}",
+    "hits": "{{count}} hit",
+    "hits_other": "{{count}} hits",
+    "hitCountTitle": "Detections this entry currently mutes",
+    "enable": "Enable",
+    "disable": "Disable",
+    "delete": "Delete entry",
+    "tunedOut": "Tuned out",
+    "suppressedN": "suppressed",
+    "downgradedN": "downgraded",
+    "nothingTuned": "Nothing is currently tuned out — every detection is shown as the engine ranked it."
   }
 }

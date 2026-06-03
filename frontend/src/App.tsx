@@ -30,6 +30,7 @@ const Candidates = lazy(() => import('./pages/Candidates'));
 const Alerts = lazy(() => import('./pages/Alerts'));
 const Hunts = lazy(() => import('./pages/Hunts'));
 const Stack = lazy(() => import('./pages/Stack'));
+const Tuning = lazy(() => import('./pages/Tuning'));
 const DetectionHealth = lazy(() => import('./pages/DetectionHealth'));
 const Incidents = lazy(() => import('./pages/Incidents'));
 
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="/drill" element={<RequireRole role="analyst"><Drill /></RequireRole>} />
             <Route path="/hunts" element={<Hunts />} />
             <Route path="/stack" element={<Stack />} />
+            <Route path="/tuning" element={<Tuning />} />
             <Route path="/health" element={<DetectionHealth />} />
             <Route path="/incidents" element={<Incidents />} />
             <Route

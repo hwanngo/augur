@@ -59,3 +59,22 @@ def test_wave1_list_is_seven_tags_in_order():
     # every WAVE1 tag must be resolvable in the registry
     for t in fetcher.WAVE1:
         assert t in fetcher.REGISTRY
+
+
+# ── Task 2: combined Wave-1 topology ────────────────────────────────────────
+def test_topology_wave1_validates_and_declares_both_ws5_forms():
+    from augur.topology.network import load_topology
+    from augur.enums import Zone, Criticality
+    topo = load_topology(_ROOT / "datasets" / "real" / "topology_wave1.yaml")
+    # both short + FQDN WORKSTATION5 are distinct declared assets (lookup does NOT fold)
+    assert topo.lookup("WORKSTATION5") is not None
+    assert topo.lookup("WORKSTATION5.theshire.local") is not None
+    # the ntdsutil DC is in pandalab, Active_Directory + CRITICAL
+    z, c = topo.enrich("DC01.pandalab.com")
+    assert z == Zone.Active_Directory and c == Criticality.CRITICAL
+    # superset of theshire: original 3 hosts still present
+    for h in ("WORKSTATION6.theshire.local", "MORDORDC.theshire.local"):
+        assert topo.lookup(h) is not None
+    # User_Endpoint hosts enrich correctly
+    z2, _ = topo.enrich("WORKSTATION5")
+    assert z2 == Zone.User_Endpoint

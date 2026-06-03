@@ -118,3 +118,4 @@ frontend/dist/
 datasets/real/*
 # ...except the committed OTRF-capture topology (operator-declared real hosts for the honest real run)
 !datasets/real/topology_otrf_theshire.yaml
+!datasets/real/topology_wave1.yaml

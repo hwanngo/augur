@@ -74,7 +74,8 @@ def test_post_drill_response_shape(client):
                     json={"scenario_id": "SCEN-WIN-001", "host": "HR_User_PC"}, headers=h)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"detection", "feed_summary", "scenario_id", "host"}
+    assert set(body) == {"detection", "feed_summary", "scenario_id", "host", "mode", "note"}
+    assert body["mode"] == "inject"
 
 
 def test_post_drill_extra_field_422(client):

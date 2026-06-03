@@ -605,10 +605,22 @@ def create_app(log_paths: list[str] | None = None,
     def drill(body: _DrillBody,
               _user=Depends(require_role("analyst")),
               _csrf: None = Depends(verify_csrf)):
+        scen = next((s for s in scenarios if s.scenario_id == body.scenario_id), None)
+        # Non-synthesizable real scenario → REPLAY against the loaded real telemetry (no engine re-run,
+        # no synth). Reuse the precomputed dashboard detection list. host is ignored — the capture
+        # decided where it fired. Unknown scenario (scen is None) falls through to run_drill, whose
+        # validate_injection raises ValueError -> 422 (preserves the existing unknown-scenario test).
+        if scen is not None and not is_synthesizable(scen, topology):
+            return replay_detection(body.scenario_id, scen.name, all_detections)
+        # Synthesizable (or unknown) → existing synth-inject path, BYTE-IDENTICAL run_drill result,
+        # plus the additive mode/note the API surfaces for both modes (NORMAL clients ignore them).
         try:
-            return run_drill(body.scenario_id, body.host, scenarios, topology)
+            result = run_drill(body.scenario_id, body.host, scenarios, topology)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+        return {**result, "mode": "inject",
+                "note": ("Synth-injected onto the target host — a constructed proof on synthetic "
+                         "data (not the loaded capture).")}
 
     @app.get("/api/playbook")
     def playbook(scenario_id: str, _=Depends(require_role("viewer"))):

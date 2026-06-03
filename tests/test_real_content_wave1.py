@@ -78,3 +78,51 @@ def test_topology_wave1_validates_and_declares_both_ws5_forms():
     # User_Endpoint hosts enrich correctly
     z2, _ = topo.enrich("WORKSTATION5")
     assert z2 == Zone.User_Endpoint
+
+
+# ── Tasks 3-8: network-guarded per-scenario 1.0-fire on the real captures ────
+from augur.pipeline import build_backend
+from augur.topology.network import load_topology
+from augur.scenarios.loader import load_scenarios
+
+_TOPO = _ROOT / "datasets" / "real" / "topology_wave1.yaml"
+
+
+def _tagged(dataset: str) -> Path:
+    return _ROOT / "datasets" / "real" / dataset / "tagged.jsonl"
+
+
+def _fire(dataset: str, scenario_id: str):
+    """Run committed code over a tagged real capture; return the matching Detection or None.
+
+    SKIPS if the dataset hasn't been fetched+tagged (keeps the infra-free suite green)."""
+    tagged = _tagged(dataset)
+    if not tagged.exists():
+        pytest.skip(f"dataset {dataset!r} not fetched; run "
+                    f"`uv run python scripts/fetch_real_datasets.py --suite wave1`")
+    be = build_backend([str(tagged)], load_topology(_TOPO))
+    dets = run_engine_for(be)
+    for d in dets:
+        if d.scenario_id == scenario_id:
+            return d
+    return None
+
+
+def run_engine_for(backend):
+    from augur.engine.runner import run_engine
+    return run_engine(backend, load_scenarios("scenarios_real"), min_proximity=0.30)
+
+
+@pytest.mark.parametrize("dataset,scenario_id,severity", [
+    ("cmd_dumping_ntds_dit_file_ntdsutil",              "SCEN-REAL-WIN-T1003-003-001", "CRITICAL"),
+    ("cmd_sam_copy_esentutl",                           "SCEN-REAL-WIN-T1003-002-001", "HIGH"),
+    ("cmd_mshta_vbscript_execute_psh",                  "SCEN-REAL-WIN-T1218-005-001", "HIGH"),
+    ("empire_uac_shellapi_fodhelper",                   "SCEN-REAL-WIN-T1548-002-001", "HIGH"),
+    ("cmd_bitsadmin_download_psh_script",               "SCEN-REAL-WIN-T1197-001",     "MEDIUM"),
+    ("empire_schtasks_creation_execution_elevated_user","SCEN-REAL-WIN-T1053-005-001", "HIGH"),
+])
+def test_wave1_scenario_fires_at_1_0(dataset, scenario_id, severity):
+    d = _fire(dataset, scenario_id)
+    assert d is not None, f"{scenario_id} did not fire on {dataset}"
+    assert d.proximity == 1.0, f"{scenario_id} proximity {d.proximity} != 1.0"
+    assert str(d.severity) == severity or d.severity == severity

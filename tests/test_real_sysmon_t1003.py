@@ -1,26 +1,29 @@
 """End-to-end real-Sysmon T1003.001 LSASS-dump detection.
 
-read fixture -> normalize via windows_sysmon_real -> build_graph (upsert live) -> run_engine over
-scenarios_real/. The malicious powershell->lsass 0x1010 access (whose actor has NO preceding EID 1)
-fires at proximity 1.0 CRITICAL on CORP-WKS-0421; the benign svchost 0x1000/0x2000 accesses produce
-0 false positives.
+read fixture (genuine real-OTRF shape, UNTAGGED) -> normalize via the committed explicit
+`normalize_real_sysmon_events` entry (NOT the source_type registry, which would route untagged events
+to legacy) -> build_graph (upsert live) -> run_engine over scenarios_real/. The malicious
+powershell->lsass 0x1010 access fires at proximity 1.0 CRITICAL on WORKSTATION5.theshire.local; the
+benign svchost 0x1000/0x2000 accesses produce 0 false positives. Topology is the committed
+OTRF-capture topology — the same path the real 6026-event run uses, only smaller.
 """
 from augur.ingest.jsonl import read_jsonl
-from augur.normalize.ecs import normalize_events
+from augur.normalize.windows_sysmon_real import normalize_real_sysmon_events
 from augur.graph.builder import build_graph
 from augur.graph.networkx_backend import NetworkXBackend
 from augur.scenarios.loader import load_scenarios
 from augur.engine.runner import run_engine
 from augur.enums import Severity
-from augur.pipeline import default_topology
+from augur.topology.network import load_topology
 
 FIXTURE = "tests/fixtures/real/lsass_dump_min.jsonl"
+TOPOLOGY = "datasets/real/topology_otrf_theshire.yaml"
 
 
 def _detections():
-    events = sorted(normalize_events(read_jsonl(FIXTURE)), key=lambda e: e.timestamp)
+    events = sorted(normalize_real_sysmon_events(read_jsonl(FIXTURE)), key=lambda e: e.timestamp)
     backend = NetworkXBackend()
-    build_graph(events, default_topology(), backend)
+    build_graph(events, load_topology(TOPOLOGY), backend)
     scenarios = load_scenarios("scenarios_real")
     return run_engine(backend, scenarios)
 
@@ -43,6 +46,5 @@ def test_zero_false_positives_on_benign_svchost():
 def test_detection_is_on_the_malicious_host():
     dets = _detections()
     d = dets[0]
-    # the detection's affected host(s) include CORP-WKS-0421
     hosts = {h.lower() for h in d.affected_hosts}
-    assert "corp-wks-0421" in hosts
+    assert "workstation5.theshire.local" in hosts

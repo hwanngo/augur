@@ -1,19 +1,28 @@
 """Unit tests for the real-Sysmon-field normalizer (source_type='windows_sysmon_real')."""
 from datetime import timezone
 
-from augur.normalize.windows_sysmon_real import normalize
+from augur.normalize.windows_sysmon_real import (
+    normalize,
+    normalize_real_sysmon,
+    normalize_real_sysmon_events,
+)
 from augur.normalize.registry import normalize_event, normalize_events
 
 
+_PS_IMAGE = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+
+
 def _eid10_malicious():
+    # genuine real-OTRF EID-10 shape: capital EventID, SourceProcessGUID/SourceImage/TargetImage,
+    # NO ProcessGuid/Image (null on real EID-10). The accessor is Source*.
     return {
-        "source_type": "windows_sysmon_real",
-        "event_id": 10,
+        "EventID": 10,
         "@timestamp": "2026-06-03T10:00:05.123Z",
         "Hostname": "CORP-WKS-0421",
         "host": "WEC-FORWARDER-01",  # forwarder; MUST be ignored
-        "ProcessGuid": "{guid-ps-1}",
-        "Image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "SourceProcessGUID": "{297bc33e-65d0-5f2d-8207-000000000400}",
+        "SourceImage": _PS_IMAGE,
+        "TargetProcessGUID": "{297bc33e-5c2e-5f2b-0c00-000000000400}",
         "TargetImage": "C:\\Windows\\System32\\lsass.exe",
         "GrantedAccess": "0x1010",
         "CallTrace": "C:\\Windows\\SYSTEM32\\ntdll.dll+9c534|...",
@@ -25,13 +34,26 @@ def test_eid10_maps_to_behavior_with_target_and_access():
     assert ev is not None
     assert ev.kind == "behavior"
     assert ev.behavior == "ProcessAccess"
-    assert ev.process_guid == "{guid-ps-1}"        # SOURCE process guid
+    assert ev.process_guid == "{297bc33e-65d0-5f2d-8207-000000000400}"  # SourceProcessGUID (accessor)
+    assert ev.process_name == _PS_IMAGE                                  # from SourceImage
+    assert ev.process_path == _PS_IMAGE
     assert ev.target == "lsass.exe"                  # basename of TargetImage
     assert ev.granted_access == "0x1010"
     assert ev.reason == "C:\\Windows\\SYSTEM32\\ntdll.dll+9c534|..."
     assert ev.source_type == "windows_sysmon_real"
     assert ev.os_family == "windows"
     assert ev.raw_event_type == "10"
+
+
+def test_eid_lowercase_event_id_fallback_still_works():
+    # legacy/synthetic events tagged with lowercase event_id must still normalize
+    raw = _eid10_malicious()
+    del raw["EventID"]
+    raw["event_id"] = 10
+    ev = normalize(raw)
+    assert ev is not None
+    assert ev.kind == "behavior"
+    assert ev.process_guid == "{297bc33e-65d0-5f2d-8207-000000000400}"
 
 
 def test_host_uses_Hostname_not_forwarder_host():
@@ -101,12 +123,25 @@ def test_unmodeled_eid_returns_none():
     assert normalize(raw) is None
 
 
+def _tagged(raw: dict) -> dict:
+    # registry dispatch keys on source_type; tag the otherwise-untagged real-shape event
+    return {**raw, "source_type": "windows_sysmon_real"}
+
+
 def test_registry_dispatches_and_skips_none():
-    raws = [_eid10_malicious(),
+    raws = [_tagged(_eid10_malicious()),
             {"source_type": "windows_sysmon_real", "event_id": 13,
              "@timestamp": "2026-06-03T10:00:00.000Z", "Hostname": "CORP-WKS-0421"}]
     out = normalize_events(raws)
     assert len(out) == 1                  # EID 13 dropped
     assert out[0].kind == "behavior"
     # direct dispatch path
-    assert normalize_event(_eid10_malicious()).kind == "behavior"
+    assert normalize_event(_tagged(_eid10_malicious())).kind == "behavior"
+
+
+def test_explicit_real_entry_ingests_untagged_events():
+    # the committed opt-in path: untagged real-shape events normalized directly
+    out = normalize_real_sysmon_events([_eid10_malicious()])
+    assert len(out) == 1
+    assert out[0].kind == "behavior"
+    assert normalize_real_sysmon(_eid10_malicious()).kind == "behavior"

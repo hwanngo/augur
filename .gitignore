@@ -113,3 +113,8 @@ docs/superpowers/
 frontend/node_modules/
 frontend/dist/
 .gstack/
+
+# Real public attack datasets (fetched via scripts/fetch_real_datasets.py — NOT committed; large + licensed)
+datasets/real/*
+# ...except the committed OTRF-capture topology (operator-declared real hosts for the honest real run)
+!datasets/real/topology_otrf_theshire.yaml

@@ -43,7 +43,7 @@ def _basename(path) -> str | None:
 
 
 def normalize(raw: dict) -> NormalizedEvent | None:
-    eid = raw.get("event_id")
+    eid = raw.get("EventID", raw.get("event_id"))   # real OTRF uses capital EventID; keep lowercase fallback
     kind = _KIND_BY_EID.get(eid)
     if kind is None:
         return None  # unmodeled EID — drop (do NOT raise; real captures are noisy)
@@ -55,13 +55,16 @@ def normalize(raw: dict) -> NormalizedEvent | None:
         source_type="windows_sysmon_real", os_family="windows", raw_event_type=str(eid),
     )
 
-    if kind == "behavior":  # EID 10 ProcessAccess
+    if kind == "behavior":  # EID 10 ProcessAccess — actor is Source*, NOT ProcessGuid/Image (null here)
+        src_image = raw.get("SourceImage")
         return NormalizedEvent(
             **common,
-            process_guid=raw.get("ProcessGuid"),       # SOURCE process (the one exhibiting access)
+            process_guid=raw.get("SourceProcessGUID"),   # accessor guid (capital GUID); ProcessGuid is null on EID-10
+            process_name=src_image,                      # so the if-absent upsert ProcessNode is shaped right
+            process_path=src_image,
             behavior="ProcessAccess",
-            target=_basename(raw.get("TargetImage")),
-            granted_access=raw.get("GrantedAccess"),
+            target=_basename(raw.get("TargetImage")),    # lsass.exe
+            granted_access=raw.get("GrantedAccess"),     # 0x1010
             reason=raw.get("CallTrace"),
         )
 
@@ -101,3 +104,23 @@ def normalize(raw: dict) -> NormalizedEvent | None:
         dest_ip=raw.get("DestinationIp"),
         dest_port=int(port) if port not in (None, "") else None,
     )
+
+
+def normalize_real_sysmon(raw: dict) -> NormalizedEvent | None:
+    """Committed explicit entry for REAL OTRF Sysmon (no source_type required).
+
+    Real OTRF events carry `source_type: null`, so generic registry dispatch would route them to the
+    legacy windows_sysmon path. Callers ingesting real Sysmon invoke THIS directly. Bounded to EID
+    1/3/7/10/22; unmodeled EIDs (noise) return None.
+    """
+    return normalize(raw)
+
+
+def normalize_real_sysmon_events(raws: list[dict]) -> list[NormalizedEvent]:
+    """Explicit opt-in ingest path for real Sysmon: map normalize over raws, dropping None."""
+    out: list[NormalizedEvent] = []
+    for r in raws:
+        ev = normalize_real_sysmon(r)
+        if ev is not None:
+            out.append(ev)
+    return out

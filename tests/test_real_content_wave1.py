@@ -130,25 +130,27 @@ def test_wave1_scenario_fires_at_1_0(dataset, scenario_id, severity):
 
 # ── Task 10: --real all suite wiring ────────────────────────────────────────
 def test_demo_exposes_real_app_list_and_wave1():
-    """_real_app + WAVE1 plumbing exist and use the combined topology for the suite."""
+    """_real_app + real-suite plumbing exist and use the combined topology for the suite."""
     import augur.demo as demo
     # the suite topology constant is wired
     assert demo._WAVE1_TOPOLOGY == "datasets/real/topology_wave1.yaml"
-    # WAVE1 is importable from the fetcher via demo's helper
+    # the real-suite tag list (Wave 1 + Wave 2) is importable from the fetcher via demo's helper
     tags = demo._wave1_tags()
     assert tags[0] == "empire_mimikatz_logonpasswords"
-    assert len(tags) == 7
+    assert len(tags) == 9   # 7 Wave-1 + 2 Wave-2 (injection EID-8 + run-key persistence EID-13)
+    assert "empire_dllinjection_LoadLibrary_CreateRemoteThread" in tags
+    assert "empire_persistence_registry_modification_run_keys_elevated_user" in tags
 
 
 def test_real_all_suite_smoke(monkeypatch):
-    """--real all builds a 7-path feed + combined topology + default∪real scenarios, non-reload.
+    """--real all builds the full real-suite feed + combined topology + default∪real scenarios.
 
-    SKIPS unless all 7 tagged captures are present (network-guarded)."""
+    SKIPS unless all tagged captures are present (network-guarded)."""
     import augur.demo as demo
     missing = [t for t in demo._wave1_tags() if not _tagged(t).exists()]
     if missing:
-        pytest.skip(f"suite datasets missing: {missing}; run --suite wave1")
-    # run headless: must print all 7 real detections (1 EID-10 + 6 EID-1)
+        pytest.skip(f"suite datasets missing: {missing}; run --suite all")
+    # run headless: must surface all 9 real detections (Wave 1's 7 + Wave 2's injection + persistence)
     served = {}
     monkeypatch.setattr(demo.uvicorn if hasattr(demo, "uvicorn") else demo, "run",
                         lambda *a, **k: served.setdefault("ran", True), raising=False)
@@ -165,4 +167,5 @@ def test_real_all_suite_smoke(monkeypatch):
         "SCEN-REAL-WIN-T1003-001", "SCEN-REAL-WIN-T1003-003-001", "SCEN-REAL-WIN-T1003-002-001",
         "SCEN-REAL-WIN-T1218-005-001", "SCEN-REAL-WIN-T1548-002-001", "SCEN-REAL-WIN-T1197-001",
         "SCEN-REAL-WIN-T1053-005-001",
+        "SCEN-REAL-WIN-T1055-001", "SCEN-REAL-WIN-T1547-001",   # Wave 2
     }

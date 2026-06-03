@@ -4,14 +4,19 @@ Maps REAL Microsoft-Sysmon field names (Image, TargetImage, GrantedAccess, Hostn
 @timestamp/UtcTime) onto the canonical NormalizedEvent — distinct from the synthetic legacy
 `windows_sysmon` normalizer (which is the source_type=None default and stays byte-untouched).
 
-Covers EID 1/3/7/10/22 ONLY — the bounded set the T1003.001 path needs. Unmodeled EIDs return None
-(real captures carry many EIDs; normalize_events skips None). Broader EID coverage is deferred.
+Covers EID 1/3/7/8/10/13/22. EID 8 (CreateRemoteThread / process injection) and EID 13 (RegistryEvent
+SetValue / Run-key persistence) map onto the existing `behavior` kind — distinct `behavior` markers the
+engine already matches via `Behavior_Markers`, so NO engine/criteria change is needed. Unmodeled EIDs
+return None (real captures carry many EIDs; normalize_events skips None).
 """
 from datetime import datetime, timezone
 
 from augur.normalize.model import NormalizedEvent, _ext
 
-_KIND_BY_EID = {1: "process_create", 7: "image_load", 3: "network_connect", 22: "dns_query", 10: "behavior"}
+# EID 8 (CreateRemoteThread) + 10 (ProcessAccess) + 13 (RegistryEvent SetValue) all normalize to the
+# `behavior` kind, distinguished by the per-EID `behavior` marker set in the behavior branch below.
+_KIND_BY_EID = {1: "process_create", 7: "image_load", 3: "network_connect", 22: "dns_query",
+                8: "behavior", 10: "behavior", 13: "behavior"}
 
 
 # Windows EventIDs are NOT unique across providers: Microsoft-Windows-Kernel-IO ALSO emits EventID 1
@@ -77,18 +82,39 @@ def normalize(raw: dict) -> NormalizedEvent | None:
         source_type="windows_sysmon_real", os_family="windows", raw_event_type=str(eid),
     )
 
-    if kind == "behavior":  # EID 10 ProcessAccess — actor is Source*, NOT ProcessGuid/Image (null here)
-        src_image = raw.get("SourceImage")
-        return NormalizedEvent(
-            **common,
-            process_guid=raw.get("SourceProcessGUID"),   # accessor guid (capital GUID); ProcessGuid is null on EID-10
-            process_name=src_image,                      # so the if-absent upsert ProcessNode is shaped right
-            process_path=src_image,
-            behavior="ProcessAccess",
-            target=_basename(raw.get("TargetImage")),    # lsass.exe
-            granted_access=raw.get("GrantedAccess"),     # 0x1010
-            reason=raw.get("CallTrace"),
-        )
+    if kind == "behavior":
+        if eid == 10:  # ProcessAccess — actor is Source*, NOT ProcessGuid/Image (null here)
+            src_image = raw.get("SourceImage")
+            return NormalizedEvent(
+                **common,
+                process_guid=raw.get("SourceProcessGUID"),   # accessor guid (capital GUID); ProcessGuid is null on EID-10
+                process_name=src_image,                      # so the if-absent upsert ProcessNode is shaped right
+                process_path=src_image,
+                behavior="ProcessAccess",
+                target=_basename(raw.get("TargetImage")),    # lsass.exe
+                granted_access=raw.get("GrantedAccess"),     # 0x1010
+                reason=raw.get("CallTrace"),
+            )
+        if eid == 8:  # CreateRemoteThread — process injection. Actor is the Source* process.
+            src_image = raw.get("SourceImage")
+            return NormalizedEvent(
+                **common,
+                process_guid=raw.get("SourceProcessGuid") or raw.get("SourceProcessGUID"),
+                process_name=src_image, process_path=src_image,
+                behavior="CreateRemoteThread",
+                target=_basename(raw.get("TargetImage")),    # the injected process (e.g. notepad.exe)
+                reason=raw.get("StartFunction"),             # e.g. LoadLibraryA (context, not matched)
+            )
+        if eid == 13:  # RegistryEvent (SetValue) — persistence (e.g. Run-key). Actor = the writing process.
+            image = raw.get("Image")
+            return NormalizedEvent(
+                **common,
+                process_guid=raw.get("ProcessGuid"),
+                process_name=image, process_path=image,
+                behavior="RegistrySetValue",
+                target=raw.get("TargetObject"),              # full registry path (matched via TargetProcess)
+                reason=raw.get("Details"),                   # the value written (context, not matched)
+            )
 
     if kind == "process_create":  # EID 1
         return NormalizedEvent(

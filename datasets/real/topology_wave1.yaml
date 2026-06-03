@@ -12,3 +12,7 @@ assets:
   - { hostname: WORKSTATION6.theshire.local,  zone: User_Endpoint,    criticality: MEDIUM,   os: "Windows 10",          ip: 0.0.0.0, role: workstation }
   - { hostname: MORDORDC.theshire.local,      zone: Active_Directory, criticality: CRITICAL, os: "Windows Server 2019", ip: 0.0.0.0, role: dc }
   - { hostname: DC01.pandalab.com,            zone: Active_Directory, criticality: CRITICAL, os: "Windows Server 2019", ip: 0.0.0.0, role: dc }             # ntdsutil
+  # ── Wave 2: mordor.local hosts (process injection T1055 + Run-key persistence T1547.001) ──
+  - { hostname: WORKSTATION5.mordor.local,    zone: User_Endpoint,    criticality: MEDIUM,   os: "Windows 10",          ip: 0.0.0.0, role: workstation }   # injection + run-key persistence
+  - { hostname: WORKSTATION6.mordor.local,    zone: User_Endpoint,    criticality: MEDIUM,   os: "Windows 10",          ip: 0.0.0.0, role: workstation }
+  - { hostname: MORDORDC.mordor.local,        zone: Active_Directory, criticality: CRITICAL, os: "Windows Server 2019", ip: 0.0.0.0, role: dc }

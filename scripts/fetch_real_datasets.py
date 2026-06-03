@@ -42,6 +42,16 @@ REGISTRY: dict[str, str] = {
     "empire_schtasks_creation_execution_elevated_user": (
         _BASE + "persistence/host/empire_schtasks_creation_execution_elevated_user.zip"
     ),
+    # ── Wave 2: behavior captures where the technique is the actual MALICIOUS instance ─────────────
+    # (EID 8 CreateRemoteThread + EID 13 RegistryEvent SetValue). Chosen because the Wave-1 captures
+    # carry these EIDs only as BENIGN baseline (csrss->svchost CtrlRoutine, W32Time writes); detecting
+    # on those would be a false positive. These two captures contain the real malicious instance.
+    "empire_dllinjection_LoadLibrary_CreateRemoteThread": (
+        _BASE + "defense_evasion/host/empire_dllinjection_LoadLibrary_CreateRemoteThread.zip"
+    ),
+    "empire_persistence_registry_modification_run_keys_elevated_user": (
+        _BASE + "persistence/host/empire_persistence_registry_modification_run_keys_elevated_user.zip"
+    ),
 }
 
 # Wave-1 suite: the 7 tags surfaced by `--real all` (registry order = deterministic feed order).
@@ -54,6 +64,18 @@ WAVE1: list[str] = [
     "cmd_bitsadmin_download_psh_script",
     "empire_schtasks_creation_execution_elevated_user",
 ]
+
+# Wave-2 suite: behavior captures (EID 8 injection, EID 13 Run-key persistence).
+WAVE2: list[str] = [
+    "empire_dllinjection_LoadLibrary_CreateRemoteThread",
+    "empire_persistence_registry_modification_run_keys_elevated_user",
+]
+
+SUITES: dict[str, list[str]] = {
+    "wave1": WAVE1,
+    "wave2": WAVE2,
+    "all": WAVE1 + WAVE2,
+}
 
 
 def fetch(name: str) -> Path:
@@ -128,10 +150,10 @@ def main(argv: list[str]) -> int:
     if "--suite" in args:
         i = args.index("--suite")
         suite = args[i + 1] if i + 1 < len(args) else ""
-        if suite != "wave1":
-            raise SystemExit(f"unknown suite {suite!r}; known: wave1")
-        # `--suite wave1` implies fetch+tag of the whole WAVE1 list.
-        for name in WAVE1:
+        if suite not in SUITES:
+            raise SystemExit(f"unknown suite {suite!r}; known: {', '.join(SUITES)}")
+        # `--suite <name>` implies fetch+tag of the whole suite list.
+        for name in SUITES[suite]:
             fetch_and_tag(name)
         return 0
     names = args or list(REGISTRY)

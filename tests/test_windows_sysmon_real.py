@@ -118,9 +118,51 @@ def test_hashes_string_parses_to_dict():
 
 
 def test_unmodeled_eid_returns_none():
-    raw = {"source_type": "windows_sysmon_real", "event_id": 13,
+    # EID 11 (FileCreate) is not modeled — real captures are noisy, unmodeled EIDs are dropped (not raised).
+    raw = {"source_type": "windows_sysmon_real", "event_id": 11,
            "@timestamp": "2026-06-03T10:00:00.000Z", "Hostname": "CORP-WKS-0421"}
     assert normalize(raw) is None
+
+
+def _eid8_injection():
+    # real OTRF EID-8 CreateRemoteThread: powershell -> notepad (DLL injection via LoadLibraryA).
+    return {
+        "EventID": 8, "@timestamp": "2026-06-03T10:00:06.000Z", "Hostname": "WORKSTATION5.mordor.local",
+        "SourceName": "Microsoft-Windows-Sysmon", "SourceImage": _PS_IMAGE,
+        "SourceProcessGuid": "{b59756a9-b239-5f17-5307-000000000400}",
+        "TargetImage": "C:\\Windows\\System32\\notepad.exe", "StartFunction": "LoadLibraryA",
+    }
+
+
+def test_eid8_maps_to_createremotethread_behavior():
+    ev = normalize(_eid8_injection())
+    assert ev is not None and ev.kind == "behavior"
+    assert ev.behavior == "CreateRemoteThread"
+    assert ev.process_guid == "{b59756a9-b239-5f17-5307-000000000400}"   # SourceProcessGuid (injector)
+    assert ev.process_name == _PS_IMAGE
+    assert ev.target == "notepad.exe"                                    # basename of TargetImage
+    assert ev.reason == "LoadLibraryA"                                   # StartFunction (context)
+
+
+def _eid13_runkey():
+    # real OTRF EID-13 RegistryEvent SetValue: powershell writes a CurrentVersion\Run autorun value.
+    return {
+        "EventID": 13, "@timestamp": "2026-06-03T10:00:07.000Z", "Hostname": "WORKSTATION5.mordor.local",
+        "SourceName": "Microsoft-Windows-Sysmon", "Image": _PS_IMAGE,
+        "ProcessGuid": "{b59756a9-aaaa-5f17-5307-000000000400}",
+        "TargetObject": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater",
+        "Details": "\"powershell.exe\" -Win Hidden -enc ZQBjAGgA",
+    }
+
+
+def test_eid13_maps_to_registrysetvalue_behavior():
+    ev = normalize(_eid13_runkey())
+    assert ev is not None and ev.kind == "behavior"
+    assert ev.behavior == "RegistrySetValue"
+    assert ev.process_guid == "{b59756a9-aaaa-5f17-5307-000000000400}"   # ProcessGuid (writer)
+    assert ev.process_name == _PS_IMAGE
+    assert ev.target == "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater"
+    assert "-enc" in ev.reason                                            # Details (the value written)
 
 
 def _tagged(raw: dict) -> dict:
@@ -130,10 +172,10 @@ def _tagged(raw: dict) -> dict:
 
 def test_registry_dispatches_and_skips_none():
     raws = [_tagged(_eid10_malicious()),
-            {"source_type": "windows_sysmon_real", "event_id": 13,
+            {"source_type": "windows_sysmon_real", "event_id": 11,   # FileCreate — unmodeled, dropped
              "@timestamp": "2026-06-03T10:00:00.000Z", "Hostname": "CORP-WKS-0421"}]
     out = normalize_events(raws)
-    assert len(out) == 1                  # EID 13 dropped
+    assert len(out) == 1                  # EID 11 dropped
     assert out[0].kind == "behavior"
     # direct dispatch path
     assert normalize_event(_tagged(_eid10_malicious())).kind == "behavior"

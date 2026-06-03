@@ -42,11 +42,12 @@ def _ensure_tagged(dataset: str) -> str:
 
 
 def _wave1_tags() -> list[str]:
-    """Return the ordered WAVE1 tag list from the fetcher (registry order = deterministic feed order)."""
+    """Return the ordered real-suite tag list (Wave 1 + Wave 2) from the fetcher (registry order =
+    deterministic feed order). `--real all` serves every wave's feeds so all real detections show."""
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
     import fetch_real_datasets as fetcher
-    return list(fetcher.WAVE1)
+    return list(fetcher.SUITES["all"])
 
 
 def _real_app(log_paths):

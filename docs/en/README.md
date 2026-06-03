@@ -461,6 +461,8 @@ Log in (`admin` / `dev-password-123`) and open the Dashboard: `SCEN-REAL-WIN-T10
 1.0 on `WORKSTATION5.theshire.local`, a read-only **REAL DATASET** banner appears, and the IOC overlay's
 honesty note reflects real telemetry (destination IPs are real, not RFC-5737 documentation ranges).
 
+**Makefile shortcuts:** `make demo-real` (serve the real-dataset console) · `make dev-real` (hot-reload API + Vite :5173 on the real dataset).
+
 Headless verification (no browser):
 
 ```bash

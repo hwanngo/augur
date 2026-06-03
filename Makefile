@@ -39,9 +39,17 @@ frontend/node_modules: frontend/package.json frontend/pnpm-lock.yaml
 dev: ## Hot-reload dev: API (:8000, auto-reload) + Vite (:5173, HMR) — open http://localhost:5173, Ctrl-C stops both
 	$(MAKE) -j2 dev-api ui-dev
 
+.PHONY: dev-real
+dev-real: ## Hot-reload dev on the REAL OTRF dataset: API (:8000, --real) + Vite (:5173) — auto-fetches+tags the capture
+	$(MAKE) -j2 dev-api-real ui-dev
+
 .PHONY: dev-api
 dev-api: ## Start only the API with auto-reload on src/augur/*.py changes (:8000)
 	$(PYTHON) -m augur.demo --logs $(CORPUS) --port $(PORT) --reload
+
+.PHONY: dev-api-real
+dev-api-real: ## Start only the API on the real OTRF dataset with auto-reload (:8000)
+	$(PYTHON) -m augur.demo --real --port $(PORT) --reload
 
 .PHONY: ui-dev
 ui-dev: frontend/node_modules ## Start only the Vite dev server (:5173, HMR; proxies /api → :8000)
@@ -63,6 +71,10 @@ demo: ## Serve the SOC console on the ~9.6k-event enterprise-day corpus (http://
 .PHONY: demo-min
 demo-min: ## Serve the console on the minimal 2-attack sample (crisp, easy to read)
 	$(PYTHON) -m augur.demo --port $(PORT)
+
+.PHONY: demo-real
+demo-real: ## Serve the console on the REAL OTRF mimikatz capture — shows SCEN-REAL-WIN-T1003-001 (http://127.0.0.1:8000)
+	$(PYTHON) -m augur.demo --real --port $(PORT)
 
 .PHONY: hunt
 hunt: ## Run a hunt: corpus → engine → stdout + out/detections.jsonl

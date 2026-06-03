@@ -461,6 +461,8 @@ uv run python -m augur.demo --real            # tập mặc định: empire_mimi
 trên `WORKSTATION5.theshire.local`, xuất hiện banner **REAL DATASET** chỉ-đọc, và ghi chú trung thực của lớp
 IOC phản ánh telemetry thật (IP đích là thật, không phải dải tài liệu RFC-5737).
 
+**Lối tắt Makefile:** `make demo-real` (chạy console trên tập dữ liệu thật) · `make dev-real` (hot-reload API + Vite :5173 trên tập dữ liệu thật).
+
 Kiểm chứng không trình duyệt:
 
 ```bash

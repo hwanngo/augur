@@ -7,6 +7,7 @@ from augur.engine.runner import run_engine
 
 _DEFAULT_REAL_DATASET = "empire_mimikatz_logonpasswords"
 _OTRF_TOPOLOGY = "datasets/real/topology_otrf_theshire.yaml"
+_WAVE1_TOPOLOGY = "datasets/real/topology_wave1.yaml"
 
 
 def run_headless(log_paths, min_proximity: float = 0.30, topology=None, scenarios=None):
@@ -40,12 +41,30 @@ def _ensure_tagged(dataset: str) -> str:
     return str(tagged)
 
 
+def _wave1_tags() -> list[str]:
+    """Return the ordered WAVE1 tag list from the fetcher (registry order = deterministic feed order)."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    import fetch_real_datasets as fetcher
+    return list(fetcher.WAVE1)
+
+
 def _real_app(log_paths):
     """Build the FastAPI app wired for the real OTRF dataset (OTRF topology + default∪real scenarios)."""
     from augur.api.app import create_app
     from augur.topology.network import load_topology
     from augur.scenarios.loader import load_scenarios
     topology = load_topology(_OTRF_TOPOLOGY)
+    scenarios = default_scenarios() + load_scenarios("scenarios_real")
+    return create_app(log_paths=log_paths, topology=topology, scenarios=scenarios)
+
+
+def _real_app_suite(log_paths):
+    """FastAPI app for the Wave-1 suite (combined topology + default∪real scenarios; multi-feed)."""
+    from augur.api.app import create_app
+    from augur.topology.network import load_topology
+    from augur.scenarios.loader import load_scenarios
+    topology = load_topology(_WAVE1_TOPOLOGY)
     scenarios = default_scenarios() + load_scenarios("scenarios_real")
     return create_app(log_paths=log_paths, topology=topology, scenarios=scenarios)
 
@@ -63,6 +82,25 @@ def main(argv=None):
                         help="run on a real OTRF dataset (auto fetch+tag if absent; "
                              f"default: {_DEFAULT_REAL_DATASET})")
     args = parser.parse_args(argv)
+
+    if args.real == "all":
+        log_paths = [_ensure_tagged(t) for t in _wave1_tags()]
+        from augur.topology.network import load_topology
+        from augur.scenarios.loader import load_scenarios
+        topology = load_topology(_WAVE1_TOPOLOGY)
+        scenarios = default_scenarios() + load_scenarios("scenarios_real")
+        run_headless(log_paths, args.min_proximity, topology=topology, scenarios=scenarios)
+        if args.no_serve:
+            return
+        import uvicorn
+        print(f"Serving REAL Wave-1 SUITE dashboard at http://127.0.0.1:{args.port}  (Ctrl-C to stop)")
+        os.environ.setdefault("AUGUR_ADMIN_USER", "admin")
+        os.environ.setdefault("AUGUR_ADMIN_PASSWORD", "dev-password-123")
+        if args.reload:
+            # AUGUR_LOGS is single-path only; the suite needs all 7 feeds → reload is unsupported here.
+            print("[--real all] reload unsupported for the multi-feed suite; serving non-reload.")
+        uvicorn.run(_real_app_suite(log_paths), host="127.0.0.1", port=args.port)
+        return
 
     if args.real is not None:
         tagged = _ensure_tagged(args.real)

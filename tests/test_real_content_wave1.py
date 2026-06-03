@@ -126,3 +126,43 @@ def test_wave1_scenario_fires_at_1_0(dataset, scenario_id, severity):
     assert d is not None, f"{scenario_id} did not fire on {dataset}"
     assert d.proximity == 1.0, f"{scenario_id} proximity {d.proximity} != 1.0"
     assert str(d.severity) == severity or d.severity == severity
+
+
+# ── Task 10: --real all suite wiring ────────────────────────────────────────
+def test_demo_exposes_real_app_list_and_wave1():
+    """_real_app + WAVE1 plumbing exist and use the combined topology for the suite."""
+    import augur.demo as demo
+    # the suite topology constant is wired
+    assert demo._WAVE1_TOPOLOGY == "datasets/real/topology_wave1.yaml"
+    # WAVE1 is importable from the fetcher via demo's helper
+    tags = demo._wave1_tags()
+    assert tags[0] == "empire_mimikatz_logonpasswords"
+    assert len(tags) == 7
+
+
+def test_real_all_suite_smoke(monkeypatch):
+    """--real all builds a 7-path feed + combined topology + default∪real scenarios, non-reload.
+
+    SKIPS unless all 7 tagged captures are present (network-guarded)."""
+    import augur.demo as demo
+    missing = [t for t in demo._wave1_tags() if not _tagged(t).exists()]
+    if missing:
+        pytest.skip(f"suite datasets missing: {missing}; run --suite wave1")
+    # run headless: must print all 7 real detections (1 EID-10 + 6 EID-1)
+    served = {}
+    monkeypatch.setattr(demo.uvicorn if hasattr(demo, "uvicorn") else demo, "run",
+                        lambda *a, **k: served.setdefault("ran", True), raising=False)
+    dets = demo.main(["--real", "all", "--no-serve"])
+    # main() returns None but run_headless printed; re-derive deterministically:
+    from augur.engine.runner import run_engine
+    topo = load_topology(_TOPO)
+    paths = [str(_tagged(t)) for t in demo._wave1_tags()]
+    from augur.pipeline import default_scenarios
+    be = build_backend(paths, topo)
+    scens = default_scenarios() + load_scenarios("scenarios_real")
+    real_ids = {d.scenario_id for d in run_engine(be, scens, 0.30) if d.scenario_id.startswith("SCEN-REAL-")}
+    assert real_ids == {
+        "SCEN-REAL-WIN-T1003-001", "SCEN-REAL-WIN-T1003-003-001", "SCEN-REAL-WIN-T1003-002-001",
+        "SCEN-REAL-WIN-T1218-005-001", "SCEN-REAL-WIN-T1548-002-001", "SCEN-REAL-WIN-T1197-001",
+        "SCEN-REAL-WIN-T1053-005-001",
+    }

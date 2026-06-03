@@ -83,7 +83,9 @@ def test_create_app_accepts_explicit_topology_and_scenarios():
 
     ids = {s["scenario_id"] for s in client.get("/api/scenarios").json()}
     assert "SCEN-REAL-WIN-T1003-001" in ids          # real scenario visible
-    assert len(ids) == 41                              # 40 synthetic + 1 real
+    # 40 synthetic + every scenarios_real/ scenario explicitly passed (grows with each Wave)
+    n_real = len({s.scenario_metadata.scenario_id for s in load_scenarios("scenarios_real")})
+    assert len(ids) == 40 + n_real
 
     hostnames = {a["hostname"] for a in client.get("/api/topology").json()["assets"]}
     assert "WORKSTATION5.theshire.local" in hostnames  # OTRF topology in effect

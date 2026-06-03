@@ -76,6 +76,10 @@ demo-min: ## Serve the console on the minimal 2-attack sample (crisp, easy to re
 demo-real: ## Serve the console on the REAL OTRF mimikatz capture — shows SCEN-REAL-WIN-T1003-001 (http://127.0.0.1:8000)
 	$(PYTHON) -m augur.demo --real --port $(PORT)
 
+.PHONY: demo-real-all
+demo-real-all: ## Serve the console on the REAL Wave-1 SUITE — all 7 real detections at once (http://127.0.0.1:8000)
+	$(PYTHON) -m augur.demo --real all --port $(PORT)
+
 .PHONY: hunt
 hunt: ## Run a hunt: corpus → engine → stdout + out/detections.jsonl
 	@mkdir -p out

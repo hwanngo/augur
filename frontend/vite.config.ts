@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt', // prompt before updating — never silently reload mid-investigation
+      registerType: 'autoUpdate', // auto-update: a new build activates + refreshes on next check (no stale bundles)
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Augur SOC Console',
@@ -31,7 +31,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: false, // wait for the user's confirmation to activate a new SW
+        skipWaiting: true, // activate the new SW immediately so a fresh bundle is served (no stale cache)
         navigateFallback: '/index.html',
         // Security: API responses (detections, alerts, sessions, audit…) are NEVER cached.
         navigateFallbackDenylist: [/^\/api\//],

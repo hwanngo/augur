@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Crosshair, AlertTriangle } from 'lucide-react';
 import { apiGet, apiPost, ApiError } from '../lib/api';
@@ -37,6 +37,7 @@ function osToFamily(os: string): string | null {
 
 export default function Drill() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [scenarios, setScenarios] = useState<ScenarioRow[]>([]);
   const [topology, setTopology] = useState<Topology | null>(null);
@@ -161,7 +162,13 @@ export default function Drill() {
               ? `✓ ${t('drill.detectedAt', { pct })}`
               : (isReplayResult ? t('drill.replayNotPresent') : t('drill.notDetected'))}
           </div>
-          {det && <DetectionCard d={det} onOpenCase={() => {}} />}
+          {det && (
+            <DetectionCard
+              d={det}
+              onOpenCase={(x) => navigate(`/timeline?scenario_id=${encodeURIComponent(x.scenario_id)}`)}
+              onPivot={(x) => navigate(`/pivot?detection=${encodeURIComponent(x.scenario_id)}`)}
+            />
+          )}
           {isReplayResult ? (
             <div className="space-y-1">
               <p className="text-xs" style={{ color: 'var(--muted)' }}>{t('drill.replayNote')}</p>

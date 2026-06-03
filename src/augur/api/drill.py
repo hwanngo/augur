@@ -60,3 +60,32 @@ def run_drill(scenario_id: str, host: str, scenarios, topology) -> dict:
         "scenario_id": scenario_id,
         "host": host,
     }
+
+
+def replay_detection(scenario_id: str, scenario_name: str, all_detections: list[dict]) -> dict:
+    """Replay (not inject): return the real detection for ``scenario_id`` from the already-computed
+    dashboard detection list over the loaded real corpus. The engine is NOT re-run here — this is the
+    exact detection the Dashboard shows (``all_detections`` in the app closure).
+
+    Honest: matched against real loaded telemetry, not a constructed proof. ``host`` is None (the
+    capture decided where it fired, not a user); ``replay_hosts`` is the detection's affected_hosts;
+    ``feed_summary`` is None (nothing was synthesized — honest absence, not faked zeros). If the
+    scenario isn't present in the loaded capture, ``detection`` is None with an honest note (no 422)."""
+    det = next((d for d in all_detections if d["scenario_id"] == scenario_id), None)
+    replay_hosts = det["affected_hosts"] if det else []
+    note = (
+        "Replayed against loaded real telemetry (not synthesized) — this scenario "
+        "matched the real capture at the proximity/host shown."
+        if det else
+        "Replayed against loaded real telemetry — this scenario is not present in the "
+        "loaded capture."
+    )
+    return {
+        "scenario_id": scenario_id,
+        "host": None,
+        "replay_hosts": replay_hosts,
+        "detection": det,
+        "feed_summary": None,
+        "mode": "replay",
+        "note": note,
+    }

@@ -97,24 +97,37 @@ export function toElements(data: PathsResponse): CyElement[] {
 function critColor(c: string): string {
   return CRIT_STYLE[toCrit(c)].bg;
 }
+function critFg(c: string): string {
+  return CRIT_STYLE[toCrit(c)].fg;
+}
 
 const STYLESHEET = [
+  // Base zone stop: a pill whose zone name is centered INSIDE it (mirrors the Pivot graph).
   { selector: 'node', style: {
-      label: 'data(label)', 'font-size': 9, color: '#c9d1d9', 'text-valign': 'bottom',
-      'text-margin-y': 3, shape: 'round-rectangle', width: 30, height: 30,
-      'background-color': '#161b22', 'border-width': 1, 'border-color': '#8b949e',
+      label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center',
+      'text-wrap': 'wrap', 'text-max-width': 130, 'font-size': 11, 'font-weight': 600,
+      color: '#e6edf3', 'background-color': '#1c2330',
+      shape: 'round-rectangle', 'corner-radius': 10, width: 'label', height: 'label', padding: '12px',
+      'border-width': 1.5, 'border-color': '#3d444d',
+      'transition-property': 'border-color, background-color', 'transition-duration': '150ms',
     } },
-  // observed stop = amber accent border (realized progression)
+  // observed stop = amber accent border (a realized progression)
   { selector: 'node[status = "observed"]', style: { 'border-width': 3, 'border-color': '#F59E0B' } },
-  // crown-jewel target = CRIT_STYLE fill, larger, octagon, bright accent border
+  // crown-jewel target = octagon, criticality fill + AA-safe light text, light accent border.
   { selector: 'node[?is_target]', style: {
-      shape: 'octagon', width: 40, height: 40, 'border-width': 3, 'border-color': '#ffb4ab',
+      shape: 'octagon', 'font-size': 12, 'font-weight': 700, padding: '18px',
+      'border-width': 3, 'border-color': '#ffb4ab',
+      color: (ele: { data: (k: string) => string }) => critFg(ele.data('criticality')),
       'background-color': (ele: { data: (k: string) => string }) => critColor(ele.data('criticality')),
     } },
+  // Edges: dashed/muted = hypothetical. Tactic label sits in a chip so it never overlaps the line.
   { selector: 'edge', style: {
-      label: 'data(label)', 'font-size': 7, color: '#8b949e', width: 1, 'line-color': '#30363d',
-      'target-arrow-color': '#30363d', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
-      'line-style': 'dashed',
+      label: 'data(label)', 'font-size': 9, 'font-weight': 700, color: '#cdd9e5',
+      'text-background-color': '#0d1117', 'text-background-opacity': 0.95, 'text-background-padding': '4px',
+      'text-background-shape': 'round-rectangle', 'text-border-color': '#30363d', 'text-border-width': 1,
+      'text-border-opacity': 1,
+      width: 1.4, 'line-color': '#444c56', 'target-arrow-color': '#444c56', 'arrow-scale': 1,
+      'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'line-style': 'dashed',
     } },
   // edge into an observed zone = amber, thick, solid (realized)
   { selector: 'edge[status = "observed"]', style: {
@@ -158,7 +171,8 @@ export default function AttackPaths() {
 
   const elements = useMemo(() => (data ? toElements(data) : []), [data]);
   const cyLayout = useMemo(
-    () => ({ name: 'breadthfirst', directed: true, animate: false, spacingFactor: 1.2 }),
+    () => ({ name: 'breadthfirst', directed: true, animate: false, spacingFactor: 1.4,
+             padding: 32, nodeDimensionsIncludeLabels: true }),
     []
   );
 

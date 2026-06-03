@@ -463,6 +463,29 @@ IOC phản ánh telemetry thật (IP đích là thật, không phải dải tài
 
 **Lối tắt Makefile:** `make demo-real` (chạy console trên tập dữ liệu thật) · `make dev-real` (hot-reload API + Vite :5173 trên tập dữ liệu thật).
 
+**Wave 1 — sáu phát hiện thật bổ sung (luật command-line `process_create` EID-1):** `SCEN-REAL-WIN-T1003-003-001`
+(NTDS.dit qua `ntdsutil` IFM, CRITICAL), `SCEN-REAL-WIN-T1003-002-001` (SAM qua `esentutl /vss`, HIGH),
+`SCEN-REAL-WIN-T1218-005-001` (`mshta vbscript:`, HIGH), `SCEN-REAL-WIN-T1548-002-001` (UAC bypass `fodhelper` —
+2 bước theo lineage powershell→fodhelper, HIGH), `SCEN-REAL-WIN-T1197-001` (BITS `bitsadmin /transfer`, MEDIUM),
+`SCEN-REAL-WIN-T1053-005-001` (`schtasks /ru system`, HIGH).
+Mỗi luật được kiểm chứng kích hoạt ở độ gần 1.0 trên bản ghi OTRF công khai của riêng nó và nằm trong
+`scenarios_real/` (không bao giờ tự gộp vào thư viện mặc định bị synth-gate). Mỗi tệp mang một header trung thực:
+**phát hiện thật trên bản ghi công khai, sạch khi demo ≠ đã tinh chỉnh cho production — cần allowlist production.**
+
+**Bộ SUITE Wave-1 thật (cả 7 cùng lúc):**
+
+```bash
+# Tải + gắn thẻ mọi bản ghi Wave-1 (idempotent), rồi phục vụ cả 7 phát hiện thật trên một Dashboard:
+uv run python scripts/fetch_real_datasets.py --suite wave1
+uv run python -m augur.demo --real all          # topology kết hợp, 7 nguồn, không hot-reload
+#   kiểm chứng headless: uv run python -m augur.demo --real all --no-serve   # in cả 7 phát hiện thật
+```
+
+`make demo-real-all` là lối tắt. Suite nạp topology kết hợp đã commit `datasets/real/topology_wave1.yaml`
+(siêu tập của topology theshire, khai báo thêm DC `pandalab.com` và cả hai dạng tên ngắn + FQDN của
+`WORKSTATION5`). `--real all` không hot-reload (suite đa nguồn không dùng được `AUGUR_LOGS` đơn-đường-dẫn);
+`make dev-real` vẫn dùng một tập dữ liệu.
+
 Kiểm chứng không trình duyệt:
 
 ```bash

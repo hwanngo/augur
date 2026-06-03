@@ -463,6 +463,29 @@ honesty note reflects real telemetry (destination IPs are real, not RFC-5737 doc
 
 **Makefile shortcuts:** `make demo-real` (serve the real-dataset console) · `make dev-real` (hot-reload API + Vite :5173 on the real dataset).
 
+**Wave 1 — six more real detections (EID-1 `process_create` command-line rules):** `SCEN-REAL-WIN-T1003-003-001`
+(NTDS.dit via `ntdsutil` IFM, CRITICAL), `SCEN-REAL-WIN-T1003-002-001` (SAM via `esentutl /vss`, HIGH),
+`SCEN-REAL-WIN-T1218-005-001` (`mshta vbscript:`, HIGH), `SCEN-REAL-WIN-T1548-002-001` (`fodhelper` UAC bypass —
+2-step powershell→fodhelper lineage, HIGH), `SCEN-REAL-WIN-T1197-001` (BITS `bitsadmin /transfer`, MEDIUM),
+`SCEN-REAL-WIN-T1053-005-001` (`schtasks /ru system`, HIGH).
+Each is validated to fire at proximity 1.0 on its own public OTRF capture and lives in `scenarios_real/`
+(never auto-merged into the synth-gated default library). Each carries a top-of-file honesty header:
+**real detection on a public capture, demo-clean ≠ production-tuned — needs a production allowlist.**
+
+**Real Wave-1 SUITE (all 7 at once):**
+
+```bash
+# Fetch + tag every Wave-1 capture (idempotent), then serve all 7 real detections on one Dashboard:
+uv run python scripts/fetch_real_datasets.py --suite wave1
+uv run python -m augur.demo --real all          # combined topology, 7 feeds, non-reload
+#   headless gate: uv run python -m augur.demo --real all --no-serve   # prints all 7 real detections
+```
+
+`make demo-real-all` is the shortcut. The suite loads the committed combined topology
+`datasets/real/topology_wave1.yaml` (a superset of the theshire topology that also declares the
+`pandalab.com` DC and both the short + FQDN forms of `WORKSTATION5`). `--real all` is non-reload
+(the multi-feed suite can't use the single-path `AUGUR_LOGS` hot-reload); `make dev-real` stays single-dataset.
+
 Headless verification (no browser):
 
 ```bash

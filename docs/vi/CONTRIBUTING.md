@@ -49,13 +49,13 @@ Các extra `neo4j`, `grpc`, và `ai` **không** được cài mặc định. Xem
 
 ```bash
 make test                                      # = uv run pytest -q
-uv run pytest -q                               # tương tự — 634 passed, 3 skipped
+uv run pytest -q                               # tương tự — 1164 passed, 3 skipped
 uv run pytest -v                               # đầu ra chi tiết
 uv run pytest -v tests/test_acceptance.py      # một tệp cụ thể
 uv run pytest -k "test_scoring"               # theo từ khóa
 ```
 
-Kết quả cơ bản mong đợi: **634 passed, 3 skipped**. 3 bài bị bỏ qua là các bài kiểm thử tích hợp Neo4j (luôn bị bỏ qua trừ khi `AUGUR_NEO4J_TEST=1` — xem bên dưới).
+Kết quả cơ bản mong đợi: **1164 passed, 3 skipped**. 3 bài bị bỏ qua là các bài kiểm thử tích hợp Neo4j (luôn bị bỏ qua trừ khi `AUGUR_NEO4J_TEST=1` — xem bên dưới).
 
 ### Yêu cầu TDD
 
@@ -265,7 +265,7 @@ uv run pytest tests/test_scenario_tp_fixtures.py -v
 ### 6. Chạy toàn bộ bộ kiểm thử
 
 ```bash
-make test   # 634 passed, 3 skipped — không có hồi quy
+make test   # 1164 passed, 3 skipped — không có hồi quy
 ```
 
 ---
@@ -312,6 +312,20 @@ Nếu nguồn mới giới thiệu các thuộc tính có thể so khớp chưa 
 ### 6. Viết kiểm thử
 
 Thêm các bài kiểm thử chuẩn hóa trong `tests/test_normalize_<source_type>.py` theo các mẫu trong `test_normalize_linux.py` hoặc `test_normalize_macos.py`. Thêm các bài kiểm thử builder trong `tests/test_builder.py` nếu có loại node/edge mới. Tất cả các bài kiểm thử phải không cần hạ tầng.
+
+---
+
+## Cách thêm một tín hiệu telemetry mù với engine
+
+Một số tín hiệu (các kind `dns_query` / `network_connect` được thêm cho overlay threat-intel IOC) **chỉ** cấp cho overlay chỉ-đọc `/api/ioc_match` — engine không bao giờ thấy chúng. Công thức giữ chúng hoàn toàn bổ sung để đầu ra engine vẫn giống hệt từng byte:
+
+1. **Thêm (các) field vào `NormalizedEvent`** (`normalize/model.py`) — tùy chọn, mặc định `None`/rỗng. Giữ chúng **ngoài** `PROCESS_KEY_MAP` / `FILE_KEY_MAP` của `criteria.py` để engine vẫn mù với chúng (ví dụ `hashes`, `domain`, `dest_ip`, `dest_port`).
+2. **Ánh xạ sự kiện nguồn → một `kind` mới** trong bộ chuẩn hóa theo từng OS (ví dụ `dns_query`, `network_connect`).
+3. **Thêm nhánh nghịch đảo** vào bộ emitter simulator theo từng OS (`simulator/emitters.py`) để simulator có thể tạo ra tín hiệu.
+4. **Tái tạo sample_data** bằng `uv run python -m scripts.regen_sample_data`.
+5. **Thêm một bài kiểm thử guard graph-equality** chứng minh `build_graph` loại bỏ kind mới (không node/edge nào) để đầu ra engine giống hệt từng byte — xem `tests/test_graph_blind_multi_os_netintel.py`.
+
+Bất biến cốt lõi vẫn giữ: **code engine / matcher / scoring / graph KHÔNG BAO GIỜ được thay đổi** để thêm một tín hiệu mù với engine. Nếu một tín hiệu cần điều khiển phát hiện, nó không còn mù với engine nữa — thay vào đó hãy thêm nó như một node/edge graph và một khóa criteria theo phần ở trên.
 
 ---
 
@@ -442,7 +456,7 @@ lệnh, ví dụ `make demo PORT=9000`. Mỗi mục tiêu có chú thích `## �
 | `make help` | Liệt kê tất cả mục tiêu, phân nhóm (mục tiêu mặc định) |
 | `make install` | `uv sync` — tạo/cập nhật venv |
 | `make dev` | Chạy API (`:8000`) + Vite dev server (`:5173`) cùng lúc — UI tải lại nóng |
-| `make test` | `uv run pytest -q` — toàn bộ bộ kiểm thử (634 passed, 3 skipped) |
+| `make test` | `uv run pytest -q` — toàn bộ bộ kiểm thử (1164 passed, 3 skipped) |
 | `make engine` | Chạy demo headless trên mẫu 2-attack tích hợp sẵn (`--no-serve`) |
 | `make demo` | Dashboard trên corpus `enterprise_day.jsonl` đầy đủ — `http://127.0.0.1:8000`; khởi tạo đăng nhập `admin`/`dev-password-123` trên DB mới |
 | `make demo-min` | Dashboard trên mẫu 2-attack tối giản |

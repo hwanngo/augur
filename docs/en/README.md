@@ -63,8 +63,8 @@ Augur is organised into focused, independently testable subsystems:
 | **Alerting** | `alerting/` | Stateful alert lifecycle: dedup by `(scenario_id + hosts)`, bands WATCH/HIGH/CONFIRMED (0.6/0.8/1.0), notify-once-per-band-cross via Sinks, autonomous background monitor (env-gated `AUGUR_MONITOR_ENABLED`). Full SOC triage workflow: assignee + status (open → ack → in_progress → resolved → closed), `/assign` `/status` `/comment`, time filters, summary cards, SLA chip, bulk actions. API + SOC inbox UI. |
 | **Response** | `response/` | Response Playbooks: a standard tactic-derived contain/eradicate/recover/validate runbook per detection (`playbook.py`), plus one-click dispatch through the connector Sinks. Infra-free **preview** by default; real Slack/Jira dispatch only via the persisted alert sink config. |
 | **Simulator** | `simulator/` | Deterministic multi-OS log generator: per-OS profiles and emitters (inverse of the normalizers), seeded benign baseline, attack injection via `synth`, `--batch`/`--stream` CLI, directory drop-feed for the monitor. `realism.py` provides technique-accurate command lines and real binary paths. |
-| **Metrics** | `metrics/` | Eval harness: MITRE coverage, false-positive rate, per-scenario detectability. `coverage.py` `coverage_gap_matrix` — a tactics×OS grid of where the library has NO coverage for the OS families deployed (cloud-stub coverage folds into windows/linux). CLI: `augur.metrics`. |
-| **API** | `api/` | FastAPI REST backend. All data routes RBAC-gated. Read-only SOC-analyst layer: `momentum.py` (proximity momentum — an honest rising/flat/falling series from running the engine over the same corpus at growing time bounds; no fabricated history, no persistence), `host_risk.py` (Host Risk Board — hosts ranked by Σ(proximity × criticality × severity)), `navigator.py` (ATT&CK Navigator v4.5 JSON layer export), `drill.py` (Purple-Team Drill — deterministic simulator-injected scenario run, fixed seed + base-time). All build on the read-only engine; the scoring path is unchanged. |
+| **Metrics** | `metrics/` | Eval harness: MITRE coverage, false-positive rate, per-scenario detectability, and `robustness.py` (mutates synthetic traces to prove the engine's temporal/spatial/link gates correctly REJECT — the false-negative boundary, not just that detections fire). `coverage.py` `coverage_gap_matrix` — a tactics×OS grid of where the library has NO coverage for the OS families deployed (cloud-stub coverage folds into windows/linux). CLI: `augur.metrics` — `--fail-on-robustness [--all-steps]` is a CI gate. Detectability 40/40, robustness 100%. |
+| **API** | `api/` | FastAPI REST backend. All data routes RBAC-gated. Read-only SOC-analyst layer: `momentum.py` (proximity momentum — an honest rising/flat/falling series from running the engine over the same corpus at growing time bounds; no fabricated history, no persistence), `host_risk.py` (Host Risk Board — hosts ranked by Σ(proximity × criticality × severity)), `navigator.py` (ATT&CK Navigator v4.5 JSON layer export), `drill.py` (Purple-Team Drill — deterministic simulator-injected scenario run, fixed seed + base-time). **Incident IR loop:** `incidents.py` (clusters correlated detections into incidents), `incident_response.py` (consolidated contain/eradicate/recover/validate runbook per incident), `incident_report.py` (post-incident report with markdown export). **Detection Health:** `detection_health.py` (per-scenario liveness — firing / partial / silent / never over the corpus). **Threat-intel overlay:** `ioc.py` + `ioc_extract.py` (match a CTI watchlist — process/image/command/technique + hash/domain/ip/CIDR/IPv6 — or the matchable IOCs extracted from a pasted report (hash/domain/ip/IPv6), across Windows/Linux/macOS synthetic telemetry). All build on the read-only engine; the scoring path is unchanged. |
 | **Frontend** | `frontend/` | React 19 + Vite + TypeScript + Tailwind + zustand + react-router v7 + i18next (en/vi). Dark SOC console — PWA-installable, fully responsive (hamburger drawer). |
 | **Pipeline** | `pipeline.py` | `build_backend()` / `_select_backend()` wiring layer. |
 
@@ -129,7 +129,9 @@ All data routes are RBAC-gated. The full reference is in [API.md](API.md).
 |----------|-----------|
 | Health | `GET /api/health` |
 | Data | `GET /api/detections`, `/api/scenarios`, `/api/topology`, `/api/metrics` |
-| Analyst layer | `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer` |
+| Analyst layer | `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/detection_health` |
+| Incidents | `GET /api/incidents`, `/api/incident_response`, `/api/incident_report/{id}` (`?format=markdown`) |
+| Threat intel | `POST /api/ioc_match`, `/api/ioc_extract` |
 | Drill | `POST /api/drill` |
 | Response | `GET /api/playbook`, `POST /api/dispatch` |
 | Auth | `POST /api/auth/login`, `logout`, `me`, `change-password`, `sessions` |
@@ -145,13 +147,16 @@ CSRF protection is applied to all mutating endpoints. The React SPA is served fr
 
 The frontend is a dark SOC console built with React 19, Vite, TypeScript, Tailwind CSS, zustand for state management, react-router v7, and i18next with English and Vietnamese localisations. The console is **PWA-installable** and **fully responsive** (hamburger drawer on small screens).
 
-Pages: Dashboard, Scenarios, Topology, Host Risk, Coverage Gaps, Drill, Generated, Alerts, Users, Sessions, Account, Audit.
+Pages: Dashboard, Scenarios, Topology, Host Risk, Coverage Gaps, Detection Health, Incidents, Intel, Drill, Generated, Alerts, Users, Sessions, Account, Audit.
 
 - **Dashboard** — ranked detection cards with proximity bars, per-step breakdown, and KQL/Sigma queries
 - **Scenarios** — browse the full scenario library
 - **Topology** — visualise the network zone map
 - **Host Risk** — Host Risk Board: hosts ranked by Σ(proximity × criticality × severity)
 - **Coverage Gaps** — Coverage-Gap Matrix: a tactics×OS grid of where the library has no coverage for the deployed OS families (no Cloud column — cloud-stub folds into Windows/Linux)
+- **Detection Health** — per-scenario liveness board: which scenarios are firing, partial, silent, or never over the corpus
+- **Incidents** — the SOC IR loop: correlated detections clustered into incidents, each with a consolidated response runbook and a post-incident report (markdown export)
+- **Intel** — threat-intel overlay: a CTI watchlist (process/image/command/technique + hash/domain/ip/CIDR/IPv6) or the matchable IOCs extracted from a pasted report (hash/domain/ip/IPv6) → matched across Windows/Linux/macOS synthetic telemetry (honest by construction — documentation-range addresses only)
 - **Drill** — Purple-Team Drill: pick a scenario + host → the deterministic simulator injects it into a benign feed → the read-only engine runs → the detection surfaces (training / coverage proof)
 - **Generated** — review and approve/reject LLM-generated candidate scenarios
 - **Alerts** — SOC inbox with badge + toast notifications and full triage workflow: assignee + status (open → ack → in_progress → resolved → closed), comments, time filters, summary cards, SLA chip, bulk actions
@@ -216,7 +221,7 @@ make dev
 **Headless / other entrypoints** (no UI, no login):
 
 ```bash
-make test        # 634 tests, 3 skipped (Neo4j + AI opt-in)
+make test        # ~1164 passed, 3 skipped (Neo4j + AI opt-in)
 make engine      # headless engine run → print ranked detections, exit
 ```
 
@@ -331,13 +336,13 @@ Scenario matching, scoring, and API output are identical regardless of backend. 
 | `src/augur/alerting/` | Stateful alert lifecycle + triage workflow, bands, `monitor.py`, `notify.py`, `router.py`, `store.py` |
 | `src/augur/response/` | Response Playbooks: `playbook.py` (tactic-derived runbooks), connector-Sink dispatch (preview default) |
 | `src/augur/simulator/` | Multi-OS log generator, `profiles.py`, `emitters.py`, `realism.py`, `inject.py` |
-| `src/augur/metrics/` | MITRE coverage, FP rate, detectability, `coverage.py` (`coverage_gap_matrix`), `report.py` |
-| `src/augur/api/app.py` | FastAPI app, route wiring, SPA fallback; analyst routes `momentum.py`, `host_risk.py`, `navigator.py`, `drill.py` |
+| `src/augur/metrics/` | MITRE coverage, FP rate, detectability, `robustness.py` (gate-rejection mutations), `coverage.py` (`coverage_gap_matrix`), `report.py` |
+| `src/augur/api/app.py` | FastAPI app, route wiring, SPA fallback; analyst routes `momentum.py`, `host_risk.py`, `navigator.py`, `drill.py`, `detection_health.py`, `incidents.py`, `incident_response.py`, `incident_report.py`, `ioc.py`, `ioc_extract.py` |
 | `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` |
 | `src/augur/demo.py` | `main()` CLI: `--logs`, `--min-proximity`, `--no-serve`, `--port` |
 | `frontend/` | React 19 + Vite + TS + Tailwind + zustand + react-router v7 + i18next |
 | `sample_data/` | Per-scenario TP fixtures (40), acceptance fixtures (6), corpus (9,616 events) |
-| `tests/` | 634 passed, 3 skipped (Neo4j + AI opt-in integration tests) |
+| `tests/` | ~1164 passed, 3 skipped (Neo4j + AI opt-in integration tests) |
 | `docs/en/` | This doc set |
 
 ---
@@ -359,7 +364,7 @@ See [ENGINE.md](ENGINE.md) for the full algorithm description, worked example, a
 ## Testing
 
 ```bash
-make test                                          # 634 passed, 3 skipped
+make test                                          # ~1164 passed, 3 skipped
 uv run pytest -q                                   # same
 uv run pytest -v tests/test_acceptance.py          # acceptance surface only
 uv run pytest tests/test_scenario_library.py       # validate all 40 scenario YAML files

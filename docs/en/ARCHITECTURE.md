@@ -33,7 +33,8 @@ list[dict]  (raw events, OS-specific fields intact)
         │  source_type registry dispatches to the right OS normalizer.
         │  Absent source_type → legacy Windows path (back-compat).
         ▼
-list[NormalizedEvent]  (single canonical dataclass, kind ∈ {process_create, image_load, behavior})
+list[NormalizedEvent]  (single canonical dataclass; engine kinds ∈ {process_create, image_load, behavior};
+                        dns_query / network_connect also exist but are engine-blind — see IOC seam below)
         │
         │  augur.topology  ──  Topology.enrich(hostname) → (Zone, Criticality)
         │  augur.graph.builder  ──  build_graph(events, topology, backend)
@@ -87,8 +88,11 @@ All three normalizers map their inputs to the same `NormalizedEvent` dataclass (
 
 - **Provenance:** `source_type`, `os_family`, `raw_event_type` — carried through for traceability; the
   engine never reads these fields.
-- **Event kind:** `kind` — one of `process_create`, `image_load`, `behavior`. The graph builder branches
-  on this.
+- **Event kind:** `kind` — the graph builder branches on `process_create`, `image_load`, `behavior`. The
+  IOC-overlay kinds `dns_query` and `network_connect` also flow through but are deliberately *engine-blind*
+  (the builder drops them — see [Engine-blind fields and kinds](#engine-blind-fields-and-kinds-the-ioc-overlay-seam)).
+- **Network / IOC fields (engine-blind):** `domain`, `dest_ip`, `dest_port` — optional, inert, in no
+  criteria field map; carried only for the read-only IOC overlay.
 - **Process fields:** `process_guid`, `process_name`, `process_path`, `command_line`,
   `parent_process_guid`, `parent_process_name`, `integrity_level`, `user_sid`, `hashes`.
 - **Image-load fields:** `image_loaded`, `extension`, `signed`, `signature_vendor`, `is_injected`,
@@ -183,8 +187,11 @@ FastAPI application serving:
   `/api/alerts/config`, `/api/alerts/scan`.
 - **Generative routes** (opt-in): `/api/generate`, `/api/candidates`.
 - **Analyst-layer routes** (read-only, additive — see [Analyst Layer](#analyst-layer--read-only-soc-decision-support)):
-  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`;
-  `POST /api/drill`, `/api/dispatch`. Full request/response shapes live in [API.md](API.md).
+  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`,
+  `/api/detection_health`, `/api/incidents`, `/api/incident_response`, `/api/incident_report/{id}`;
+  `POST /api/drill`, `/api/dispatch`, `/api/ioc_match`, `/api/ioc_extract`. All new routes register
+  **before the SPA catch-all** and follow the established analyst-layer pattern (viewer-gated, LRU-cached,
+  `ValueError` → 422). Full request/response shapes live in [API.md](API.md).
 - **User management**: `/api/users/…`.
 - **React SPA**: built output mounted from `frontend/dist` with SPA fallback for client-side routing.
   New analyst pages `/host-risk`, `/coverage-gaps`, `/drill`; the shared `DetectionCard` is enriched
@@ -256,6 +263,17 @@ corpus, per-scenario detectability. CLI: `python -m augur.metrics`. Detectabilit
 (scenarios are authored to be synth-friendly); FP rate 0.0 is measured only on the simulator-generated
 benign corpus, not on real telemetry.
 
+**Risk-validation / false-negative-boundary harness.** `metrics/mutations.py` provides pure, deterministic
+trace mutators (`drop_step`, `stretch_temporal`, `relocate_zone`, `relink_host`) that perturb a scenario's
+positive synthetic trace along each engine gate axis. `metrics/robustness.py::detection_robustness` mutates
+those traces and asserts the engine degrades to the **schema-derived expected proximity** — proving the
+temporal / spatial / link gates correctly *reject* (the false-negative boundary), without ever changing the
+engine: the mutators only perturb the input, then the unchanged read-only pipeline is run. CLI gate:
+`python -m augur.metrics --fail-on-robustness [--all-steps]` (exits non-zero on any failed mutation;
+`--all-steps` sweeps stretch/relink over every prefix position). A non-gating `criteria_overlap_diagnostic`
+additionally surfaces a precision property of the scenario library honestly. Robustness is 100% on the
+current library — a construction-integrity gate, not a real-world FN-rate claim.
+
 ---
 
 ## Analyst Layer — read-only SOC decision support
@@ -277,12 +295,42 @@ engine**.
 | `api/navigator.py` | `GET /api/navigator_layer` | MITRE ATT&CK Navigator v4.5 layer export (detections / coverage). Pure serialization. | Detections / coverage |
 | `api/drill.py` | `POST /api/drill` | Purple-team drill: the deterministic **simulator** generates a benign feed with a chosen scenario injected, then the **existing read-only engine pipeline** (normalize → build_graph → run_engine) runs over it. Deterministic — fixed seed + fixed base-time, never `now`. | Simulator + unchanged engine pipeline |
 | `response/playbook.py` | `GET /api/playbook`, `POST /api/dispatch` | Response Playbooks: a standard tactic-derived runbook, plus a dispatch that emits the detection through the existing connector **Sinks** (infra-free preview by default; real sinks only via the persisted alert sink config). | Detections + connector Sinks |
+| `api/detection_health.py` | `GET /api/detection_health` | Detection Health: per-scenario liveness over the corpus — `FIRING` / `PARTIAL` / `SILENT` / `NEVER`, computed from a growing-window sweep of the read-only windowed engine. Honest — health is over *this* corpus, not a production claim. | `windowed_detections` wrapper + cached feed |
+| `api/incidents.py` | `GET /api/incidents` | Incident clustering: deterministic connected-components correlation of detections into incidents (edges = **shared host** OR **shared technique**; temporal adjacency is a label-only context signal, never a merge edge). Pure-stdlib union-find — no networkx. | Public detection dicts + scenario techniques + topology |
+| `api/incident_response.py` | `GET /api/incident_response` | Consolidated response: per-incident union of the standard `response/playbook.py` runbooks, merged and de-duplicated with per-action provenance. | Cached incidents + `build_playbook` |
+| `api/incident_report.py` | `GET /api/incident_report/{id}` (`?format=markdown`) | Post-incident report: a pure fold over the cached incident + response dicts (JSON body + Markdown export), closing the IR loop. Deterministic — no `now()` stamp. | Cached incident + response payloads |
 
 `api/drill.py` is the clean example of the engine-purity story: it feeds the *same* engine fresh synthetic
 input and changes nothing inside it. `response/playbook.py` reuses the connector Sink layer rather than
 adding a new output path. Together these subsystems demonstrate that proactive analyst tooling — momentum,
 host risk, coverage gaps, ATT&CK Navigator export, purple-team drills, and response playbooks — can be
 built entirely from read-only reuse of the deterministic core.
+
+The incident chain is the same story extended into a full **detect → cluster → respond → report** loop:
+`incidents.py` correlates the *existing* detections into incidents with a pure-stdlib union-find (no graph
+library, no engine pass), `incident_response.py` folds each cluster into the union of the standard
+per-scenario playbooks, and `incident_report.py` assembles a deterministic hand-off artifact by pure
+selection over the two cached payloads. Each stage consumes only the public dicts the stage before it
+produced — no recomputation, no `now()` — so the whole IR chain inherits the engine's determinism.
+
+### Engine-blind fields and kinds (the IOC overlay seam)
+
+The IOC threat-intel overlay (`api/ioc.py` / `api/ioc_extract.py`) now matches hash, domain, IP, CIDR, and
+IPv6 indicators across all three OSes — backed by new `NormalizedEvent` fields (`hashes`, `domain`,
+`dest_ip`) and two new event kinds (`dns_query`, `network_connect`) emitted by the normalizers and the
+simulator. This was added **without touching the engine, matcher, scoring, or graph code** by an
+intentional *engine-blind field/kind recipe*:
+
+- The new fields and kinds flow through `normalize` → `build_graph` → `engine` like any other event, **but**
+  `build_graph` only branches on `process_create` / `image_load` / `behavior` — the new `dns_query` and
+  `network_connect` kinds fall through to a no-op and create **zero nodes and zero edges**.
+- The new fields (`domain`, `dest_ip`) appear in **no `criteria.py` field map**, so the matcher can never
+  read them.
+
+The result is that this telemetry is *structurally invisible* to the detection path — it exists solely so
+the read-only IOC overlay has something to match against. The whole IOC arc proves the same invariant as the
+analyst layer: capability grows around a frozen core, and the engine/matcher/scoring/graph code is
+byte-identical throughout.
 
 ---
 
@@ -386,9 +434,12 @@ type-safe firewall. Invalid LLM output raises `ValueError` in the loader and nev
    and metrics never import from `engine/`, `matcher.py`, or `scoring.py` in a way that modifies their
    behaviour. The engine is a pure function of `(backend, scenarios, min_proximity)`.
 6. **Additive, read-only analyst layer.** The entire SOC-analyst layer (momentum, host risk, coverage
-   gaps, Navigator export, purple-team drill, response playbooks, `engine/diagnose.py`, the enriched
-   `build_detection`) sits at the API/app boundary or as engine-adjacent read-only helpers. The
-   longest-valid-prefix scoring path is **byte-identical** — proven by a determinism guard test.
+   gaps, Navigator export, purple-team drill, response playbooks, detection health, the incident
+   detect→cluster→respond→report chain, the IOC threat-intel overlay, `engine/diagnose.py`, the enriched
+   `build_detection`) sits at the API/app boundary or as engine-adjacent read-only helpers. The new IOC
+   telemetry (`dns_query` / `network_connect` kinds, `domain` / `dest_ip` fields) is structurally
+   engine-blind. The longest-valid-prefix scoring path is **byte-identical** — proven by a determinism
+   guard test, and the robustness harness proves the gates reject correctly.
 
 ---
 
@@ -434,7 +485,7 @@ The load-bearing structural choices, and *why* they were made:
 
 ```bash
 uv sync                                          # install dependencies
-uv run pytest -q                                 # 634 passed, 3 skipped
+uv run pytest -q                                 # ~1164 passed, 3 skipped
 python -m augur.demo --no-serve                  # headless engine run
 python -m augur.demo                             # engine + dashboard on :8000
 python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20

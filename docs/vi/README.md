@@ -63,8 +63,8 @@ Augur được tổ chức thành các hệ thống con tập trung, có thể k
 | **Alerting** | `alerting/` | Vòng đời cảnh báo trạng thái: dedup theo `(scenario_id + hosts)`, các band WATCH/HIGH/CONFIRMED (0.6/0.8/1.0), thông báo một lần mỗi lần vượt band qua Sinks, màn hình nền tự động (được kiểm soát bởi env `AUGUR_MONITOR_ENABLED`). Quy trình phân loại SOC đầy đủ: người được giao + trạng thái (open → ack → in_progress → resolved → closed), `/assign` `/status` `/comment`, bộ lọc thời gian, thẻ tóm tắt, chip SLA, thao tác hàng loạt. API + UI hộp thư SOC. |
 | **Response** | `response/` | Response Playbooks: một runbook chuẩn dẫn xuất theo chiến thuật contain/eradicate/recover/validate cho mỗi lần phát hiện (`playbook.py`), cộng với điều phối một-cú-nhấp qua các Sink connector. **Xem trước** không cần hạ tầng theo mặc định; điều phối Slack/Jira thực chỉ qua cấu hình sink cảnh báo được lưu trữ. |
 | **Simulator** | `simulator/` | Bộ tạo nhật ký đa OS xác định luận: hồ sơ và bộ phát per-OS (nghịch đảo của các bộ chuẩn hóa), đường cơ sở lành tính có hạt giống, tiêm tấn công qua `synth`, CLI `--batch`/`--stream`, nạp thư mục cho màn hình. `realism.py` cung cấp các dòng lệnh chính xác theo kỹ thuật và đường dẫn nhị phân thực. |
-| **Metrics** | `metrics/` | Bộ kiểm định: độ phủ MITRE, tỷ lệ dương tính giả, khả năng phát hiện theo kịch bản. `coverage.py` `coverage_gap_matrix` — lưới chiến thuật×OS về nơi thư viện KHÔNG có độ phủ cho các họ OS được triển khai (độ phủ cloud-stub gộp vào windows/linux). CLI: `augur.metrics`. |
-| **API** | `api/` | Backend REST FastAPI. Tất cả các tuyến dữ liệu được kiểm soát RBAC. Lớp nhà-phân-tích-SOC chỉ đọc: `momentum.py` (đà gần kề — chuỗi tăng/đứng/giảm trung thực từ việc chạy engine trên cùng corpus tại các giới hạn thời gian tăng dần; không có lịch sử bịa đặt, không lưu trữ), `host_risk.py` (Bảng Rủi ro Host — các host được xếp hạng theo Σ(proximity × criticality × severity)), `navigator.py` (xuất lớp JSON ATT&CK Navigator v4.5), `drill.py` (Diễn tập Đội Tím — chạy kịch bản được trình giả lập tiêm vào một cách xác định luận, hạt giống cố định + thời gian gốc). Tất cả đều xây trên engine chỉ đọc; đường chấm điểm không thay đổi. |
+| **Metrics** | `metrics/` | Bộ kiểm định: độ phủ MITRE, tỷ lệ dương tính giả, khả năng phát hiện theo kịch bản, và `robustness.py` (đột biến các dấu vết tổng hợp để chứng minh các cổng thời gian/không gian/liên kết của engine TỪ CHỐI đúng cách — ranh giới âm tính giả, không chỉ là việc phát hiện kích hoạt). `coverage.py` `coverage_gap_matrix` — lưới chiến thuật×OS về nơi thư viện KHÔNG có độ phủ cho các họ OS được triển khai (độ phủ cloud-stub gộp vào windows/linux). CLI: `augur.metrics` — `--fail-on-robustness [--all-steps]` là một cổng CI. Khả năng phát hiện 40/40, độ bền vững 100%. |
+| **API** | `api/` | Backend REST FastAPI. Tất cả các tuyến dữ liệu được kiểm soát RBAC. Lớp nhà-phân-tích-SOC chỉ đọc: `momentum.py` (đà gần kề — chuỗi tăng/đứng/giảm trung thực từ việc chạy engine trên cùng corpus tại các giới hạn thời gian tăng dần; không có lịch sử bịa đặt, không lưu trữ), `host_risk.py` (Bảng Rủi ro Host — các host được xếp hạng theo Σ(proximity × criticality × severity)), `navigator.py` (xuất lớp JSON ATT&CK Navigator v4.5), `drill.py` (Diễn tập Đội Tím — chạy kịch bản được trình giả lập tiêm vào một cách xác định luận, hạt giống cố định + thời gian gốc). **Vòng lặp ứng phó sự cố (IR):** `incidents.py` (gom cụm các lần phát hiện tương quan thành sự cố), `incident_response.py` (runbook contain/eradicate/recover/validate hợp nhất theo từng sự cố), `incident_report.py` (báo cáo hậu sự cố với xuất markdown). **Detection Health:** `detection_health.py` (độ sống theo kịch bản — đang kích hoạt / một phần / im lặng / chưa bao giờ trên corpus). **Lớp phủ threat-intel:** `ioc.py` + `ioc_extract.py` (khớp một watchlist CTI — process/image/command/technique + hash/domain/ip/CIDR/IPv6 — hoặc các IOC khớp được trích xuất từ báo cáo dán vào (hash/domain/ip/IPv6), trên telemetry tổng hợp Windows/Linux/macOS). Tất cả đều xây trên engine chỉ đọc; đường chấm điểm không thay đổi. |
 | **Frontend** | `frontend/` | React 19 + Vite + TypeScript + Tailwind + zustand + react-router v7 + i18next (en/vi). Bảng điều khiển SOC tối — có thể cài đặt PWA, đáp ứng hoàn toàn (ngăn kéo hamburger). |
 | **Pipeline** | `pipeline.py` | Lớp nối dây `build_backend()` / `_select_backend()`. |
 
@@ -129,7 +129,9 @@ Tất cả các tuyến dữ liệu đều được kiểm soát RBAC. Tài li�
 |----------|----------|
 | Sức khỏe | `GET /api/health` |
 | Dữ liệu | `GET /api/detections`, `/api/scenarios`, `/api/topology`, `/api/metrics` |
-| Lớp phân tích | `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer` |
+| Lớp phân tích | `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/detection_health` |
+| Sự cố | `GET /api/incidents`, `/api/incident_response`, `/api/incident_report/{id}` (`?format=markdown`) |
+| Threat intel | `POST /api/ioc_match`, `/api/ioc_extract` |
 | Diễn tập | `POST /api/drill` |
 | Response | `GET /api/playbook`, `POST /api/dispatch` |
 | Xác thực | `POST /api/auth/login`, `logout`, `me`, `change-password`, `sessions` |
@@ -145,13 +147,16 @@ Bảo vệ CSRF được áp dụng cho tất cả các endpoint có thay đổi
 
 Frontend là bảng điều khiển SOC tối được xây dựng với React 19, Vite, TypeScript, Tailwind CSS, zustand để quản lý trạng thái, react-router v7, và i18next với bản địa hóa tiếng Anh và tiếng Việt. Bảng điều khiển **có thể cài đặt PWA** và **đáp ứng hoàn toàn** (ngăn kéo hamburger trên màn hình nhỏ).
 
-Các trang: Dashboard, Scenarios, Topology, Host Risk, Coverage Gaps, Drill, Generated, Alerts, Users, Sessions, Account, Audit.
+Các trang: Dashboard, Scenarios, Topology, Host Risk, Coverage Gaps, Detection Health, Incidents, Intel, Drill, Generated, Alerts, Users, Sessions, Account, Audit.
 
 - **Dashboard** — thẻ phát hiện được xếp hạng với thanh gần kề, phân tích từng bước, và các truy vấn KQL/Sigma
 - **Scenarios** — duyệt thư viện kịch bản đầy đủ
 - **Topology** — trực quan hóa bản đồ vùng mạng
 - **Host Risk** — Bảng Rủi ro Host: các host được xếp hạng theo Σ(proximity × criticality × severity)
 - **Coverage Gaps** — Ma trận Lỗ hổng Độ phủ: lưới chiến thuật×OS về nơi thư viện không có độ phủ cho các họ OS được triển khai (không có cột Cloud — cloud-stub gộp vào Windows/Linux)
+- **Detection Health** — bảng độ sống theo kịch bản: kịch bản nào đang kích hoạt, một phần, im lặng, hay chưa bao giờ trên corpus
+- **Incidents** — vòng lặp IR của SOC: các lần phát hiện tương quan được gom cụm thành sự cố, mỗi sự cố kèm runbook ứng phó hợp nhất và báo cáo hậu sự cố (xuất markdown)
+- **Intel** — lớp phủ threat-intel: một watchlist CTI (process/image/command/technique + hash/domain/ip/CIDR/IPv6) hoặc các IOC khớp được trích xuất từ báo cáo dán vào (hash/domain/ip/IPv6) → khớp trên telemetry tổng hợp Windows/Linux/macOS (trung thực theo cấu trúc — chỉ dùng địa chỉ thuộc dải tài liệu)
 - **Drill** — Diễn tập Đội Tím: chọn một kịch bản + host → trình giả lập xác định luận tiêm nó vào một nguồn lành tính → engine chỉ đọc chạy → lần phát hiện hiện ra (huấn luyện / chứng minh độ phủ)
 - **Generated** — xem xét và phê duyệt/từ chối các kịch bản ứng viên do LLM tạo ra
 - **Alerts** — hộp thư SOC với thông báo badge + toast và quy trình phân loại đầy đủ: người được giao + trạng thái (open → ack → in_progress → resolved → closed), bình luận, bộ lọc thời gian, thẻ tóm tắt, chip SLA, thao tác hàng loạt
@@ -216,7 +221,7 @@ make dev
 **Không giao diện / các điểm vào khác** (không UI, không đăng nhập):
 
 ```bash
-make test        # 634 kiểm thử, 3 bỏ qua (Neo4j + AI tùy chọn)
+make test        # ~1164 passed, 3 bỏ qua (Neo4j + AI tùy chọn)
 make engine      # chạy engine không giao diện → in phát hiện được xếp hạng, thoát
 ```
 
@@ -331,13 +336,13 @@ Khớp kịch bản, chấm điểm, và đầu ra API giống hệt nhau bất 
 | `src/augur/alerting/` | Vòng đời cảnh báo trạng thái + quy trình phân loại, bands, `monitor.py`, `notify.py`, `router.py`, `store.py` |
 | `src/augur/response/` | Response Playbooks: `playbook.py` (runbook dẫn xuất theo chiến thuật), điều phối qua Sink connector (mặc định xem trước) |
 | `src/augur/simulator/` | Bộ tạo nhật ký đa OS, `profiles.py`, `emitters.py`, `realism.py`, `inject.py` |
-| `src/augur/metrics/` | Độ phủ MITRE, tỷ lệ FP, khả năng phát hiện, `coverage.py` (`coverage_gap_matrix`), `report.py` |
-| `src/augur/api/app.py` | Ứng dụng FastAPI, nối dây tuyến, dự phòng SPA; tuyến phân tích `momentum.py`, `host_risk.py`, `navigator.py`, `drill.py` |
+| `src/augur/metrics/` | Độ phủ MITRE, tỷ lệ FP, khả năng phát hiện, `robustness.py` (đột biến từ-chối-cổng), `coverage.py` (`coverage_gap_matrix`), `report.py` |
+| `src/augur/api/app.py` | Ứng dụng FastAPI, nối dây tuyến, dự phòng SPA; tuyến phân tích `momentum.py`, `host_risk.py`, `navigator.py`, `drill.py`, `detection_health.py`, `incidents.py`, `incident_response.py`, `incident_report.py`, `ioc.py`, `ioc_extract.py` |
 | `src/augur/pipeline.py` | `build_backend()`, `_select_backend()` |
 | `src/augur/demo.py` | CLI `main()`: `--logs`, `--min-proximity`, `--no-serve`, `--port` |
 | `frontend/` | React 19 + Vite + TS + Tailwind + zustand + react-router v7 + i18next |
 | `sample_data/` | Dữ liệu TP theo kịch bản (40), dữ liệu chấp nhận (6), corpus (9.616 sự kiện) |
-| `tests/` | 634 passed, 3 skipped (kiểm thử tích hợp Neo4j + AI tùy chọn) |
+| `tests/` | ~1164 passed, 3 skipped (kiểm thử tích hợp Neo4j + AI tùy chọn) |
 | `docs/en/` | Bộ tài liệu này |
 
 ---
@@ -359,7 +364,7 @@ Xem [ENGINE.md](ENGINE.md) để biết mô tả thuật toán đầy đủ, ví
 ## Kiểm thử
 
 ```bash
-make test                                          # 634 passed, 3 skipped
+make test                                          # ~1164 passed, 3 skipped
 uv run pytest -q                                   # tương tự
 uv run pytest -v tests/test_acceptance.py          # chỉ kiểm thử chấp nhận
 uv run pytest tests/test_scenario_library.py       # xác nhận tất cả 40 tệp YAML kịch bản

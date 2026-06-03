@@ -28,7 +28,8 @@ list[dict]  (raw events, OS-specific fields intact)
         │  source_type registry dispatches to the right OS normalizer.
         │  Absent source_type → legacy Windows path (back-compat).
         ▼
-list[NormalizedEvent]  (single canonical dataclass, kind ∈ {process_create, image_load, behavior})
+list[NormalizedEvent]  (single canonical dataclass; engine kinds ∈ {process_create, image_load, behavior};
+                        dns_query / network_connect also exist but are engine-blind — see IOC seam below)
         │
         │  augur.topology  ──  Topology.enrich(hostname) → (Zone, Criticality)
         │  augur.graph.builder  ──  build_graph(events, topology, backend)
@@ -76,7 +77,11 @@ Nếu `source_type` có mặt nhưng không nằm trong registry, `normalize_eve
 Cả ba trình chuẩn hóa đều ánh xạ đầu vào của mình sang cùng một dataclass `NormalizedEvent` (được định nghĩa trong `normalize/model.py`). Các trường chính:
 
 - **Nguồn gốc:** `source_type`, `os_family`, `raw_event_type` — được giữ nguyên để truy vết; engine không bao giờ đọc các trường này.
-- **Loại sự kiện:** `kind` — một trong `process_create`, `image_load`, `behavior`. Graph builder phân nhánh dựa trên trường này.
+- **Loại sự kiện:** `kind` — graph builder phân nhánh trên `process_create`, `image_load`, `behavior`. Các
+  kind IOC-overlay `dns_query` và `network_connect` cũng chảy qua nhưng cố ý *ẩn với engine* (builder bỏ
+  chúng — xem [Trường và kind ẩn với engine](#trường-và-kind-ẩn-với-engine-đường-nối-ioc-overlay)).
+- **Trường mạng / IOC (ẩn với engine):** `domain`, `dest_ip`, `dest_port` — tùy chọn, trơ, không nằm trong
+  field map tiêu chí nào; chỉ được mang theo cho lớp phủ IOC chỉ đọc.
 - **Trường tiến trình:** `process_guid`, `process_name`, `process_path`, `command_line`, `parent_process_guid`, `parent_process_name`, `integrity_level`, `user_sid`, `hashes`.
 - **Trường image-load:** `image_loaded`, `extension`, `signed`, `signature_vendor`, `is_injected`, `api_hooking_detected`, `hooked_functions`.
 - **Trường behavior:** `behavior`, `target`, `granted_access`, `reason`.
@@ -143,8 +148,11 @@ Engine gồm ba module được kết nối bởi `runner.py`:
 - **Các route cảnh báo**: `/api/alerts`, `/api/alerts/{id}`, `/api/alerts/{id}/ack`, `/api/alerts/config`, `/api/alerts/scan`.
 - **Các route sinh nội dung** (opt-in): `/api/generate`, `/api/candidates`.
 - **Các route tầng phân tích** (chỉ đọc, mang tính bổ sung — xem [Tầng Phân Tích](#tầng-phân-tích--hỗ-trợ-quyết-định-soc-chỉ-đọc)):
-  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`;
-  `POST /api/drill`, `/api/dispatch`. Cấu trúc request/response đầy đủ nằm trong [API.md](API.md).
+  `GET /api/momentum`, `/api/host_risk`, `/api/coverage_gaps`, `/api/navigator_layer`, `/api/playbook`,
+  `/api/detection_health`, `/api/incidents`, `/api/incident_response`, `/api/incident_report/{id}`;
+  `POST /api/drill`, `/api/dispatch`, `/api/ioc_match`, `/api/ioc_extract`. Tất cả các route mới đăng ký
+  **trước SPA catch-all** và tuân theo khuôn mẫu tầng-phân-tích đã thiết lập (giới hạn viewer, LRU-cache,
+  `ValueError` → 422). Cấu trúc request/response đầy đủ nằm trong [API.md](API.md).
 - **Quản lý người dùng**: `/api/users/…`.
 - **React SPA**: đầu ra đã build được mount từ `frontend/dist` với SPA fallback để hỗ trợ định tuyến phía client.
   Các trang phân tích mới `/host-risk`, `/coverage-gaps`, `/drill`; `DetectionCard` dùng chung được làm
@@ -194,6 +202,17 @@ Một bộ tạo nhật ký đa hệ điều hành tất định được dùng 
 
 Khai thác đánh giá: độ phủ tactic/technique theo MITRE ATT&CK, tỷ lệ dương tính giả trên corpus benign của simulator, khả năng phát hiện theo từng kịch bản. CLI: `python -m augur.metrics`. Khả năng phát hiện là 100% theo thiết kế (các kịch bản được soạn thảo để thân thiện với dữ liệu tổng hợp); tỷ lệ FP 0.0 chỉ được đo trên corpus benign do simulator tạo ra, không phải trên telemetry thực.
 
+**Khai thác kiểm chứng rủi ro / ranh giới âm tính giả.** `metrics/mutations.py` cung cấp các bộ biến đổi
+trace thuần túy, tất định (`drop_step`, `stretch_temporal`, `relocate_zone`, `relink_host`) làm nhiễu loạn
+trace tổng hợp dương của một kịch bản dọc theo từng trục cổng của engine. `metrics/robustness.py::detection_robustness`
+biến đổi các trace đó và khẳng định engine suy giảm xuống đúng **proximity kỳ vọng dẫn xuất từ schema** —
+chứng minh các cổng thời gian / không gian / liên kết *từ chối* đúng (ranh giới âm tính giả), mà không bao
+giờ thay đổi engine: các bộ biến đổi chỉ làm nhiễu đầu vào, sau đó pipeline chỉ đọc không đổi được chạy. Cổng
+CLI: `python -m augur.metrics --fail-on-robustness [--all-steps]` (thoát khác 0 nếu bất kỳ biến đổi nào
+thất bại; `--all-steps` quét stretch/relink trên mọi vị trí tiền tố). Một `criteria_overlap_diagnostic`
+không-gating bổ sung phơi bày trung thực một thuộc tính độ chính xác của thư viện kịch bản. Robustness đạt
+100% trên thư viện hiện tại — một cổng toàn vẹn-cấu-trúc, không phải tuyên bố tỷ lệ FN thực tế.
+
 ---
 
 ## Tầng Phân Tích — hỗ trợ quyết định SOC chỉ đọc
@@ -215,12 +234,41 @@ cốt lõi: cả một tầng phân tích được thêm vào **mà không thay 
 | `api/navigator.py` | `GET /api/navigator_layer` | Xuất layer MITRE ATT&CK Navigator v4.5 (detections / độ phủ). Tuần tự hóa thuần túy. | Detections / độ phủ |
 | `api/drill.py` | `POST /api/drill` | Diễn tập purple-team: **simulator** tất định tạo một feed benign với một kịch bản được tiêm vào, rồi **pipeline engine chỉ đọc hiện có** (normalize → build_graph → run_engine) chạy trên đó. Tất định — seed cố định + base-time cố định, không bao giờ dùng `now`. | Simulator + pipeline engine không đổi |
 | `response/playbook.py` | `GET /api/playbook`, `POST /api/dispatch` | Response Playbooks: một runbook chuẩn dẫn xuất từ tactic, cộng thêm một dispatch phát ra phát hiện qua các **Sink** connector hiện có (mặc định xem trước không cần hạ tầng; sink thực chỉ qua cấu hình alert sink đã lưu). | Detections + connector Sinks |
+| `api/detection_health.py` | `GET /api/detection_health` | Sức Khỏe Phát Hiện: tình trạng hoạt động theo từng kịch bản trên corpus — `FIRING` / `PARTIAL` / `SILENT` / `NEVER`, tính từ một lượt quét cửa sổ tăng dần của engine cửa sổ chỉ đọc. Trung thực — sức khỏe tính trên *corpus này*, không phải tuyên bố về production. | Wrapper `windowed_detections` + feed được cache |
+| `api/incidents.py` | `GET /api/incidents` | Gom cụm sự cố: tương quan thành phần liên thông tất định gom các phát hiện thành sự cố (cạnh = **chung host** HOẶC **chung technique**; kề cận thời gian chỉ là tín hiệu ngữ cảnh nhãn, không bao giờ là cạnh gộp). Union-find thuần stdlib — không networkx. | Dict phát hiện công khai + technique kịch bản + topology |
+| `api/incident_response.py` | `GET /api/incident_response` | Phản hồi hợp nhất: hợp của các runbook chuẩn `response/playbook.py` theo từng sự cố, gộp và loại trùng với nguồn gốc theo từng hành động. | Sự cố đã cache + `build_playbook` |
+| `api/incident_report.py` | `GET /api/incident_report/{id}` (`?format=markdown`) | Báo cáo hậu sự cố: một fold thuần túy trên các dict sự cố + phản hồi đã cache (thân JSON + xuất Markdown), khép kín vòng IR. Tất định — không có dấu thời gian `now()`. | Payload sự cố + phản hồi đã cache |
 
 `api/drill.py` là ví dụ rõ ràng cho câu chuyện engine thuần khiết: nó nạp đầu vào tổng hợp mới vào *cùng*
 engine và không thay đổi gì bên trong nó. `response/playbook.py` tái sử dụng tầng Sink connector thay vì
 thêm một đường xuất mới. Cùng nhau, các hệ con này chứng minh rằng công cụ phân tích chủ động — momentum,
 rủi ro host, khoảng trống độ phủ, xuất ATT&CK Navigator, diễn tập purple-team, và response playbooks — có
 thể được xây dựng hoàn toàn từ việc tái sử dụng chỉ đọc lõi tất định.
+
+Chuỗi sự cố là chính câu chuyện đó được mở rộng thành một vòng đầy đủ **phát hiện → gom cụm → phản hồi →
+báo cáo**: `incidents.py` tương quan các phát hiện *hiện có* thành sự cố bằng union-find thuần stdlib (không
+thư viện đồ thị, không chạy lại engine), `incident_response.py` fold mỗi cụm thành hợp của các playbook chuẩn
+theo từng kịch bản, và `incident_report.py` lắp ráp một artifact bàn giao tất định bằng cách chọn thuần túy
+trên hai payload đã cache. Mỗi giai đoạn chỉ tiêu thụ các dict công khai mà giai đoạn trước nó tạo ra — không
+tính lại, không `now()` — nên cả chuỗi IR thừa hưởng tính tất định của engine.
+
+### Trường và kind ẩn với engine (đường nối IOC overlay)
+
+Lớp phủ tình báo mối đe dọa IOC (`api/ioc.py` / `api/ioc_extract.py`) nay khớp các chỉ báo hash, domain, IP,
+CIDR, và IPv6 trên cả ba hệ điều hành — được hỗ trợ bởi các trường `NormalizedEvent` mới (`hashes`, `domain`,
+`dest_ip`) và hai kind sự kiện mới (`dns_query`, `network_connect`) do các normalizer và simulator phát ra.
+Điều này được thêm vào **mà không chạm vào engine, matcher, scoring, hay mã đồ thị** nhờ một *công thức
+trường/kind ẩn với engine* có chủ đích:
+
+- Các trường và kind mới chảy qua `normalize` → `build_graph` → `engine` như mọi sự kiện khác, **nhưng**
+  `build_graph` chỉ phân nhánh trên `process_create` / `image_load` / `behavior` — các kind mới `dns_query`
+  và `network_connect` rơi vào nhánh no-op và tạo **không node, không cạnh**.
+- Các trường mới (`domain`, `dest_ip`) không xuất hiện trong **bất kỳ field map nào của `criteria.py`**, nên
+  matcher không bao giờ đọc được chúng.
+
+Kết quả là telemetry này *vô hình về mặt cấu trúc* với đường phát hiện — nó tồn tại duy nhất để lớp phủ IOC
+chỉ đọc có thứ để khớp. Cả cung IOC chứng minh đúng bất biến của tầng phân tích: năng lực phát triển xung
+quanh một lõi đóng băng, và mã engine/matcher/scoring/đồ thị giống hệt đến từng byte xuyên suốt.
 
 ---
 
@@ -308,7 +356,7 @@ Kiểm tra schema (`extra=forbid`, biên dịch regex, thứ tự bước, tính
 3. **Topology là thẩm quyền.** Các trường `zone` trong sự kiện không bao giờ được dùng để đánh giá ràng buộc.
 4. **Tính nghiêm ngặt của schema.** Tất cả pydantic models sử dụng `extra=forbid`. Các trường không rõ trong YAML kịch bản ném ra `ValueError` khi tải.
 5. **Không thay đổi engine từ các hệ thống con nền tảng.** Connectors, auth, alerting, generative, simulator, và metrics không bao giờ import từ `engine/`, `matcher.py`, hoặc `scoring.py` theo cách sửa đổi hành vi của chúng. Engine là một hàm thuần túy của `(backend, scenarios, min_proximity)`.
-6. **Tầng phân tích bổ sung, chỉ đọc.** Toàn bộ tầng phân tích SOC (momentum, rủi ro host, khoảng trống độ phủ, xuất Navigator, diễn tập purple-team, response playbooks, `engine/diagnose.py`, `build_detection` được làm phong phú) nằm tại ranh giới API/app hoặc dưới dạng các trình trợ giúp chỉ đọc kề bên engine. Đường tính điểm tiền tố liên tiếp dài nhất giống hệt **đến từng byte** — được chứng minh bởi một bài kiểm tra bảo vệ tính tất định.
+6. **Tầng phân tích bổ sung, chỉ đọc.** Toàn bộ tầng phân tích SOC (momentum, rủi ro host, khoảng trống độ phủ, xuất Navigator, diễn tập purple-team, response playbooks, sức khỏe phát hiện, chuỗi sự cố phát hiện→gom cụm→phản hồi→báo cáo, lớp phủ tình báo mối đe dọa IOC, `engine/diagnose.py`, `build_detection` được làm phong phú) nằm tại ranh giới API/app hoặc dưới dạng các trình trợ giúp chỉ đọc kề bên engine. Telemetry IOC mới (kind `dns_query` / `network_connect`, trường `domain` / `dest_ip`) ẩn với engine về mặt cấu trúc. Đường tính điểm tiền tố liên tiếp dài nhất giống hệt **đến từng byte** — được chứng minh bởi một bài kiểm tra bảo vệ tính tất định, và khai thác robustness chứng minh các cổng từ chối đúng.
 
 ---
 
@@ -355,7 +403,7 @@ Những lựa chọn cấu trúc cốt lõi, và *vì sao*:
 
 ```bash
 uv sync                                          # install dependencies
-uv run pytest -q                                 # 634 passed, 3 skipped
+uv run pytest -q                                 # ~1164 passed, 3 skipped
 python -m augur.demo --no-serve                  # headless engine run
 python -m augur.demo                             # engine + dashboard on :8000
 python -m augur.demo --logs path/to/logs.jsonl --min-proximity 0.20

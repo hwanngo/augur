@@ -17,12 +17,14 @@ Windows path is used (equivalent to `windows_sysmon`).
 
 ### 1.1 `windows_sysmon`
 
-Three `event_id` values are accepted; all others raise `ValueError`.
+Five `event_id` values are accepted; all others raise `ValueError`.
 
 | `event_id` | Mapped `kind` | Meaning |
 |---|---|---|
 | `1` (int) | `process_create` | New process spawned |
 | `7` (int) | `image_load` | DLL loaded into a process |
+| `22` (int) | `dns_query` | Sysmon DnsQuery (native) — see §1.4 |
+| `3` (int) | `network_connect` | Sysmon NetworkConnect (native) — see §1.4 |
 | `"edr"` (str) | `behavior` | EDR behavioral marker |
 
 **Sample raw event — process create (event_id 1):**
@@ -73,15 +75,17 @@ raw_event_type    = "1"
 
 ### 1.2 `linux_auditd`
 
-Three auditd record types are consumed; any other `type` value causes the event to be silently
-dropped (the normalizer returns `None`). A stable `process_guid` is synthesised as `"host:pid"` to
-link EXECVE, SYSCALL, and EDR records for the same process across the graph.
+Three auditd record types are consumed (`EXECVE`, `SYSCALL`, `EDR`); any other `type` value causes
+the event to be silently dropped (the normalizer returns `None`). A stable `process_guid` is
+synthesised as `"host:pid"` to link records for the same process across the graph.
 
-| `type` | Mapped `kind` | Meaning |
-|---|---|---|
-| `EXECVE` | `process_create` | Process execution (auditd canonical form) |
-| `SYSCALL` | `image_load` | Shared-object mapped (`.so` load) |
-| `EDR` | `behavior` | Behavioral marker from Linux agent |
+| `type` | Discriminator | Mapped `kind` | Meaning |
+|---|---|---|---|
+| `EXECVE` | — | `process_create` | Process execution (auditd canonical form) |
+| `SYSCALL` | `syscall == "connect"` | `network_connect` | `connect(2)` capture, decoded `daddr`/`dport` (native) — see §1.4 |
+| `SYSCALL` | `name` present | `image_load` | Shared-object mapped (`.so` load) |
+| `EDR` | `behavior == "dns_query"` | `dns_query` | Agent/EDR DNS overlay (auditd does NOT resolve DNS) — see §1.4 |
+| `EDR` | otherwise | `behavior` | Behavioral marker from Linux agent |
 
 Command-line reconstruction priority for EXECVE records:
 
@@ -132,13 +136,15 @@ raw_event_type    = "EXECVE"
 
 ### 1.3 `macos_esf`
 
-The macOS Endpoint Security Framework emits nested JSON. Two `event_type` values are consumed;
+The macOS Endpoint Security Framework emits nested JSON. Four `event_type` values are consumed;
 others are dropped.
 
 | `event_type` | Mapped `kind` | Meaning |
 |---|---|---|
 | `ES_EVENT_TYPE_NOTIFY_EXEC` | `process_create` | Process execution via ESF |
 | `ES_EVENT_TYPE_NOTIFY_MMAP` | `image_load` | Memory-mapped file (dylib or framework) |
+| `ES_AGENT_NOTIFY_NETWORK_CONNECT` | `network_connect` | Agent/Network-Extension overlay (stable ESF has no socket-connect NOTIFY) — see §1.4 |
+| `ES_AGENT_NOTIFY_DNS_QUERY` | `dns_query` | Agent/NEDNSProxyProvider overlay (DNS is not in raw ESF) — see §1.4 |
 
 For exec events:
 - `process_guid` = `process.audit_token` (stable across forks; preferred over `host:pid`)
@@ -194,6 +200,55 @@ os_family         = "macos"
 raw_event_type    = "ES_EVENT_TYPE_NOTIFY_EXEC"
 ```
 
+### 1.4 Network-telemetry kinds: `dns_query` and `network_connect`
+
+Two event kinds beyond the original `process_create` / `image_load` / `behavior` set carry
+network telemetry for the threat-intel overlay. They populate three otherwise-empty fields on
+`NormalizedEvent`:
+
+- `dns_query` → `domain` (the queried name, read from the raw `query_name`)
+- `network_connect` → `dest_ip` (the matchable IOC value) and `dest_port` (context only)
+
+**Per-OS provenance (honest about what each source genuinely carries):**
+
+| OS | `dns_query` source | `network_connect` source |
+|---|---|---|
+| Windows | Sysmon EID 22 (DnsQuery) — **native** | Sysmon EID 3 (NetworkConnect) — **native** |
+| Linux | `EDR` record with `behavior == "dns_query"` — **agent/EDR overlay** (auditd does NOT resolve DNS) | `SYSCALL` `connect(2)`, decoded `daddr`/`dport` — **native**, the most native of the four new paths |
+| macOS | `ES_AGENT_NOTIFY_DNS_QUERY` — **agent overlay** (stable ESF has no DNS NOTIFY) | `ES_AGENT_NOTIFY_NETWORK_CONNECT` — **agent overlay** (stable ESF has no socket-connect NOTIFY) |
+
+> **Inert / engine-blind / IOC-overlay-only.** These two kinds and their three fields
+> (`domain`, `dest_ip`, `dest_port`) are completely invisible to the detection engine:
+>
+> - `build_graph` (`src/augur/graph/builder.py`) is a closed `if/elif` over
+>   `process_create` / `image_load` / `behavior`. A `dns_query` or `network_connect` event
+>   produces **zero** graph nodes and edges, so the matcher never enumerates it.
+> - `domain`, `dest_ip`, and `dest_port` appear in **no** criteria field map
+>   (`PROCESS_KEY_MAP` / `FILE_KEY_MAP` in `src/augur/engine/criteria.py`), so no scenario step
+>   can ever reference them. (Note: `hashes` is likewise absent from those maps — it is copied
+>   onto `ProcessNode` but never matched against.)
+>
+> Adding these kinds/fields therefore changed **zero** engine behavior — confirmed by
+> graph-equality guard tests, and by detectability holding at 40/40 and robustness at 100%.
+> They exist solely to feed the read-only IOC threat-intel overlay (`POST /api/ioc_match`),
+> which is the only consumer that reads them.
+
+**Sample raw events (Windows Sysmon, native):**
+
+```json
+{"source_type": "windows_sysmon", "event_id": 22, "timestamp": "2026-03-14T08:23:00.000000+00:00",
+ "host": "HR_User_PC", "process_guid": "{aabbcc-0001}", "query_name": "evil.example.com"}
+{"source_type": "windows_sysmon", "event_id": 3, "timestamp": "2026-03-14T08:23:01.000000+00:00",
+ "host": "HR_User_PC", "process_guid": "{aabbcc-0001}", "dest_ip": "203.0.113.7", "dest_port": 443}
+```
+
+**Resulting `NormalizedEvent`s:**
+
+```
+kind = "dns_query"        host = "HR_User_PC"  process_guid = "{aabbcc-0001}"  domain = "evil.example.com"
+kind = "network_connect"  host = "HR_User_PC"  process_guid = "{aabbcc-0001}"  dest_ip = "203.0.113.7"  dest_port = 443
+```
+
 ---
 
 ## 2. Canonical `NormalizedEvent`
@@ -206,7 +261,7 @@ The graph builder, engine, and scorer all operate exclusively on this type.
 | Field | Type | Present for | Description |
 |---|---|---|---|
 | `timestamp` | `datetime` (tz-aware) | all | Event time, parsed via `datetime.fromisoformat()` |
-| `kind` | `str` | all | `"process_create"` / `"image_load"` / `"behavior"` |
+| `kind` | `str` | all | `"process_create"` / `"image_load"` / `"behavior"` / `"dns_query"` / `"network_connect"` (last two are inert — see §1.4) |
 | `host` | `str` | all | Hostname used as the graph key and topology lookup key |
 | `event_id` | `int \| str` | all | Source event identifier (`1`, `7`, `"EXECVE"`, …) |
 | `user` | `str \| None` | process events | Username or UID string |
@@ -230,12 +285,16 @@ The graph builder, engine, and scorer all operate exclusively on this type.
 | `target` | `str \| None` | `behavior` | Target process or object name |
 | `granted_access` | `str \| None` | `behavior` | Access mask hex string, e.g. `"0x1410"` |
 | `reason` | `str \| None` | `behavior` | Free-text reason supplied by the agent |
+| `domain` | `str \| None` | `dns_query` | Queried domain name; **inert** — in no field map (see §1.4) |
+| `dest_ip` | `str \| None` | `network_connect` | Destination IP — the matchable IOC value; **inert** (see §1.4) |
+| `dest_port` | `int \| None` | `network_connect` | Destination port — context only, NOT a matchable IOC; **inert** (see §1.4) |
 | `source_type` | `str \| None` | all (provenance) | `"windows_sysmon"` / `"linux_auditd"` / `"macos_esf"` |
 | `os_family` | `str \| None` | all (provenance) | `"windows"` / `"linux"` / `"macos"` — set by normalizer |
 | `raw_event_type` | `str \| None` | all (provenance) | String form of the original event type identifier |
 
 Provenance fields (`source_type`, `os_family`, `raw_event_type`) are stored for observability only.
-The matcher and scorer never read them.
+The matcher and scorer never read them. The network-telemetry fields (`domain`, `dest_ip`,
+`dest_port`) are likewise inert — they exist only for the IOC overlay (see §1.4).
 
 ---
 
@@ -245,6 +304,9 @@ The matcher and scorer never read them.
 objects into a typed directed multigraph of nodes and edges. The graph backend is selected by
 `augur.pipeline._select_backend()`: `NetworkXBackend` by default (infra-free); `Neo4jBackend` when
 `AUGUR_BACKEND=neo4j` is set.
+
+The builder is a closed `if/elif` over `process_create` / `image_load` / `behavior` only.
+`dns_query` and `network_connect` events fall through it and create **no** nodes or edges (see §1.4).
 
 ### 3.1 Node Types
 

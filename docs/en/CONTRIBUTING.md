@@ -49,13 +49,13 @@ The `neo4j`, `grpc`, and `ai` extras are **not** installed by default. See the "
 
 ```bash
 make test                                      # = uv run pytest -q
-uv run pytest -q                               # same — 634 passed, 3 skipped
+uv run pytest -q                               # same — 1164 passed, 3 skipped
 uv run pytest -v                               # verbose
 uv run pytest -v tests/test_acceptance.py      # one file
 uv run pytest -k "test_scoring"               # by keyword
 ```
 
-Expected baseline: **634 passed, 3 skipped**. The 3 skipped are the Neo4j integration tests (always skipped unless `AUGUR_NEO4J_TEST=1` — see below).
+Expected baseline: **1164 passed, 3 skipped**. The 3 skipped are the Neo4j integration tests (always skipped unless `AUGUR_NEO4J_TEST=1` — see below).
 
 ### TDD expectation
 
@@ -265,7 +265,7 @@ uv run pytest tests/test_scenario_tp_fixtures.py -v
 ### 6. Run the full suite
 
 ```bash
-make test   # 634 passed, 3 skipped — no regressions
+make test   # 1164 passed, 3 skipped — no regressions
 ```
 
 ---
@@ -312,6 +312,20 @@ If the new source introduces matchable attributes not already in `PROCESS_KEY_MA
 ### 6. Write tests
 
 Add normalisation tests in `tests/test_normalize_<source_type>.py` following the patterns in `test_normalize_linux.py` or `test_normalize_macos.py`. Add builder tests in `tests/test_builder.py` if new node/edge types are introduced. All tests must be infra-free.
+
+---
+
+## How to Add an Engine-Blind Telemetry Signal
+
+Some signals (the `dns_query` / `network_connect` kinds added for the IOC threat-intel overlay) feed the **read-only `/api/ioc_match` overlay only** — the engine never sees them. The recipe keeps them strictly additive so engine output stays byte-identical:
+
+1. **Add the field(s) to `NormalizedEvent`** (`normalize/model.py`) — optional, default `None`/empty. Keep them **out** of `criteria.py`'s `PROCESS_KEY_MAP` / `FILE_KEY_MAP` so the engine stays blind to them (e.g. `hashes`, `domain`, `dest_ip`, `dest_port`).
+2. **Map the source event → a new `kind`** in the per-OS normalizer (e.g. `dns_query`, `network_connect`).
+3. **Add the inverse branch** to the per-OS simulator emitter (`simulator/emitters.py`) so the simulator can generate the signal.
+4. **Regenerate sample_data** with `uv run python -m scripts.regen_sample_data`.
+5. **Add a graph-equality guard test** proving `build_graph` drops the new kind (zero nodes/edges) so engine output is byte-identical — see `tests/test_graph_blind_multi_os_netintel.py`.
+
+The core invariant holds: the **engine / matcher / scoring / graph code must NEVER change** to add an engine-blind signal. If a signal needs to drive detection, it is no longer engine-blind — add it as a graph node/edge and a criteria key per the section above instead.
 
 ---
 
@@ -442,7 +456,7 @@ e.g. `make demo PORT=9000`. Each target is annotated with a `## …` comment tha
 | `make help` | List all targets, grouped (the default goal) |
 | `make install` | `uv sync` — create/update venv |
 | `make dev` | Run the API (`:8000`) + Vite dev server (`:5173`) together — hot-reload UI |
-| `make test` | `uv run pytest -q` — full suite (634 passed, 3 skipped) |
+| `make test` | `uv run pytest -q` — full suite (1164 passed, 3 skipped) |
 | `make engine` | Headless demo on built-in 2-attack sample (`--no-serve`) |
 | `make demo` | Dashboard on the full `enterprise_day.jsonl` corpus — `http://127.0.0.1:8000`; bootstraps an `admin`/`dev-password-123` login on a fresh DB |
 | `make demo-min` | Dashboard on the minimal 2-attack sample |

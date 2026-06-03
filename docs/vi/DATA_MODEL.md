@@ -17,12 +17,14 @@ cũ được sử dụng (tương đương với `windows_sysmon`).
 
 ### 1.1 `windows_sysmon`
 
-Ba giá trị `event_id` được chấp nhận; tất cả các giá trị khác sẽ gây ra `ValueError`.
+Năm giá trị `event_id` được chấp nhận; tất cả các giá trị khác sẽ gây ra `ValueError`.
 
 | `event_id` | `kind` được ánh xạ | Ý nghĩa |
 |---|---|---|
 | `1` (int) | `process_create` | Tiến trình mới được sinh ra |
 | `7` (int) | `image_load` | DLL được nạp vào một tiến trình |
+| `22` (int) | `dns_query` | Sysmon DnsQuery (gốc/native) — xem §1.4 |
+| `3` (int) | `network_connect` | Sysmon NetworkConnect (gốc/native) — xem §1.4 |
 | `"edr"` (str) | `behavior` | Dấu hiệu hành vi từ EDR |
 
 **Sự kiện thô mẫu — process create (event_id 1):**
@@ -73,15 +75,17 @@ raw_event_type    = "1"
 
 ### 1.2 `linux_auditd`
 
-Ba loại bản ghi auditd được tiêu thụ; bất kỳ giá trị `type` nào khác sẽ khiến sự kiện bị loại bỏ
-im lặng (bộ chuẩn hóa trả về `None`). Một `process_guid` ổn định được tổng hợp dưới dạng `"host:pid"` để
-liên kết các bản ghi EXECVE, SYSCALL và EDR cho cùng một tiến trình trong đồ thị.
+Ba loại bản ghi auditd được tiêu thụ (`EXECVE`, `SYSCALL`, `EDR`); bất kỳ giá trị `type` nào khác sẽ
+khiến sự kiện bị loại bỏ im lặng (bộ chuẩn hóa trả về `None`). Một `process_guid` ổn định được tổng
+hợp dưới dạng `"host:pid"` để liên kết các bản ghi cho cùng một tiến trình trong đồ thị.
 
-| `type` | `kind` được ánh xạ | Ý nghĩa |
-|---|---|---|
-| `EXECVE` | `process_create` | Thực thi tiến trình (dạng chuẩn auditd) |
-| `SYSCALL` | `image_load` | Thư viện dùng chung được ánh xạ (tải `.so`) |
-| `EDR` | `behavior` | Dấu hiệu hành vi từ tác nhân Linux |
+| `type` | Phân biệt | `kind` được ánh xạ | Ý nghĩa |
+|---|---|---|---|
+| `EXECVE` | — | `process_create` | Thực thi tiến trình (dạng chuẩn auditd) |
+| `SYSCALL` | `syscall == "connect"` | `network_connect` | Bắt `connect(2)`, giải mã `daddr`/`dport` (gốc/native) — xem §1.4 |
+| `SYSCALL` | có `name` | `image_load` | Thư viện dùng chung được ánh xạ (tải `.so`) |
+| `EDR` | `behavior == "dns_query"` | `dns_query` | Lớp phủ DNS từ tác nhân/EDR (auditd KHÔNG phân giải DNS) — xem §1.4 |
+| `EDR` | còn lại | `behavior` | Dấu hiệu hành vi từ tác nhân Linux |
 
 Thứ tự ưu tiên tái tạo command-line cho các bản ghi EXECVE:
 
@@ -132,13 +136,15 @@ raw_event_type    = "EXECVE"
 
 ### 1.3 `macos_esf`
 
-macOS Endpoint Security Framework phát ra JSON lồng nhau. Hai giá trị `event_type` được tiêu thụ;
+macOS Endpoint Security Framework phát ra JSON lồng nhau. Bốn giá trị `event_type` được tiêu thụ;
 các giá trị khác bị loại bỏ.
 
 | `event_type` | `kind` được ánh xạ | Ý nghĩa |
 |---|---|---|
 | `ES_EVENT_TYPE_NOTIFY_EXEC` | `process_create` | Thực thi tiến trình qua ESF |
 | `ES_EVENT_TYPE_NOTIFY_MMAP` | `image_load` | Tệp được ánh xạ vào bộ nhớ (dylib hoặc framework) |
+| `ES_AGENT_NOTIFY_NETWORK_CONNECT` | `network_connect` | Lớp phủ tác nhân/Network-Extension (ESF chuẩn không có NOTIFY socket-connect) — xem §1.4 |
+| `ES_AGENT_NOTIFY_DNS_QUERY` | `dns_query` | Lớp phủ tác nhân/NEDNSProxyProvider (DNS không có trong ESF thô) — xem §1.4 |
 
 Đối với các sự kiện exec:
 - `process_guid` = `process.audit_token` (ổn định qua các lần fork; ưu tiên hơn `host:pid`)
@@ -194,6 +200,54 @@ os_family         = "macos"
 raw_event_type    = "ES_EVENT_TYPE_NOTIFY_EXEC"
 ```
 
+### 1.4 Các kind viễn thám mạng: `dns_query` và `network_connect`
+
+Hai kind sự kiện ngoài bộ ban đầu `process_create` / `image_load` / `behavior` mang theo viễn thám
+mạng cho lớp phủ threat-intel. Chúng điền vào ba trường vốn rỗng trên `NormalizedEvent`:
+
+- `dns_query` → `domain` (tên miền được truy vấn, đọc từ `query_name` thô)
+- `network_connect` → `dest_ip` (giá trị IOC có thể khớp) và `dest_port` (chỉ là ngữ cảnh)
+
+**Nguồn gốc theo hệ điều hành (trung thực về những gì mỗi nguồn thực sự mang theo):**
+
+| Hệ điều hành | Nguồn `dns_query` | Nguồn `network_connect` |
+|---|---|---|
+| Windows | Sysmon EID 22 (DnsQuery) — **gốc/native** | Sysmon EID 3 (NetworkConnect) — **gốc/native** |
+| Linux | Bản ghi `EDR` với `behavior == "dns_query"` — **lớp phủ tác nhân/EDR** (auditd KHÔNG phân giải DNS) | `SYSCALL` `connect(2)`, giải mã `daddr`/`dport` — **gốc/native**, gốc nhất trong bốn đường mới |
+| macOS | `ES_AGENT_NOTIFY_DNS_QUERY` — **lớp phủ tác nhân** (ESF chuẩn không có DNS NOTIFY) | `ES_AGENT_NOTIFY_NETWORK_CONNECT` — **lớp phủ tác nhân** (ESF chuẩn không có NOTIFY socket-connect) |
+
+> **Trơ / engine không thấy / chỉ dành cho lớp phủ IOC.** Hai kind này và ba trường của chúng
+> (`domain`, `dest_ip`, `dest_port`) hoàn toàn vô hình đối với engine phát hiện:
+>
+> - `build_graph` (`src/augur/graph/builder.py`) là một khối `if/elif` đóng trên
+>   `process_create` / `image_load` / `behavior`. Một sự kiện `dns_query` hoặc `network_connect`
+>   tạo ra **không** nút và cạnh nào trong đồ thị, nên bộ so khớp không bao giờ liệt kê nó.
+> - `domain`, `dest_ip`, và `dest_port` xuất hiện trong **không** field map tiêu chí nào
+>   (`PROCESS_KEY_MAP` / `FILE_KEY_MAP` trong `src/augur/engine/criteria.py`), nên không bước kịch
+>   bản nào có thể tham chiếu chúng. (Lưu ý: `hashes` cũng vắng mặt khỏi các map này — nó được sao
+>   chép lên `ProcessNode` nhưng không bao giờ được khớp.)
+>
+> Do đó việc thêm các kind/trường này đã thay đổi **không** hành vi engine nào — được xác nhận bởi
+> các test bảo vệ tính bằng-nhau của đồ thị, và bởi detectability giữ ở 40/40 và robustness ở 100%.
+> Chúng tồn tại duy nhất để cung cấp cho lớp phủ threat-intel IOC chỉ-đọc (`POST /api/ioc_match`),
+> đây là consumer duy nhất đọc chúng.
+
+**Sự kiện thô mẫu (Windows Sysmon, gốc/native):**
+
+```json
+{"source_type": "windows_sysmon", "event_id": 22, "timestamp": "2026-03-14T08:23:00.000000+00:00",
+ "host": "HR_User_PC", "process_guid": "{aabbcc-0001}", "query_name": "evil.example.com"}
+{"source_type": "windows_sysmon", "event_id": 3, "timestamp": "2026-03-14T08:23:01.000000+00:00",
+ "host": "HR_User_PC", "process_guid": "{aabbcc-0001}", "dest_ip": "203.0.113.7", "dest_port": 443}
+```
+
+**Các `NormalizedEvent` kết quả:**
+
+```
+kind = "dns_query"        host = "HR_User_PC"  process_guid = "{aabbcc-0001}"  domain = "evil.example.com"
+kind = "network_connect"  host = "HR_User_PC"  process_guid = "{aabbcc-0001}"  dest_ip = "203.0.113.7"  dest_port = 443
+```
+
 ---
 
 ## 2. `NormalizedEvent` Chuẩn Hóa
@@ -206,7 +260,7 @@ Bộ xây dựng đồ thị, engine và bộ tính điểm đều hoạt độn
 | Trường | Kiểu | Có mặt trong | Mô tả |
 |---|---|---|---|
 | `timestamp` | `datetime` (có múi giờ) | tất cả | Thời gian sự kiện, phân tích cú pháp qua `datetime.fromisoformat()` |
-| `kind` | `str` | tất cả | `"process_create"` / `"image_load"` / `"behavior"` |
+| `kind` | `str` | tất cả | `"process_create"` / `"image_load"` / `"behavior"` / `"dns_query"` / `"network_connect"` (hai cái cuối là trơ — xem §1.4) |
 | `host` | `str` | tất cả | Tên máy chủ dùng làm khóa đồ thị và khóa tra cứu topology |
 | `event_id` | `int \| str` | tất cả | Định danh sự kiện nguồn (`1`, `7`, `"EXECVE"`, …) |
 | `user` | `str \| None` | các sự kiện tiến trình | Tên người dùng hoặc chuỗi UID |
@@ -230,12 +284,16 @@ Bộ xây dựng đồ thị, engine và bộ tính điểm đều hoạt độn
 | `target` | `str \| None` | `behavior` | Tên tiến trình hoặc đối tượng đích |
 | `granted_access` | `str \| None` | `behavior` | Chuỗi hex mặt nạ truy cập, ví dụ: `"0x1410"` |
 | `reason` | `str \| None` | `behavior` | Lý do dạng văn bản tự do do tác nhân cung cấp |
+| `domain` | `str \| None` | `dns_query` | Tên miền được truy vấn; **trơ** — không có trong field map nào (xem §1.4) |
+| `dest_ip` | `str \| None` | `network_connect` | IP đích — giá trị IOC có thể khớp; **trơ** (xem §1.4) |
+| `dest_port` | `int \| None` | `network_connect` | Cổng đích — chỉ là ngữ cảnh, KHÔNG phải IOC có thể khớp; **trơ** (xem §1.4) |
 | `source_type` | `str \| None` | tất cả (nguồn gốc) | `"windows_sysmon"` / `"linux_auditd"` / `"macos_esf"` |
 | `os_family` | `str \| None` | tất cả (nguồn gốc) | `"windows"` / `"linux"` / `"macos"` — được đặt bởi bộ chuẩn hóa |
 | `raw_event_type` | `str \| None` | tất cả (nguồn gốc) | Dạng chuỗi của định danh kiểu sự kiện gốc |
 
 Các trường nguồn gốc (`source_type`, `os_family`, `raw_event_type`) chỉ được lưu trữ để quan sát.
-Bộ so khớp và bộ tính điểm không bao giờ đọc chúng.
+Bộ so khớp và bộ tính điểm không bao giờ đọc chúng. Các trường viễn thám mạng (`domain`, `dest_ip`,
+`dest_port`) cũng trơ tương tự — chúng chỉ tồn tại cho lớp phủ IOC (xem §1.4).
 
 ---
 
@@ -245,6 +303,9 @@ Bộ so khớp và bộ tính điểm không bao giờ đọc chúng.
 thành một đa đồ thị có hướng có kiểu gồm các nút và cạnh. Backend đồ thị được chọn bởi
 `augur.pipeline._select_backend()`: `NetworkXBackend` theo mặc định (không cần hạ tầng bên ngoài); `Neo4jBackend` khi
 `AUGUR_BACKEND=neo4j` được đặt.
+
+Bộ xây dựng là một khối `if/elif` đóng chỉ trên `process_create` / `image_load` / `behavior`. Các sự
+kiện `dns_query` và `network_connect` rơi qua nó và tạo ra **không** nút hay cạnh nào (xem §1.4).
 
 ### 3.1 Các Loại Nút
 

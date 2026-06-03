@@ -12,7 +12,9 @@ def _ext(path: str | None) -> str | None:
 @dataclass
 class NormalizedEvent:
     timestamp: datetime
-    kind: str                      # process_create | image_load | behavior
+    kind: str                      # process_create | image_load | behavior | dns_query | network_connect
+                                   #   (dns_query/network_connect are engine-blind: build_graph drops them,
+                                   #    they feed only the read-only IOC overlay — see DATA_MODEL.md §1.4)
     host: str
     event_id: object
     user: str | None = None

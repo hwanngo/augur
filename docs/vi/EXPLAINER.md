@@ -114,10 +114,31 @@ Engine của Augur không sử dụng LLM và không có sự ngẫu nhiên tron
 
 Điều này làm cho Augur:
 - **Có thể kiểm tra** — bạn có thể truy tìm chính xác nút đồ thị nào khớp với tiêu chí bước nào
-- **Có thể kiểm thử** — bộ kiểm thử có 634 khẳng định chạy engine đầy đủ với đầu vào cố định và khẳng định đầu ra chính xác
+- **Có thể kiểm thử** — bộ kiểm thử có 1164 khẳng định chạy engine đầy đủ với đầu vào cố định và khẳng định đầu ra chính xác
 - **Đáng tin cậy** — một nhà phân tích có thể giải thích mọi phát hiện cho quản lý mà không cần "mô hình đã nghĩ như vậy"
 
 Lớp AI (tùy chọn, tách biệt khỏi chấm điểm) chỉ dùng để *sáng tạo các kịch bản mới* ngoại tuyến — nó không chạm vào đường chấm điểm.
+
+---
+
+## Chứng minh engine biết khi nào *không* kích hoạt
+
+Dễ dàng cho thấy một bộ phát hiện sáng đèn khi có một cuộc tấn công. Câu hỏi khó hơn — và thành thật hơn — là liệu nó có *im lặng* khi cần phải im lặng: nó có thực sự từ chối một chuỗi gần-nhưng-chưa-hẳn khớp không?
+
+Augur kiểm định ranh giới này một cách trực tiếp. Một bộ kiểm thử độ bền (robustness harness) lấy trace tổng hợp hoàn hảo của một kịch bản và *biến đổi* nó dọc theo từng cổng (gate) mà engine thực thi:
+
+- **Bỏ một bước** — xóa các sự kiện của một bước; engine phải giảm xuống đúng proximity mà phần tiền tố còn lại quy định.
+- **Đẩy quá cổng thời gian** — dịch một bước một giây ra ngoài cửa sổ thời gian của nó; tiền tố đã khớp phải bị cắt ngay tại đó.
+- **Di dời ra ngoài vùng** — chuyển bước neo (anchor) vào sai vùng mạng; cổng không gian phải từ chối toàn bộ kết quả khớp.
+- **Phá vỡ liên kết cùng-host** — tách một bước `same_host` sang một máy khác; chuỗi phải dừng tại điểm gãy.
+
+Với mỗi biến đổi, bộ kiểm thử khẳng định engine tạo ra proximity *bắt buộc về mặt toán học* — không phải "thấp hơn", mà là chính xác giá trị mà spec quy định (ví dụ bỏ bước k của n phải cho ra `(k-1)/n`). Nếu bất kỳ cổng nào không từ chối như yêu cầu, lần chạy thất bại:
+
+```bash
+uv run python -m augur.metrics --fail-on-robustness
+```
+
+Điều này biến "engine không kích hoạt sai" từ một hy vọng thành một cổng kiểm soát hồi quy được kiểm tra, xác định luận. Đây là một bằng chứng toàn vẹn-cấu-trúc trên thư viện kịch bản — không phải một tuyên bố về một đối thủ thực — nhưng nó chứng minh các cổng thời gian, không gian, và liên kết thực sự *từ chối*, chứ không chỉ là đường thuận lợi kích hoạt.
 
 ---
 
@@ -159,6 +180,24 @@ Dashboard tại `http://127.0.0.1:8000` chuyển mỗi lần phát hiện thành
 - Một **thanh trượt min-proximity** để hạ ngưỡng và phát hiện các tín hiệu giai đoạn sớm hơn
 
 `Finance_User_PC` cũng có trong nhật ký — nó chạy Chrome và Notepad, tải các DLL đã ký. Không phát hiện cho host đó. Engine không kích hoạt trên nhiễu loạn.
+
+---
+
+## Từ phát hiện đến sự cố khép kín — vòng lặp của nhà phân tích
+
+Một danh sách phát hiện được xếp hạng là *điểm bắt đầu* của một ngày làm việc của nhà phân tích, không phải điểm kết thúc. Một cuộc tấn công thực hiếm khi xuất hiện dưới dạng một phát hiện gọn gàng — nó rải rác qua nhiều kịch bản, host, và kỹ thuật. Vì vậy nền tảng khép kín vòng lặp *xung quanh* engine, mỗi bước đều bổ sung và chỉ-đọc:
+
+1. **Gom cụm.** Các phát hiện liên quan được tương quan thành một **sự cố (incident)** duy nhất — được nhóm lại vì chúng chia sẻ một host hoặc chia sẻ một kỹ thuật MITRE. Một chiến dịch, một hạng mục công việc, thay vì năm thẻ rời rạc. (Một cách thành thật: đây là một tương quan trên *corpus này*, không phải một chiến dịch đối thủ đã xác nhận hay một tuyên bố di chuyển ngang — các phần tử đơn lẻ vẫn là sự cố một-thành-viên, không bị loại bỏ.)
+2. **Phản ứng.** Mỗi sự cố gập lại thành một **runbook phản ứng hợp nhất** duy nhất — hợp của các playbook tiêu chuẩn, dẫn xuất theo chiến thuật (ngăn chặn / loại bỏ / khôi phục / xác nhận) cho các kịch bản của nó, được hợp nhất và khử trùng lặp.
+3. **Báo cáo.** Sự cố cùng với phản ứng của nó được lắp ráp thành một **báo cáo hậu sự cố** xác định luận (JSON và Markdown) bạn có thể bàn giao — một sự lắp ráp thành thật của một tương quan engine và một mẫu tiêu chuẩn, không bao giờ là một câu chuyện nhân quả riêng biệt.
+
+Không bước nào trong số này chạy lại hay tái cân nhắc engine. Các phát hiện được tính một lần; mọi thứ phía sau là một phép gập thuần túy trên chúng.
+
+### Lớp phủ thông tin tình báo mối đe dọa
+
+Một nhà phân tích có thể dán một watchlist CTI thực — hash tệp, domain, địa chỉ IPv4 và IPv6, khối CIDR, kỹ thuật ATT&CK — và Augur cho thấy cái gì sáng đèn trên telemetry Windows, Linux, và macOS trong một lần đọc duy nhất, được tổng hợp theo host và mức độ quan trọng.
+
+Sự thành thật ở đây mang tính cấu trúc, không phải một tuyên bố miễn trừ gắn thêm sau đó. Telemetry tổng hợp sử dụng **các dải tài liệu IANA** — RFC 5737 cho IPv4, dải `2001:db8::/32` của RFC 3849 cho IPv6 — vốn được dành riêng và *không bao giờ* có thể trùng với một địa chỉ thực. Vì vậy một kết quả khớp xác nhận rằng đường ống săn lùng hoạt động từ đầu đến cuối; nó không bao giờ tuyên bố về mức độ phổ biến trong thế giới thực. Và ở nơi một nguồn OS thực thực sự không thể mang một tín hiệu — auditd không phân giải DNS, và macOS ESF ổn định không phát ra sự kiện DNS hay socket — telemetry đó được mô hình hóa như một lớp phủ agent/EDR rõ ràng và *được dán nhãn như vậy*, không bao giờ giả mạo là gốc. Các loại chỉ báo mà corpus thực sự không thể hỗ trợ được từ chối một cách thành thật thay vì âm thầm khớp với không gì cả.
 
 ---
 
@@ -214,13 +253,15 @@ Augur là một nền tảng PoC với logic phát hiện thực, không phải 
 
 Những lưu ý này không phải là lỗi — chúng là phạm vi thành thật của một engine xác định luận Phase 1. Nền tảng được thiết kế để mở rộng: các bộ chuẩn hóa thực cho các nguồn nhật ký bổ sung, tích hợp telemetry thực, và lớp generative tùy chọn để mở rộng thư viện kịch bản.
 
+Sợi chỉ xuyên suốt đằng sau mọi tính năng trong tài liệu này là một quy tắc: **nền tảng phát triển *xung quanh* một engine xác định luận không bao giờ bị thay đổi.** Gom cụm sự cố, runbook hợp nhất, báo cáo hậu sự cố, lớp phủ thông tin tình báo mối đe dọa, bộ kiểm thử độ bền — mỗi thứ đều bổ sung, chỉ-đọc, và mù về mặt cấu trúc đối với đường chấm điểm của engine. Engine kích hoạt hôm nay sẽ kích hoạt giống hệt từng byte vào ngày mai, bất kể bao nhiêu nền tảng tích tụ xung quanh nó.
+
 ---
 
 ## Tham chiếu nhanh
 
 ```bash
 make install    # uv sync (cài đặt một lần)
-make test       # 634 kiểm thử
+make test       # 1164 kiểm thử
 make engine     # in phát hiện, thoát
 make demo       # in phát hiện + mở dashboard tại http://127.0.0.1:8000
 make up         # stack Docker đầy đủ (app + Neo4j)

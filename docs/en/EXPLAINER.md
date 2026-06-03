@@ -114,10 +114,31 @@ Augur's engine uses no LLM and no randomness in its scoring. The matching algori
 
 This makes Augur:
 - **Auditable** — you can trace exactly which graph nodes matched which step criteria
-- **Testable** — the test suite has 634 assertions that run the full engine with fixed inputs and assert exact outputs
+- **Testable** — the test suite has 1164 assertions that run the full engine with fixed inputs and assert exact outputs
 - **Trustworthy** — an analyst can explain every detection to a manager without "the model thought so"
 
 The AI layer (opt-in, separate from scoring) is only for *inventing new scenarios* offline — it does not touch the scoring path.
+
+---
+
+## Proving the engine knows when *not* to fire
+
+It is easy to show a detector lights up when an attack is present. The harder — and more honest — question is whether it stays *silent* when it should: does it actually reject a sequence that almost-but-not-quite matches?
+
+Augur validates this boundary directly. A robustness harness takes a scenario's perfect synthetic trace and *mutates* it along each gate the engine enforces:
+
+- **Drop a step** — remove one step's events; the engine should degrade to the exact proximity the remaining prefix mandates.
+- **Push past the temporal gate** — shift a step one second beyond its time window; the matched prefix should truncate right there.
+- **Relocate off-zone** — move the anchor into the wrong network zone; the spatial gate should reject the whole match.
+- **Break the same-host link** — split a `same_host` step onto a different machine; the chain should stop at the break.
+
+For each mutation the harness asserts the engine produces the *mathematically required* proximity — not "lower", but the exact value the spec dictates (e.g. dropping step k of n must yield `(k-1)/n`). If any gate fails to reject as required, the run fails:
+
+```bash
+uv run python -m augur.metrics --fail-on-robustness
+```
+
+This turns "the engine doesn't false-fire" from a hope into a checked, deterministic regression gate. It is a construction-integrity proof on the scenario library — not a claim about a live adversary — but it proves the temporal, spatial, and link gates genuinely *reject*, not merely that the happy path fires.
 
 ---
 
@@ -159,6 +180,24 @@ The dashboard at `http://127.0.0.1:8000` turns each detection into a card with:
 - A **min-proximity slider** to lower the threshold and surface earlier-stage signals
 
 `Finance_User_PC` was also in the logs — it ran Chrome and Notepad, loaded signed DLLs. Zero detections for that host. The engine does not fire on noise.
+
+---
+
+## From detection to closed incident — the analyst loop
+
+A ranked list of detections is the *start* of an analyst's day, not the end. A real attack rarely shows up as one tidy detection — it scatters across several scenarios, hosts, and techniques. So the platform closes the loop *around* the engine, each step additive and read-only:
+
+1. **Cluster.** Related detections are correlated into a single **incident** — grouped because they share a host or share a MITRE technique. One campaign, one work item, instead of five disconnected cards. (Honestly: this is a correlation over *this* corpus, not a confirmed adversary campaign or a lateral-movement claim — singletons stay as one-member incidents, not discarded.)
+2. **Respond.** Each incident folds into a single **consolidated response runbook** — the union of the standard, tactic-derived playbooks (contain / eradicate / recover / validate) for its scenarios, merged and de-duplicated.
+3. **Report.** The incident plus its response assemble into a deterministic **post-incident report** (JSON and Markdown) you can hand off — an honest assembly of an engine correlation and a standard template, never a bespoke causal narrative.
+
+None of this re-runs or re-weights the engine. The detections are computed once; everything downstream is a pure fold over them.
+
+### Threat-intel overlay
+
+An analyst can paste a real CTI watchlist — file hashes, domains, IPv4 and IPv6 addresses, CIDR blocks, ATT&CK techniques — and Augur shows what lights up across the Windows, Linux, and macOS telemetry in a single read pass, rolled up by host and criticality.
+
+The honesty here is structural, not a disclaimer bolted on afterward. The synthetic telemetry uses **IANA documentation ranges** — RFC 5737 for IPv4, RFC 3849's `2001:db8::/32` for IPv6 — that are reserved and can *never* collide with a real-world address. So a match validates that the hunting pipeline works end-to-end; it never claims real-world prevalence. And where a real OS source genuinely can't carry a signal — auditd doesn't resolve DNS, and stable macOS ESF emits no DNS or socket events — that telemetry is modeled as an explicit agent/EDR overlay and *labeled as such*, never faked as native. Indicator types the corpus genuinely can't back are honestly rejected rather than silently matched against nothing.
 
 ---
 
@@ -214,13 +253,15 @@ Augur is a PoC platform with real detection logic, not a production-ready commer
 
 These caveats are not bugs — they are the honest scope of a Phase 1 deterministic engine. The platform is designed to be extended: real normalizers for additional log sources, real telemetry integration, and the opt-in generative layer for expanding the scenario library.
 
+The through-line behind every feature in this document is one rule: **the platform grows *around* a deterministic engine that is never changed.** Incident clustering, the consolidated runbook, the post-incident report, the threat-intel overlay, the robustness harness — each is additive, read-only, and structurally blind to the engine's scoring path. The engine that fires today fires byte-for-byte identically tomorrow, no matter how much platform accretes around it.
+
 ---
 
 ## Quick reference
 
 ```bash
 make install    # uv sync (one-time setup)
-make test       # 634 tests
+make test       # 1164 tests
 make engine     # print detections, exit
 make demo       # print detections + open dashboard at http://127.0.0.1:8000
 make up         # full Docker stack (app + Neo4j)

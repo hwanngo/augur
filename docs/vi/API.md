@@ -1689,6 +1689,31 @@ theo cửa sổ trong phạm vi, mỗi cái kèm độ gần, số bước khớ
 Chỉ đọc/bổ sung: bằng chứng là tái sử dụng tất định của `_windowed_cached`; đường tính điểm của công cụ
 không bị đụng. Store chạy trên kết nối sqlite per-thread dùng chung (an toàn đồng thời).
 
+### Tinh chỉnh FP / Allowlist — `/api/tuning`
+
+Một lớp chính sách tất định sau-engine để kiểm soát dương tính giả (ẩn / hạ cấp các phát hiện lành tính).
+Engine và đường tính điểm không bao giờ bị đụng; khi không có mục hoạt động, mọi route bên dưới là no-op và
+`GET /api/detections` trả về đúng dạng cũ. Một **mục** allowlist là phép AND của các điều kiện tùy chọn
+(`scenario_id`, `technique`, `host`, `zone`, `process_regex`, `command_regex`, `image_regex`,
+`ts_from`/`ts_to`) cộng `action` (`SUPPRESS` | `DOWNGRADE` với `downgrade_to` ∈ `{WATCH,HIGH}`) và một
+`reason` không rỗng bắt buộc. Cần ít nhất một điều kiện (nếu không 422).
+
+| Method | Route | Vai trò | Ghi chú |
+|---|---|---|---|
+| `GET` | `/api/tuning` | viewer | Liệt kê mục (`?enabled=true|false`); mỗi mục mang `hit_count` trực tiếp trên tập phát hiện hiện tại. |
+| `GET` | `/api/tuning/ledger` | viewer | Sổ "tuned out" trực tiếp: số đếm + các phát hiện bị ẩn/hạ cấp, mỗi cái quy cho mục + lý do (bề mặt trung thực luôn hiển thị). |
+| `GET` | `/api/tuning/{id}` | viewer | Một mục + nhật ký `events`. |
+| `POST` | `/api/tuning` | analyst | CSRF. Tạo mục. Kiểm tra ≥1 điều kiện, lý do không rỗng, regex/zone/technique/scenario hợp lệ, mức DOWNGRADE. |
+| `PATCH` | `/api/tuning/{id}` | analyst | CSRF. Sửa điều kiện/action/lý do/hạn dùng. |
+| `POST` | `/api/tuning/{id}/enable` · `/disable` | analyst | CSRF. Bật/tắt mềm (không xóa). |
+| `DELETE` | `/api/tuning/{id}` | analyst (tác giả) / admin | CSRF. Chỉ tác giả-hoặc-admin (nếu không 403). |
+| `POST` | `/api/tuning/propose_from_alert/{alert_id}` | analyst | CSRF. Trả bản nháp điền sẵn **chưa lưu** (DOWNGRADE→WATCH thận trọng) + `baseline_hint` tư vấn (mức nền rarity của tiến trình). Không lưu gì cho tới khi analyst POST `/api/tuning`. |
+
+**Ảnh hưởng lên `GET /api/detections` (dạng mảng, bổ sung):** khi có mục hoạt động, các hàng bị ẩn biến mất
+và các hàng bị hạ cấp nhận thêm trường `band_override`; phản hồi vẫn là `Detection[]` trần. Chi tiết "tuned
+out" đọc riêng từ `/api/tuning/ledger`. Tất định: đường khớp không có đồng hồ thực; proximity không bao giờ
+bị thay đổi.
+
 ---
 
 ## Biến Môi Trường

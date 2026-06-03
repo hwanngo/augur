@@ -1700,6 +1700,31 @@ detections within scope, each with proximity, matched/total steps, and the **nex
 Read-only/additive: evidence is deterministic reuse of `_windowed_cached`; the engine scoring path is
 untouched. The store runs on the shared per-thread sqlite connection (concurrency-safe).
 
+### FP Tuning / Allowlist — `/api/tuning`
+
+A deterministic post-engine policy layer for false-positive control (suppress / downgrade known-good
+detections). The engine and scoring path are never touched; with no active entries every route below is a
+no-op and `GET /api/detections` returns its exact unchanged shape. An allowlist **entry** is an AND of
+optional predicates (`scenario_id`, `technique`, `host`, `zone`, `process_regex`, `command_regex`,
+`image_regex`, `ts_from`/`ts_to`) plus `action` (`SUPPRESS` | `DOWNGRADE` with `downgrade_to` ∈
+`{WATCH,HIGH}`) and a required non-empty `reason`. At least one predicate is required (422 otherwise).
+
+| Method | Route | Role | Notes |
+|---|---|---|---|
+| `GET` | `/api/tuning` | viewer | List entries (`?enabled=true|false`); each carries a live `hit_count` over the current detection set. |
+| `GET` | `/api/tuning/ledger` | viewer | The live "tuned out" ledger: counts + the suppressed/downgraded detections, each attributed to its entry + reason (the always-visible honesty surface). |
+| `GET` | `/api/tuning/{id}` | viewer | One entry + its audit `events`. |
+| `POST` | `/api/tuning` | analyst | CSRF. Create an entry. Validates ≥1 predicate, non-empty reason, valid regex/zone/technique/scenario, and DOWNGRADE band. |
+| `PATCH` | `/api/tuning/{id}` | analyst | CSRF. Edit predicates/action/reason/expiry. |
+| `POST` | `/api/tuning/{id}/enable` · `/disable` | analyst | CSRF. Soft toggle (no delete). |
+| `DELETE` | `/api/tuning/{id}` | analyst (author) / admin | CSRF. Author-or-admin only (403 otherwise). |
+| `POST` | `/api/tuning/propose_from_alert/{alert_id}` | analyst | CSRF. Returns an **unsaved** pre-filled draft (conservative DOWNGRADE→WATCH) + an advisory `baseline_hint` (rarity of the detection's process). Nothing is saved until the analyst POSTs `/api/tuning`. |
+
+**Effect on `GET /api/detections` (array-shape, additive):** when active entries exist, suppressed rows
+drop out and downgraded rows gain an additive `band_override` field; the response stays a bare
+`Detection[]`. The "tuned out" detail is read separately from `/api/tuning/ledger`. Deterministic: the match
+path has no wall-clock (entry expiry is resolved at the store boundary); proximity is never mutated.
+
 ---
 
 ## Environment Variables

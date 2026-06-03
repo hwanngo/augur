@@ -472,13 +472,24 @@ Mỗi luật được kiểm chứng kích hoạt ở độ gần 1.0 trên bả
 `scenarios_real/` (không bao giờ tự gộp vào thư viện mặc định bị synth-gate). Mỗi tệp mang một header trung thực:
 **phát hiện thật trên bản ghi công khai, sạch khi demo ≠ đã tinh chỉnh cho production — cần allowlist production.**
 
-**Bộ SUITE Wave-1 thật (cả 7 cùng lúc):**
+**Wave 2 — ba phát hiện hành vi (vượt khỏi command line `process_create`).** Ánh xạ các EID Sysmon /
+PowerShell mới vào kind `behavior` sẵn có của engine nên khớp **không cần đổi engine**: `SCEN-REAL-WIN-T1055-001`
+(tiêm tiến trình — Sysmon EID 8 `CreateRemoteThread`, `powershell→LoadLibraryA→notepad`),
+`SCEN-REAL-WIN-T1547-001` (bền vững Run-key — Sysmon EID 13 `RegistryEvent` SetValue dưới `CurrentVersion\Run`),
+`SCEN-REAL-WIN-T1059-001` (PowerShell ScriptBlock độc hại — **EID 4104**, phản chiếu bypass AMSI
+`System.Management.Automation.Utils`). **Ghi chú trung thực định hình Wave 2:** các bản ghi Wave-1 mang EID 8/13
+chỉ ở dạng *nền lành tính* (csrss→svchost CtrlRoutine, ghi W32Time), nên Wave 2 tải **bản ghi mới** nơi kỹ thuật
+là thực thể độc hại thật; test khẳng định thực thể độc hại kích hoạt **và** nền lành tính thì không. EID 4104
+không mang GUID Sysmon nên hành vi neo trên một nút tổng hợp tất định theo `(host,PID)` — tín hiệu trung thực
+"đã thấy script block độc hại", không phải tuyên bố cây tiến trình.
+
+**Bộ SUITE thật (cả 10 cùng lúc):**
 
 ```bash
-# Tải + gắn thẻ mọi bản ghi Wave-1 (idempotent), rồi phục vụ cả 7 phát hiện thật trên một Dashboard:
-uv run python scripts/fetch_real_datasets.py --suite wave1
-uv run python -m augur.demo --real all          # topology kết hợp, 7 nguồn, không hot-reload
-#   kiểm chứng headless: uv run python -m augur.demo --real all --no-serve   # in cả 7 phát hiện thật
+# Tải + gắn thẻ mọi bản ghi (idempotent), rồi phục vụ cả 10 phát hiện thật trên một Dashboard:
+uv run python scripts/fetch_real_datasets.py --suite all
+uv run python -m augur.demo --real all          # topology kết hợp, mọi nguồn, không hot-reload
+#   kiểm chứng headless: uv run python -m augur.demo --real all --no-serve   # in cả 10 phát hiện thật
 ```
 
 `make demo-real-all` là lối tắt. Suite nạp topology kết hợp đã commit `datasets/real/topology_wave1.yaml`

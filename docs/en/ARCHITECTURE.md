@@ -238,6 +238,22 @@ notify-once notification via the configured Sinks. Alerts progress open → ackn
 background monitor (enabled by `AUGUR_MONITOR_ENABLED=1`) polls for new log data and runs the engine
 continuously. A read-only SOC inbox UI surfaces the alert feed.
 
+### FP Tuning / Allowlist — `augur/tuning/`
+
+A deterministic, post-engine **policy layer** for false-positive control: a SOC can suppress or downgrade
+known-good detections without ever touching the engine. `apply_allowlist(detections, entries)` is a pure
+function wired into exactly the two human-facing surfaces — the `GET /api/detections` serve path and the
+alerting detection→alert path. With an **empty allowlist it is a provable no-op** (the analysis surfaces —
+health, coverage, momentum, campaign, metrics — always see raw engine reality). An entry is an AND of
+optional predicates (scenario / technique / host / zone / process·command·image regex / corpus-time window)
+plus an action: **SUPPRESS** (mute) or **DOWNGRADE** (lower the alerting band — proximity is never mutated)
+and a **required reason**. Suppression is never silent: everything muted is counted and attributed to its
+entry in an always-visible "Tuned out" ledger (`GET /api/tuning/ledger`). The feedback loop is human-gated:
+an analyst triages an alert as a false positive, the system returns a pre-filled allowlist draft (with an
+advisory rarity baseline hint — common ≠ benign), and the analyst reviews and saves. Deterministic: the match
+path has no wall-clock; entry expiry is resolved at the store boundary. CRUD via `/api/tuning` (viewer-read /
+analyst-write / CSRF); console page `/tuning`.
+
 ### Generative — `augur/generative/` (opt-in `[ai]` extra)
 
 An LLM (`claude-opus-4-8` via the Anthropic API) proposes candidate mutation scenarios — novel variants or

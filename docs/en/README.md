@@ -472,13 +472,24 @@ Each is validated to fire at proximity 1.0 on its own public OTRF capture and li
 (never auto-merged into the synth-gated default library). Each carries a top-of-file honesty header:
 **real detection on a public capture, demo-clean ≠ production-tuned — needs a production allowlist.**
 
-**Real Wave-1 SUITE (all 7 at once):**
+**Wave 2 — three behavior detections (beyond `process_create` command lines).** These map new Sysmon /
+PowerShell EIDs onto the engine's existing `behavior` kind, so they match with **no engine change**:
+`SCEN-REAL-WIN-T1055-001` (process injection — Sysmon EID 8 `CreateRemoteThread`, `powershell→LoadLibraryA→notepad`),
+`SCEN-REAL-WIN-T1547-001` (Run-key persistence — Sysmon EID 13 `RegistryEvent` SetValue under `CurrentVersion\Run`),
+`SCEN-REAL-WIN-T1059-001` (malicious PowerShell ScriptBlock — **EID 4104**, the `System.Management.Automation.Utils`
+AMSI/logging-bypass reflection). **Honesty note that shaped Wave 2:** the Wave-1 captures carry EID 8/13 only as
+*benign baseline* (csrss→svchost CtrlRoutine, W32Time writes), so Wave 2 fetched **new** OTRF captures where the
+technique is the actual malicious instance; the tests assert the malicious instance fires **and** the benign
+baseline does not. EID 4104 carries no Sysmon GUID, so its behavior anchors on a deterministic synthetic
+per-`(host,PID)` node — an honest "malicious script block seen" signal, not a process-tree claim.
+
+**Real SUITE (all 10 at once):**
 
 ```bash
-# Fetch + tag every Wave-1 capture (idempotent), then serve all 7 real detections on one Dashboard:
-uv run python scripts/fetch_real_datasets.py --suite wave1
-uv run python -m augur.demo --real all          # combined topology, 7 feeds, non-reload
-#   headless gate: uv run python -m augur.demo --real all --no-serve   # prints all 7 real detections
+# Fetch + tag every capture (idempotent), then serve all 10 real detections on one Dashboard:
+uv run python scripts/fetch_real_datasets.py --suite all
+uv run python -m augur.demo --real all          # combined topology, all feeds, non-reload
+#   headless gate: uv run python -m augur.demo --real all --no-serve   # prints all 10 real detections
 ```
 
 `make demo-real-all` is the shortcut. The suite loads the committed combined topology

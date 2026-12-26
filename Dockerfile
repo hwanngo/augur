@@ -4,7 +4,7 @@ FROM node:24-slim AS frontend
 WORKDIR /app/frontend
 
 # Install pnpm (matches frontend/package.json "packageManager")
-RUN npm install -g pnpm@12.9.1
+RUN npm install -g pnpm@12.10.0
 
 # Copy lockfile + manifest first for layer caching
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./

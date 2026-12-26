@@ -1,3 +1,5 @@
+<img src="frontend/public/favicon.svg" alt="Augur logo" width="96" height="96">
+
 # 🔭 Augur
 
 **Deterministic, AI-free threat-hunting & risk validation.** Augur ingests security logs, projects them
